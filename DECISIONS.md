@@ -2455,3 +2455,14 @@ The product and architecture decisions of `hsr-pvp-spacetime`, one entry per dec
     23. The rating chart can be stepped through with the arrow keys.
 - **Why:** user, 2026-11-18, answering the orchestrator's questions one at a time: "nono, lets not go that route. Editing a display name also needs a limit since we are on a free tier. The username can also be edited then."; "agree on A"; "keep the mockup way"; "we clicking elsewhere will save, escape can cancel"; "for mobile, we can hide the Portrait inside the Rail. Also, the text \"Active season. Amode you have not played counts at the starting raiting\" remove \"Active season. \" for now. Then we keep Railing and then roster management"; "use \"Username\""; "lets remove it. Also, I noticed that the username is not centered to the left as it should be. The text that appears there should be one of the info icons we have already build so it doesn't clutter unnecessarily"; "lets do A for question 6"; "yeah lets keep the same behavior, its 5 seconds after your last click"; "lets go with B then"; "if you are a guest, why not show that you are \"logged\"? you are a guest, you are logged technically, so the nav bar should reflect that"; "yeah we can do that warning popup for guest accounts. Also the selected profile character is not appear on the nav bar once you are logged in"; "we keep the rating formula"; "lets go with A yeah"; "yeah lets go with A"; "copy is fine"; "lets go with A"; "32 characters"; "A for this"; "lets go A and put a comment on the code so we remember"; "lets go B, no need to complicate ourselves here"; "A"; "yeah A"; "yeah A is fine".
 - **Where implemented:** not yet. Open look questions: chart looks L3, L5, L6, L7 on `/dev/charts`; five roster look questions with the S14.5b build.
+
+### A232 — Stats charts: the mockup's colours, smooth lines, motion on first show
+
+- **Date:** 2026-11-18 · **Status:** decided; the chart parts exist (S14.5d1), the stats view is not built
+- **Decision:**
+  1. The rating chart's four lines keep the mockup's colours (L3 option A). The end labels and the dashed line stay, since two of the colours are close for colour-blind readers.
+  2. The count charts (most played, most banned, most faced) keep the mockup's colours (L5 option A).
+  3. Rating lines are smooth curves that never pass a real value (L6 option A).
+  4. On first show the lines draw in and the bars and columns grow, once; nothing moves under reduced motion (L7 option A).
+- **Why:** user, 2026-11-18, on the options shown at `/dev/charts` and `tmp/pw/s14-5d1/compare.html`: "keep the ockup colours"; "lets keep the mockup coors"; "agree with the smooth curves, lets go A"; "lets go with A here as well". The orchestrator had recommended the team builder's mode colours for 1 and 2.
+- **Where implemented:** the options exist as switches in the dev demo; the stats view takes these four (S14.5d2).
