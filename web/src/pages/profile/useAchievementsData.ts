@@ -37,6 +37,9 @@ export function useAchievementsData(): {
     const auth = useAuth();
     const profile = useMyProfile();
     const db = useStdbConnection()?.db;
+    // Only the viewer's own id, from `view_my_profile`, ever goes into `view_user_achievements`: the view answers for any
+    // id without a sign-in, and `user_achievement` itself is public (review M4 of S14.5e, a backend question open for the
+    // user). Nothing on the client asks for another person's titles; the player card shows only the worn one.
     const userId = profile?.id;
     const queries =
         userId !== undefined && db?.achievement && db.viewUserAchievements

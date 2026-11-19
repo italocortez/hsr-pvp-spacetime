@@ -191,6 +191,8 @@ export const PROFILE_TEXT = {
         rarity: { Rare: 'Rare', Epic: 'Epic', Legendary: 'Legendary' },
         unique: 'Unique',
         uniqueHint: 'Only one player can ever earn this title.',
+        // The info button beside "Unique" (S14.5e fix, review L4: the hint was a `title` only).
+        uniqueInfo: 'About Unique',
         manual: 'Awarded by organizers',
         earned: (date: string) => `Earned ${date}`,
         locked: 'Locked',
@@ -201,6 +203,8 @@ export const PROFILE_TEXT = {
         unequipping: 'Removing…',
         nowWorn: (name: string) => `“${name}” is now your title.`,
         removed: 'Your title is removed.',
+        // Past the time limit on the answer (S14.5e fix, review L3).
+        noAnswer: 'No answer from the server. The result is unknown: reload and check.',
     },
 } as const;
 

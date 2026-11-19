@@ -150,8 +150,11 @@ function RelationCard({
         // S14.5e: the shared player card and its peek. A suspended player is shown as any other (the view's rule); a
         // deleted one never comes (the view takes the next candidate); a guest has no accounts and no rating.
         const matches = TEXT.cardMatches(card.matches, relation);
+        // Keyed by the person (review L2): when a finished match makes someone else the Best Ally while the peek is
+        // open, the open dialog closes instead of showing the new person under the old one's open card.
         return (
             <PlayerCardPeek
+                key={card.userId}
                 player={playerFromCardRow(card)}
                 label={label}
                 context={`${matches} · ${relation === 'BestAlly' ? TEXT.cardWins(card.wins) : TEXT.cardLosses(card.losses)}`}

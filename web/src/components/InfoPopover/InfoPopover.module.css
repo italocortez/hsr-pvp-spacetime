@@ -90,6 +90,8 @@
     line-height: 1.55;
     text-align: start;
     text-transform: none;
+    /* The panel is the trigger's DOM sibling: a `nowrap` label around it (the player card's stat label) must not reach in. */
+    white-space: normal;
     scrollbar-width: thin;
 
     &[data-form="panel"] {

@@ -33,7 +33,7 @@ import {
  * `state` = ready | loading | failed; `guest=1`; `refuse=1` (every equip answers with the module's refusal);
  * `delay` = the fake call's time in ms (default 600; e.g. 60000 to shoot a title being equipped); `layout` = list (A,
  * default) | groups (B, look question L1). Cards: `open` = the key of a card whose peek is open on load (ally,
- * nemesis, long, unbroken, guest, missing, loading). Example: `/dev/achievements?data=none&guest=1`,
+ * nemesis, long, unbroken, guest, missing, anonymous, loading). Example: `/dev/achievements?data=none&guest=1`,
  * `/dev/achievements?view=cards&open=long`.
  */
 
@@ -55,6 +55,7 @@ const LINKS: readonly (readonly [string, string])[] = [
     ['peek long', '?view=cards&open=long'],
     ['peek guest', '?view=cards&open=guest'],
     ['peek missing', '?view=cards&open=missing'],
+    ['peek anonymous', '?view=cards&open=anonymous'],
 ];
 
 function readParams() {

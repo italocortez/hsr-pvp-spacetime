@@ -120,4 +120,26 @@ describe('/profile home: Best Ally and Nemesis', () => {
         expect(conn.liveQueries()).not.toContain(achievementByIdQuery(5));
         expect(isReferenceSetRequested()).toBe(false);
     });
+
+    // T-S14.5e fix (review L2, test gap 7): another person becoming the Best Ally closes the open peek.
+    it('a new Best Ally while the peek is open closes it instead of swapping the person inside', async () => {
+        const user = userEvent.setup();
+        const { conn, tables } = setup();
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_CARDS_QUERY));
+        act(() => conn.applyAll());
+        await user.click(await screen.findByRole('button', { name: /Best Ally/ }));
+        expect(screen.getByRole('dialog', { name: 'Amaru' })).toBeInTheDocument();
+        act(() =>
+            tables.viewMyPlayerCards.update(ALLY, {
+                ...ALLY,
+                userId: 42,
+                displayName: 'Bronya',
+                username: 'bronya',
+            }),
+        );
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(await screen.findByRole('button', { name: /Best Ally/ })).toHaveTextContent(
+            'Bronya',
+        );
+    });
 });

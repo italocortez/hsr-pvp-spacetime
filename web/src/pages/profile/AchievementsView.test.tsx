@@ -5,7 +5,7 @@ import type {
     MyProfileRow,
     UserAchievementViewRow,
 } from '@bindings/types';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SenderError } from 'spacetimedb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,7 @@ import { isReferenceSetRequested } from '@/stdb/referenceSet';
 import { MockTable, profileRow } from '@/test/mockConnection';
 import { signInConnection } from '@/test/mockSignIn';
 import { renderWithConnection } from '@/test/renderWithConnection';
+import { AchievementsPanel } from './AchievementsPanel';
 import { ALL_ACHIEVEMENTS_QUERY, userAchievementsQuery } from './achievementsModel';
 import { MY_STATS_QUERY } from './profileModel';
 
@@ -221,6 +222,64 @@ describe('/profile/achievements', () => {
         expect(screen.getByRole('button', { name: 'Earned (0)' })).toBeInTheDocument();
     });
 
+    // T-S14.5e fix (review M1, test gap 1): the live region is in the page before the first action, so the result is
+    // announced; the same element then holds the text.
+    it('the status region exists, empty, before the first action and holds the result after', async () => {
+        const user = userEvent.setup();
+        const { conn } = setup();
+        await loaded(conn);
+        const region = document.querySelector('[data-achievements-status]') as HTMLElement;
+        expect(region).not.toBeNull();
+        expect(region).toHaveAttribute('role', 'status');
+        expect(region).toBeEmptyDOMElement();
+        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
+        await waitFor(() => expect(region).toHaveTextContent('“Veteran” is now your title.'));
+        expect(document.querySelector('[data-achievements-status]')).toBe(region);
+    });
+
+    // T-S14.5e fix (review test gap 2): the other refusals as shown text.
+    it.each([
+        ['a guest', 'Guests cannot set displayed achievements.'],
+        ['maintenance', 'The site is in maintenance. Please try again later.'],
+        ['a suspended account', 'Your account is suspended.'],
+    ])('shows the module’s refusal for %s', async (_case, text) => {
+        const user = userEvent.setup();
+        const { conn, setDisplayedAchievement } = setup();
+        setDisplayedAchievement.mockImplementation(async () => {
+            throw new SenderError(text);
+        });
+        await loaded(conn);
+        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
+        const region = document.querySelector('[data-achievements-status]') as HTMLElement;
+        await waitFor(() => expect(region).toHaveTextContent(text));
+    });
+
+    it('not connected: nothing is sent and the page says so', async () => {
+        const user = userEvent.setup();
+        const { conn, setDisplayedAchievement } = setup();
+        await loaded(conn);
+        act(() => setConnectionStatus({ state: 'reconnecting', reason: 'socket closed' }));
+        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
+        expect(setDisplayedAchievement).not.toHaveBeenCalled();
+        const region = document.querySelector('[data-achievements-status]') as HTMLElement;
+        await waitFor(() =>
+            expect(region).toHaveTextContent('Not connected to the server. Nothing was changed.'),
+        );
+    });
+
+    // T-S14.5e fix (review test gap 3): two presses of the same button in one go send one call.
+    it('a double press on the same button sends one call', async () => {
+        const { conn, setDisplayedAchievement } = setup();
+        setDisplayedAchievement.mockImplementation(() => new Promise<void>(() => {}));
+        await loaded(conn);
+        const button = screen.getByRole('button', { name: 'Equip Veteran' });
+        act(() => {
+            fireEvent.click(button);
+            fireEvent.click(button);
+        });
+        expect(setDisplayedAchievement).toHaveBeenCalledTimes(1);
+    });
+
     it('a failed subscription says so', async () => {
         const { conn } = setup();
         await waitFor(() => expect(conn.liveQueries()).toContain(ALL_ACHIEVEMENTS_QUERY));
@@ -234,5 +293,48 @@ describe('/profile/achievements', () => {
                 'Achievements could not be loaded. Reload the page to try again.',
             ),
         ).toBeInTheDocument();
+    });
+});
+
+// T-S14.5e fix (review L3): a call that never answers does not hold the buttons.
+describe('AchievementsPanel: the time limit on an answer', () => {
+    it('past the limit the buttons come back and the status says the result is unknown', async () => {
+        const user = userEvent.setup();
+        const onEquip = vi.fn(() => new Promise<void>(() => {}));
+        render(
+            <AchievementsPanel
+                state="ready"
+                items={[
+                    {
+                        id: 1,
+                        name: 'Veteran',
+                        description: 'Play a lot',
+                        rarity: 'Rare',
+                        unique: false,
+                        manualOnly: false,
+                        earnedAt: Date.parse('2026-09-30T12:00:00Z'),
+                    },
+                ]}
+                equippedId={undefined}
+                canEquip
+                onEquip={onEquip}
+                errorText={() => 'failed'}
+                answerWaitMs={20}
+            />,
+        );
+        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
+        expect(screen.getByRole('button', { name: 'Equipping… Veteran' })).toHaveAttribute(
+            'aria-disabled',
+            'true',
+        );
+        expect(
+            await screen.findByText(
+                'No answer from the server. The result is unknown: reload and check.',
+            ),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Equip Veteran' })).toHaveAttribute(
+            'aria-disabled',
+            'false',
+        );
     });
 });

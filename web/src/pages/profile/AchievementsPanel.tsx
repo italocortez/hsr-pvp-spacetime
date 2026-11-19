@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { CheckIcon, LockIcon, MedalIcon, StarIcon } from '@/components/Icons/Icons';
+import { InfoPopover } from '@/components/InfoPopover/InfoPopover';
 import { SectionLabel } from '@/components/SectionLabel/SectionLabel';
 import { SegmentedControl } from '@/components/SegmentedControl/SegmentedControl';
 import { useAnnouncement } from '@/lib/useAnnouncement';
@@ -30,7 +31,27 @@ const TEXT = PROFILE_TEXT.achievements;
  * it turns from Equip to Unequip, so focus stays on it.
  *
  * Look question L1 (S14.5e): `layout` `list` (A, the mockup's one list) or `groups` (B, a section per rarity).
+ *
+ * A call that never answers (review L3): the SDK rejects every pending call when it sees the connection drop
+ * (`UnknownCallResultError`, `#failInFlightCalls` in SDK 2.15.0, checked), but a socket that dies without closing is
+ * not seen while the tab stays visible (the SDK has no keep-alive), so the wait also has a time limit, the pattern of
+ * `useEnsureSignedIn` and `useSaveBeforeLeaving`: past ANSWER_WAIT_MS the buttons come back and the status line says
+ * the result is unknown; a later answer is dropped (the worn mark follows the profile row anyway).
  */
+
+/** How long a title change waits for the module's answer before the buttons come back (review L3). */
+export const ANSWER_WAIT_MS = 15_000;
+
+/** 'answered' when `promise` resolves (it rejects as it does), or 'late' after `ms` (a later answer is dropped). */
+function withinTime(promise: Promise<void>, ms: number): Promise<'answered' | 'late'> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<'late'>((resolve) => {
+        timer = setTimeout(() => resolve('late'), ms);
+    });
+    return Promise.race([promise.then(() => 'answered' as const), late]).finally(() =>
+        clearTimeout(timer),
+    );
+}
 
 export type AchievementsState = 'loading' | 'failed' | 'ready';
 
@@ -48,6 +69,8 @@ export type AchievementsPanelProps = {
     /** A guest's "Link Discord" (opens the shell's sign-in dialog). */
     onLinkDiscord?: (trigger: HTMLElement | null) => void;
     layout?: 'list' | 'groups';
+    /** The time limit on one call's answer (ANSWER_WAIT_MS; shorter in tests). */
+    answerWaitMs?: number;
 };
 
 type Status = { kind: 'ok' | 'error'; text: string } | null;
@@ -61,6 +84,7 @@ export function AchievementsPanel({
     errorText,
     onLinkDiscord,
     layout = 'list',
+    answerWaitMs = ANSWER_WAIT_MS,
 }: AchievementsPanelProps) {
     const [filter, setFilter] = useState<AchievementFilter>('all');
     const [busy, setBusy] = useState<{ id: number; equip: boolean } | null>(null);
@@ -79,18 +103,26 @@ export function AchievementsPanel({
     const ready = state === 'ready';
     const announced = useAnnouncement(TEXT.shown(shown.length), ready);
 
+    // The guard is a ref as well as the state: two presses inside one event batch both see the old state.
+    const inFlight = useRef(false);
     const act = async (item: AchievementItem, equip: boolean) => {
-        if (busy) return;
+        if (busy || inFlight.current) return;
+        inFlight.current = true;
         setBusy({ id: item.id, equip });
         setStatus(null);
         try {
-            await onEquip(equip ? item.id : undefined);
+            const answer = await withinTime(onEquip(equip ? item.id : undefined), answerWaitMs);
             if (!alive.current) return;
+            if (answer === 'late') {
+                setStatus({ kind: 'error', text: TEXT.noAnswer });
+                return;
+            }
             setStatus({ kind: 'ok', text: equip ? TEXT.nowWorn(item.name) : TEXT.removed });
         } catch (error) {
             if (!alive.current) return;
             setStatus({ kind: 'error', text: errorText(error) });
         } finally {
+            inFlight.current = false;
             if (alive.current) setBusy(null);
         }
     };
@@ -113,12 +145,14 @@ export function AchievementsPanel({
         return <p className={styles.note}>{TEXT.noneDefined}</p>;
     }
 
+    // Layout B puts the rows under an `h3` group label, so its row names are `h4` (review L5).
     const rows = (list: readonly AchievementItem[]) => (
         <ul className={styles.list}>
             {list.map((item) => (
                 <Row
                     key={item.id}
                     item={item}
+                    nameLevel={layout === 'groups' ? 4 : 3}
                     equipped={item.id === equippedId}
                     canEquip={canEquip}
                     busy={busy}
@@ -215,12 +249,14 @@ function GroupSection({
 
 function Row({
     item,
+    nameLevel,
     equipped,
     canEquip,
     busy,
     onAct,
 }: {
     item: AchievementItem;
+    nameLevel: 3 | 4;
     equipped: boolean;
     canEquip: boolean;
     busy: { id: number; equip: boolean } | null;
@@ -235,6 +271,7 @@ function Row({
         : equipped
           ? TEXT.unequip
           : TEXT.equip;
+    const Name = nameLevel === 4 ? 'h4' : 'h3';
     return (
         <li
             className={styles.row}
@@ -246,14 +283,23 @@ function Row({
                 {isEarned ? <MedalIcon /> : <LockIcon />}
             </span>
             <div className={styles.main}>
-                <h3 className={styles.name}>{item.name}</h3>
+                <Name className={styles.name}>{item.name}</Name>
                 <p className={styles.desc}>{item.description}</p>
                 <div className={styles.meta}>
                     <span className={styles.rarityChip}>{TEXT.rarity[item.rarity]}</span>
                     {item.unique && (
-                        <span className={styles.uniqueChip} title={TEXT.uniqueHint}>
-                            <StarIcon className={styles.chipIcon} />
-                            {TEXT.unique}
+                        <span className={styles.unique}>
+                            <span className={styles.uniqueChip}>
+                                <StarIcon className={styles.chipIcon} />
+                                {TEXT.unique}
+                            </span>
+                            <InfoPopover
+                                label={TEXT.uniqueInfo}
+                                form="pill"
+                                className={styles.uniqueInfo}
+                            >
+                                {TEXT.uniqueHint}
+                            </InfoPopover>
                         </span>
                     )}
                     {item.manualOnly && <span className={styles.metaText}>{TEXT.manual}</span>}

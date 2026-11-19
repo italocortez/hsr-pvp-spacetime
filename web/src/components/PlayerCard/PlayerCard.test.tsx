@@ -1,5 +1,5 @@
 import type { PlayerCardRow } from '@bindings/types';
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -80,7 +80,8 @@ describe('playerFromCardRow', () => {
             username: 'amaru',
             avatarCharacterName: 'robin',
             titleId: undefined,
-            activeAccountRating: undefined,
+            // S14.5e fix (review M3): no rating from this view means no active game account.
+            activeAccountRating: 'none',
             accountCount: 0,
         });
     });
@@ -127,7 +128,7 @@ describe('PlayerCardButton and PlayerCardDialog', () => {
                     displayName: 'guest_0a1b2c3d',
                     username: 'guest_0a1b2c3d',
                     titleId: undefined,
-                    activeAccountRating: undefined,
+                    activeAccountRating: 'none',
                     accountCount: 0,
                 }}
             />,
@@ -137,6 +138,63 @@ describe('PlayerCardButton and PlayerCardDialog', () => {
         expect(within(dialog).getByText('No title')).toBeInTheDocument();
         expect(within(dialog).getByText('No active game account')).toBeInTheDocument();
         expect(within(dialog).getByText('0')).toBeInTheDocument();
+    });
+
+    // T-S14.5e fix (review M3): what a lobby seat or a leaderboard row may not know or may not show.
+    it('no username, a hidden rating, no account count: no handle line, "Hidden here", no accounts stat', async () => {
+        const user = userEvent.setup();
+        const { username: _u, accountCount: _a, ...rest } = PLAYER;
+        render(<Harness player={{ ...rest, activeAccountRating: 'hidden' }} />);
+        await user.click(screen.getByRole('button', { name: /Amaru/ }));
+        const dialog = screen.getByRole('dialog', { name: 'Amaru' });
+        expect(dialog).not.toHaveAttribute('aria-describedby');
+        expect(within(dialog).queryByText(/@/)).toBeNull();
+        expect(within(dialog).getByText('—')).toBeInTheDocument();
+        expect(within(dialog).getByText('Hidden here')).toBeInTheDocument();
+        expect(within(dialog).queryByText('No active game account')).toBeNull();
+        expect(within(dialog).queryByText('HSR Accounts')).toBeNull();
+    });
+
+    it('a rating the view does not carry: "Not available", never "No active game account"', async () => {
+        const user = userEvent.setup();
+        render(<Harness player={{ ...PLAYER, activeAccountRating: 'unknown' }} />);
+        await user.click(screen.getByRole('button', { name: /Amaru/ }));
+        const dialog = screen.getByRole('dialog');
+        expect(within(dialog).getByText('Not available')).toBeInTheDocument();
+        expect(within(dialog).queryByText('No active game account')).toBeNull();
+        expect(within(dialog).getByText('HSR Accounts')).toBeInTheDocument();
+    });
+
+    // T-S14.5e fix (review M2): the rating explanation inside another player's card does not say "your".
+    it('the rating explanation speaks of this player, not the viewer', async () => {
+        const user = userEvent.setup();
+        render(<Harness />);
+        await user.click(screen.getByRole('button', { name: /Amaru/ }));
+        const dialog = screen.getByRole('dialog');
+        await user.click(
+            within(dialog).getByRole('button', { name: 'How is Account Rating calculated?' }),
+        );
+        const panel = screen.getByRole('tooltip');
+        expect(panel).toHaveTextContent('this player’s character collection');
+        expect(panel.textContent).not.toMatch(/\byour?\b/i);
+    });
+
+    // T-S14.5e fix (review test gap 6): Escape closes the peek and focus returns to the card. jsdom has no modal
+    // dialog behaviour, so the platform's Escape is played as it runs: `cancel` (not cancelled), then the close.
+    it('Escape closes the peek and returns focus to the card', async () => {
+        const user = userEvent.setup();
+        render(<Harness />);
+        const card = screen.getByRole('button', { name: /Amaru/ });
+        await user.click(card);
+        const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+        act(() => {
+            const allowed = fireEvent(dialog, new Event('cancel', { cancelable: true }));
+            expect(allowed).toBe(true);
+            dialog.removeAttribute('open');
+            fireEvent(dialog, new Event('close'));
+        });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(card).toHaveFocus();
     });
 
     it.each([

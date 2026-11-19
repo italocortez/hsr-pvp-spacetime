@@ -31,6 +31,27 @@ describe('AccountRatingInfo', () => {
         expect(panel).not.toHaveTextContent('%');
     });
 
+    // T-S14.5e fix (review M2): the profile's rail and roster speak to the viewer; another player's card does not.
+    it('speaks of "your" collection by default', () => {
+        render(<AccountRatingInfo config={undefined} />);
+        open();
+        const panel = screen.getByRole('tooltip');
+        expect(panel).toHaveTextContent('completeness of your character collection');
+        expect(panel).toHaveTextContent('across the characters you own');
+        expect(panel).toHaveTextContent('how well your collection covers');
+    });
+
+    it('for another player: neutral words, no "your" or "you own"', () => {
+        render(<AccountRatingInfo config={undefined} subject="player" />);
+        open();
+        const panel = screen.getByRole('tooltip');
+        expect(panel).toHaveTextContent('completeness of this player’s character collection');
+        expect(panel).toHaveTextContent('across the characters they own');
+        expect(panel).toHaveTextContent('how well their collection covers');
+        expect(panel).toHaveTextContent('1000 is the practical ceiling');
+        expect(panel.textContent).not.toMatch(/\byour?\b/i);
+    });
+
     it('passes the trigger class through', () => {
         render(<AccountRatingInfo config={undefined} className="mine" />);
         expect(

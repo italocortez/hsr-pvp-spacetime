@@ -13,6 +13,7 @@ import styles from './PlayerCard.module.css';
 import {
     type PlayerCardDetails,
     type PlayerCardModel,
+    ratingHint,
     ratingText,
     PLAYER_CARD_TEXT as TEXT,
 } from './playerCardModel';
@@ -96,6 +97,7 @@ export function PlayerCardDialog({
     // The first focus goes to the start of the card, not its first control (the rating's info button, which would
     // show its ring and, for a screen reader, start reading in the middle).
     const startRef = useRef<HTMLDivElement>(null);
+    const hint = ratingHint(player.activeAccountRating);
     return (
         <Dialog
             open={open}
@@ -121,7 +123,12 @@ export function PlayerCardDialog({
                     </span>
                 </span>
             }
-            description={<span className={styles.handle}>{TEXT.handle(player.username)}</span>}
+            description={
+                // No handle line for a place that hides it (an anonymized lobby seat): never a lone "@".
+                player.username ? (
+                    <span className={styles.handle}>{TEXT.handle(player.username)}</span>
+                ) : undefined
+            }
         >
             <div className={styles.card} data-tone={tone} ref={startRef} tabIndex={-1}>
                 <Portrait player={player} imageUrl={details.imageUrl} />
@@ -133,22 +140,23 @@ export function PlayerCardDialog({
                                 {TEXT.rating}
                                 <AccountRatingInfo
                                     config={ratingConfig}
+                                    subject="player"
                                     className={styles.infoIcon}
                                 />
                             </dt>
                             <dd className={styles.statValue}>
                                 {ratingText(player.activeAccountRating)}
-                                {player.activeAccountRating === undefined && (
-                                    <span className={styles.statHint}>{TEXT.noRatingHint}</span>
-                                )}
+                                {hint && <span className={styles.statHint}>{hint}</span>}
                             </dd>
                         </div>
-                        <div className={styles.stat}>
-                            <dt className={styles.statLabel}>{TEXT.accounts}</dt>
-                            <dd className={styles.statValue}>
-                                {player.accountCount.toLocaleString('en-US')}
-                            </dd>
-                        </div>
+                        {player.accountCount !== undefined && (
+                            <div className={styles.stat}>
+                                <dt className={styles.statLabel}>{TEXT.accounts}</dt>
+                                <dd className={styles.statValue}>
+                                    {player.accountCount.toLocaleString('en-US')}
+                                </dd>
+                            </div>
+                        )}
                     </dl>
                     {context && <div className={styles.context}>{context}</div>}
                 </div>

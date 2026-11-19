@@ -28,10 +28,8 @@ export const MY_STATS_QUERY = 'SELECT * FROM "view_my_player_stats"';
 /** Best Ally and Nemesis (S14.5s; not on the live test database until the module is published). */
 export const MY_CARDS_QUERY = 'SELECT * FROM "view_my_player_cards"';
 
-/** One achievement row (the equipped title's name). */
-export function achievementQuery(id: number): string {
-    return `SELECT * FROM "achievement" WHERE "achievement"."id" = ${Math.trunc(id)}`;
-}
+/** One achievement row (the equipped title's name): the player card's builder, so the two cannot drift (review L1). */
+export { achievementByIdQuery as achievementQuery } from '@/stdb/usePlayerCardDetails';
 
 // --- display name rule ---------------------------------------------------------------------------------------------
 

@@ -37,7 +37,11 @@
     }
 }
 
-/* One polite line for the last change: the new title, or the module's refusal. Empty: no room taken. */
+/*
+ * One polite line for the last change: the new title, or the module's refusal. The live region stays in the page while
+ * empty (a region created together with its text is often not read; the shared Dialog's `.error` rule), and its gap
+ * is cancelled so it takes no room.
+ */
 .status {
     margin: 0;
     color: var(--text-body);
@@ -45,7 +49,7 @@
     line-height: 1.45;
 
     &:empty {
-        display: none;
+        margin-block-end: -14px;
     }
 
     &[data-tone="ok"] {
@@ -304,6 +308,22 @@
     font-family: var(--font-primary);
     font-size: 11px;
     letter-spacing: 0.04em;
+
+    /* On the card surface the muted grey is below 4.5:1 at 11px (review L9); locked rows sit on the page and pass. */
+    [data-earned] & {
+        color: var(--text-body);
+    }
+}
+
+/* The "Unique" explanation: the shared info symbol beside the chip (review L4: reachable by keyboard and touch). */
+.unique {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.uniqueInfo {
+    --info-size: 15px;
 }
 
 .actions {
@@ -382,6 +402,11 @@
         background: transparent;
         color: var(--text-muted);
         font-size: 11px;
+
+        /* On phones the same height as Equip (review L8). */
+        @media (--bp-sm) {
+            min-block-size: 36px;
+        }
     }
 }
 

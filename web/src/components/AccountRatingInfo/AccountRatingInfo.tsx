@@ -24,30 +24,42 @@ export const ACCOUNT_RATING_TEXT = {
     weights:
         'Each character is weighted by its release version: newer counts more. Older DPS characters lose the most weight, then supports, then sustains.',
     foot: 'The number is scaled against a “perfect” account that owns every character at maximum eidolon, so 1000 is the practical ceiling.',
+    /** The same explanation for someone else's rating (the player card, S14.5e fix M2): no "your". */
+    player: {
+        text: 'A 0–1000 score for the strength and completeness of this player’s character collection. It combines two factors:',
+        depth: (pct: string) =>
+            `Investment depth${pct} — the average eidolon level across the characters they own. Because it is an average, adding a character at E0 can lower the rating slightly.`,
+        breadth: (pct: string) =>
+            `Roster breadth${pct} — how well their collection covers the game's archetypes.`,
+    },
 } as const;
+
+/** Whose rating it explains: the viewer's own (the profile's rail, the roster) or another player's (the card). */
+export type AccountRatingSubject = 'own' | 'player';
 
 export function AccountRatingInfo({
     config,
+    subject = 'own',
     className,
 }: {
     /** The rating settings; without them the weights are left out. */
     config: AccountRatingConfig | undefined;
+    /** `own` (default): "your collection"; `player`: another player's, in neutral words. */
+    subject?: AccountRatingSubject;
     /** Extra classes for the trigger. */
     className?: string;
 }) {
     const weights = ratingWeights(config);
+    const words = subject === 'player' ? ACCOUNT_RATING_TEXT.player : ACCOUNT_RATING_TEXT;
     return (
         <InfoPopover
             label={ACCOUNT_RATING_TEXT.label}
             heading={ACCOUNT_RATING_TEXT.heading}
-            list={[
-                ACCOUNT_RATING_TEXT.depth(weights.depth),
-                ACCOUNT_RATING_TEXT.breadth(weights.breadth),
-            ]}
+            list={[words.depth(weights.depth), words.breadth(weights.breadth)]}
             foot={`${ACCOUNT_RATING_TEXT.weights} ${ACCOUNT_RATING_TEXT.foot}`}
             className={className}
         >
-            {ACCOUNT_RATING_TEXT.text}
+            {words.text}
         </InfoPopover>
     );
 }

@@ -66,13 +66,13 @@
     overflow-wrap: anywhere;
 }
 
-/* Takes the dialog's first focus (the start of the content, no ring), so the info button is not focused on open. */
 /* The handle (the dialog's description line): a 32-character handle with no break point wraps instead of overflowing. */
 .handle {
     display: block;
     overflow-wrap: anywhere;
 }
 
+/* Takes the dialog's first focus (the start of the content, no ring), so the info button is not focused on open. */
 .card {
     outline: none;
     display: grid;
