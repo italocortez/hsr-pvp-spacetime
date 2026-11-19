@@ -1,0 +1,239 @@
+/*
+ * The roster view's character grid (S14.5b3; design/mockups/profile.html `.rosterGrid` and its container queries,
+ * `.rosterEmpty`). The grid is its own size container, so its columns follow the view's width, as the mockup's
+ * `@container roster` rules: 224px cards, 196px at 760px and below, 168px at 520px, one column at 360px.
+ */
+
+.grid {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* The shared filter row lines up with the cards here (its own 22px sides are for the full-width pool and table). */
+.grid > search {
+    padding-inline: 0;
+}
+
+/* The cards' own size container, kept apart from the filter row: a container around the row (nested in the search
+   box's own) collapses the search field to 0px (the team builder's pool found it first). */
+.results {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    container: rostergrid / inline-size;
+}
+
+.head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 16px;
+    min-block-size: 24px;
+}
+
+/* The All / Owned / Not owned switch at the end of the filter row: as wide as its words, not the whole line. */
+.ownedSwitch {
+    display: flex;
+    flex: 0 0 auto;
+}
+
+.ring {
+    display: inline-flex;
+    align-self: center;
+}
+
+.bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+}
+
+.count {
+    margin: 0;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+}
+
+.groupActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.groupButton {
+    min-block-size: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+
+    &:hover:not([aria-disabled="true"]) {
+        border-color: rgba(126, 112, 224, 0.5);
+        color: var(--color-iris-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    &[aria-disabled="true"] {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+}
+
+.groupRemove:hover:not([aria-disabled="true"]) {
+    border-color: rgba(216, 90, 90, 0.7);
+    background: rgba(216, 90, 90, 0.1);
+    color: var(--color-error);
+}
+
+.list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.item {
+    min-inline-size: 0;
+
+    /* Past the first screen: skipped until near (a remembered size keeps the scrollbar still). */
+    &[data-deferred] {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 72px;
+    }
+}
+
+@container rostergrid (max-width: 760px) {
+    .list {
+        grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    }
+}
+
+@container rostergrid (max-width: 520px) {
+    .list {
+        grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+        gap: 8px;
+    }
+}
+
+@container rostergrid (max-width: 360px) {
+    .list {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Look B: square tiles, like the team builder's pool. */
+.grid[data-look="tile"] {
+    & .list {
+        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    }
+
+    & .item[data-deferred] {
+        contain-intrinsic-size: auto 230px;
+    }
+}
+
+@container rostergrid (max-width: 520px) {
+    .grid[data-look="tile"] .list {
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    }
+}
+
+/* Loading, failed, no match (the mockup's `.rosterEmpty`, with the pool's icon and Clear). */
+.state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 28px 20px;
+    color: var(--text-muted);
+    font-size: 14px;
+    text-align: center;
+
+    & p {
+        margin: 0;
+    }
+}
+
+.stateIcon {
+    inline-size: 28px;
+    block-size: 28px;
+}
+
+.stateButton {
+    min-block-size: 36px;
+    padding: 0 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--color-snow);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--border-strong);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+}
+
+.dialogButton {
+    min-block-size: 38px;
+    padding: 8px 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+}
+
+.dialogDanger {
+    border-color: transparent;
+    background: rgba(216, 90, 90, 0.85);
+    color: #fff;
+
+    &:hover {
+        background: var(--color-error);
+    }
+}

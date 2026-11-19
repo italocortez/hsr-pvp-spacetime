@@ -1,8 +1,10 @@
 import { GAME_ACCOUNT_MAX } from '@/lib/gameAccounts';
 
 /*
- * Every user-facing text of the profile's roster view (S14.5b2: the game accounts panel), in one place; the wording
- * table in docs/frontend/pages.md ("Profile: roster, game accounts (S14.5b2)") says where each comes from. The
+ * Every user-facing text of the profile's roster view (S14.5b2: the game accounts panel; S14.5b3: the character grid),
+ * in one place; the wording tables in docs/frontend/pages.md ("Profile: roster, game accounts (S14.5b2)", "Profile:
+ * roster, character grid (S14.5b3)") say where each comes from. The save line's words are the shared
+ * `SaveStateLine`'s; the card's and the stepper's are their components'. The
  * module's refusals are shown as the module sends them (`lib/reducerError.ts`); the ones the page checks before sending
  * are the module's own sentences, in `lib/gameAccounts.ts` (`GAME_ACCOUNT_TEXT`).
  */
@@ -59,8 +61,41 @@ export const ROSTER_TEXT = {
     // An open delete or copy dialog whose account left the list meanwhile (S14.5b2 fix S4): it closes, nothing sent.
     dialogGone: (name: string) =>
         `${name} is no longer among your game accounts, so the dialog was closed. Nothing was changed.`,
+    ratingPending: 'updating after your changes are saved',
+
+    // The character grid (S14.5b3)
     gridTitle: 'Characters',
-    gridPlaceholder: 'The character list for this account comes in the next step.',
+    filtersLabel: 'Character filters',
+    searchLabel: 'Search characters',
+    searchPlaceholder: 'Search by name or alias…',
+    ownedFilter: 'Ownership',
+    ownedAll: 'All',
+    ownedOwned: 'Owned',
+    ownedNot: 'Not owned',
+    gridCount: (owned: number, total: number, shown: number) =>
+        `${owned.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} owned · ${shown.toLocaleString('en-US')} shown`,
+    gridListLabel: (name: string) => `Characters of ${name}`,
+    addAllShown: (n: number) => `Add all shown (${n.toLocaleString('en-US')})`,
+    removeAllShown: (n: number) => `Remove all shown (${n.toLocaleString('en-US')})`,
+    addAllNone: 'Every character shown is owned already.',
+    removeAllNone: 'No character shown is owned.',
+    addedMany: (n: number, name: string) =>
+        `Added ${plural(n, 'character', 'characters')} to ${name} at E0.`,
+    removedMany: (n: number, name: string) =>
+        `Removed ${plural(n, 'character', 'characters')} from ${name}.`,
+    noMatch: 'No characters match the current filters.',
+    clearFilters: 'Clear filters',
+    charactersLoading: 'Loading characters…',
+    charactersFailed: 'The characters could not be loaded.',
+    retry: 'Retry',
+
+    // "Remove all shown" (A231 item 11: removal asks first)
+    removeAllTitle: (n: number) => `Remove ${plural(n, 'character', 'characters')}?`,
+    removeAllBody: (n: number, name: string) =>
+        `The ${plural(n, 'character', 'characters')} shown ${n === 1 ? 'is' : 'are'} removed from ${name}, with ${n === 1 ? 'its eidolon' : 'their eidolons'}.`,
+    removeAllSaved: 'The change is saved like any other: within a few seconds.',
+    removeAllConfirm: 'Remove',
+    removeAllKeep: 'Keep them',
 
     // Create dialog (A226 R4)
     createTitle: 'New game account',

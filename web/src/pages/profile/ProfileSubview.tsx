@@ -42,7 +42,7 @@ export function ProfileSubview({ kind, children }: { kind: SubviewKind; children
                     <p className={styles.stubTitle}>
                         {kind === 'history' ? TEXT.historyStubTitle : TEXT.stubTitle}
                     </p>
-                    <p className={styles.stubText}>{text.stub}</p>
+                    {'stub' in text && <p className={styles.stubText}>{text.stub}</p>}
                 </div>
             )}
         </section>

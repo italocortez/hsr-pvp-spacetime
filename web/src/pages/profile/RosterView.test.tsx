@@ -2,11 +2,18 @@ import type { MyLobbyListRow, MyRosterAccountRow, Season } from '@bindings/types
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SenderError } from 'spacetimedb';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setConnectionStatus } from '@/stdb/connectionStatus';
 import { LAYER0_QUERIES } from '@/stdb/layer0';
-import { isReferenceSetRequested, REFERENCE_QUERIES } from '@/stdb/referenceSet';
+import {
+    DEFAULT_COST_QUERIES,
+    isReferenceSetRequested,
+    REFERENCE_QUERIES,
+    resetReferenceSetForTests,
+} from '@/stdb/referenceSet';
+import { resetRosterEditQueueForTests } from '@/stdb/rosterEditQueue';
 import type { RosterReducersLike } from '@/stdb/types';
+import { CHARACTERS } from '@/test/costFixtures';
 import { MockTable, profileRow } from '@/test/mockConnection';
 import { signInConnection } from '@/test/mockSignIn';
 import { renderWithConnection } from '@/test/renderWithConnection';
@@ -21,6 +28,10 @@ import { MY_ROSTER_QUERY } from './profileModel';
 
 beforeEach(() => {
     setConnectionStatus({ state: 'connected' });
+    // S14.5b3: the grid starts the session's reference set and uses the session's save queue; each test starts
+    // without either.
+    resetReferenceSetForTests();
+    resetRosterEditQueueForTests();
 });
 
 type Reducers = { [K in keyof RosterReducersLike]: ReturnType<typeof vi.fn> };
@@ -108,14 +119,16 @@ async function rosterApplied(conn: ReturnType<typeof setup>['conn']) {
 const detailsOf = (name: string) => screen.getByRole('region', { name: `Game account ${name}` });
 
 describe('/profile/roster: data and states', () => {
-    it('subscribes nothing of its own: one view_my_roster (the frame’s), no reference set', async () => {
+    // S14.5b3 (forced by the grid replacing its placeholder): the grid starts the reference set's base group (A226 R1).
+    it('one view_my_roster (the frame’s); the grid adds the reference set’s base group, no cost set', async () => {
         const { conn } = setup();
         await rosterApplied(conn);
         expect(await screen.findByRole('radio', { name: /Main/ })).toBeChecked();
+        await waitFor(() => expect(isReferenceSetRequested()).toBe(true));
         const live = conn.liveQueries();
         expect(live.filter((q) => q === MY_ROSTER_QUERY)).toHaveLength(1);
-        for (const q of REFERENCE_QUERIES) expect(live).not.toContain(q);
-        expect(isReferenceSetRequested()).toBe(false);
+        for (const q of REFERENCE_QUERIES) expect(live.filter((x) => x === q)).toHaveLength(1);
+        for (const q of DEFAULT_COST_QUERIES) expect(live).not.toContain(q);
     });
 
     it('a guest: the Link Discord invitation, no roster subscription, no chips', async () => {
@@ -761,5 +774,208 @@ describe('/profile/roster: the lobby notice (S2, interim wording)', () => {
             await screen.findByRole('heading', { name: 'Add your first game account' }),
         ).toBeInTheDocument();
         expect(screen.queryByText(/You are in lobby/)).toBeNull();
+    });
+});
+
+/*
+ * T-S14.5b3: the character grid and its save queue (A231 items 10, 11, 16; research section 2.4): the reference set
+ * only where a grid shows, the cards and filters, one call per flush after the 5 s wait, the group actions, the flush
+ * on an account switch, on leaving and before a copy, the rate limit and the lobby lock, and the pending rating.
+ * The characters are the costs fixtures': Acheron, Clara, Huohuo (5 star), Pela (4 star).
+ */
+
+const GRID_ROWS = [row(MAIN, 'acheron', 1), row(MAIN, 'pela', 0), row(ALT, 'clara', 2)];
+const LOCK =
+    'Cannot edit characters on this account while you have an account selected in lobby K7QX2. Leave the lobby first.';
+
+async function gridSetup(rows: MyRosterAccountRow[] = GRID_ROWS) {
+    const ctx = setup(rows);
+    ctx.conn.db.hsrCharacter.seed(...CHARACTERS);
+    await rosterApplied(ctx.conn);
+    await waitFor(() => expect(ctx.conn.liveQueries()).toContain(REFERENCE_QUERIES[0]));
+    act(() => ctx.conn.applyAll());
+    await screen.findByRole('list', { name: 'Characters of Main' });
+    return ctx;
+}
+
+const upsertJson = (items: [string, number][]) =>
+    JSON.stringify(items.map(([characterName, eidolonLevel]) => ({ characterName, eidolonLevel })));
+
+describe('/profile/roster: the character grid', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('a guest and a person with no game account never start the reference set', async () => {
+        const guest = setup([], { isGuest: true, hasDiscordLinked: false });
+        await screen.findByRole('heading', { name: 'Game accounts need a linked Discord' });
+        expect(guest.conn.liveQueries()).not.toContain(REFERENCE_QUERIES[0]);
+        guest.unmount();
+        const none = setup([]);
+        await rosterApplied(none.conn);
+        await screen.findByRole('heading', { name: 'Add your first game account' });
+        expect(isReferenceSetRequested()).toBe(false);
+    });
+
+    it('the cards: owned with the stepper, not owned with Add; the counts', async () => {
+        await gridSetup();
+        expect(screen.getByText('2 / 4 owned · 4 shown')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Owned Acheron, remove' })).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Acheron eidolon' })).toHaveTextContent('E1');
+        expect(screen.getByRole('button', { name: 'Add Clara' })).toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Clara eidolon' })).toBeNull();
+        // The rating explanation and the panel's own count read the same characters.
+        expect(within(detailsOf('Main')).getByText('2 characters owned')).toBeInTheDocument();
+    });
+
+    it('filters: the Owned switch with rarity; the empty result and Clear filters', async () => {
+        const user = userEvent.setup();
+        await gridSetup();
+        const ownership = screen.getByRole('group', { name: 'Ownership' });
+        await user.click(within(ownership).getByRole('button', { name: 'Owned' }));
+        expect(screen.getByText('2 / 4 owned · 2 shown')).toBeInTheDocument();
+        await user.click(within(ownership).getByRole('button', { name: 'Not owned' }));
+        expect(screen.getByRole('button', { name: 'Add Clara' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Owned Acheron, remove' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: '4★' }));
+        expect(screen.getByText('No characters match the current filters.')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+        expect(screen.getByText('2 / 4 owned · 4 shown')).toBeInTheDocument();
+        expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveFocus();
+    });
+
+    it('several clicks give one batch_upsert_characters call, 5 s after the last; Add then Remove sends nothing', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const { reducers } = await gridSetup();
+        const raise = screen.getByRole('button', { name: 'Raise Acheron’s eidolon' });
+        await user.click(raise);
+        await user.click(raise);
+        await user.click(raise);
+        // Shown at once.
+        expect(screen.getByRole('group', { name: 'Acheron eidolon' })).toHaveTextContent('E4');
+        expect(screen.getByText('Saving soon')).toBeInTheDocument();
+        // Add then Remove before the flush: nothing for Clara.
+        await user.click(screen.getByRole('button', { name: 'Add Clara' }));
+        await user.click(screen.getByRole('button', { name: 'Owned Clara, remove' }));
+        expect(reducers.batchUpsertCharacters).not.toHaveBeenCalled();
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+        expect(reducers.batchUpsertCharacters).toHaveBeenCalledTimes(1);
+        expect(reducers.batchUpsertCharacters).toHaveBeenCalledWith({
+            hsrAccountId: 1,
+            charactersJson: upsertJson([['acheron', 4]]),
+        });
+        expect(reducers.batchRemoveCharacters).not.toHaveBeenCalled();
+        // The line, and its polite read-out.
+        expect(await screen.findAllByText('Saved')).toHaveLength(2);
+    });
+
+    it('Add all shown is one call at once; Remove all shown asks first, naming the count, then one call', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        await user.click(screen.getByRole('button', { name: 'Add all shown (2)' }));
+        await waitFor(() => expect(reducers.batchUpsertCharacters).toHaveBeenCalledTimes(1));
+        expect(reducers.batchUpsertCharacters).toHaveBeenCalledWith({
+            hsrAccountId: 1,
+            charactersJson: upsertJson([
+                ['clara', 0],
+                ['huohuo', 0],
+            ]),
+        });
+        expect(screen.getByText('Added 2 characters to Main at E0.')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Remove all shown (4)' }));
+        const dialog = screen.getByRole('dialog', { name: 'Remove 4 characters?' });
+        expect(dialog).toHaveTextContent('The 4 characters shown are removed from Main');
+        await user.click(within(dialog).getByRole('button', { name: 'Keep them' }));
+        expect(reducers.batchRemoveCharacters).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Remove all shown (4)' }));
+        await user.click(
+            within(screen.getByRole('dialog', { name: 'Remove 4 characters?' })).getByRole(
+                'button',
+                { name: 'Remove' },
+            ),
+        );
+        await waitFor(() => expect(reducers.batchRemoveCharacters).toHaveBeenCalledTimes(1));
+        // The mock's rows never change: the added Clara and Huohuo are not on its server, so only Acheron and Pela
+        // are left to remove, in one call.
+        expect(reducers.batchRemoveCharacters).toHaveBeenCalledWith({
+            hsrAccountId: 1,
+            characterNamesJson: JSON.stringify(['acheron', 'pela']),
+        });
+    });
+
+    it('showing another account sends the edits of the one left at once', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
+        expect(reducers.batchUpsertCharacters).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        await waitFor(() =>
+            expect(reducers.batchUpsertCharacters).toHaveBeenCalledWith({
+                hsrAccountId: 1,
+                charactersJson: upsertJson([['pela', 1]]),
+            }),
+        );
+        expect(await screen.findByRole('list', { name: 'Characters of Alt' })).toBeInTheDocument();
+    });
+
+    it('leaving the view sends unsent edits before it goes', async () => {
+        const user = userEvent.setup();
+        const { reducers, router } = await gridSetup();
+        await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
+        await user.click(screen.getByRole('link', { name: 'Back to profile' }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+        expect(reducers.batchUpsertCharacters).toHaveBeenCalledWith({
+            hsrAccountId: 1,
+            charactersJson: upsertJson([['pela', 1]]),
+        });
+    });
+
+    it('the rating is marked as updating while edits are unsent', async () => {
+        const user = userEvent.setup();
+        await gridSetup();
+        const details = detailsOf('Main');
+        expect(within(details).queryByText('updating after your changes are saved')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
+        expect(
+            within(details).getByText('updating after your changes are saved'),
+        ).toBeInTheDocument();
+        // The stored value stays: no copy of the formula on the page.
+        expect(within(details).getByText('642')).toBeInTheDocument();
+    });
+
+    it('copy sends the unsent edits first, then migrate_roster', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
+        await user.click(screen.getByRole('button', { name: 'Copy roster from…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        await waitFor(() => expect(reducers.migrateRoster).toHaveBeenCalledTimes(1));
+        const upsertOrder = reducers.batchUpsertCharacters.mock.invocationCallOrder[0] as number;
+        const copyOrder = reducers.migrateRoster.mock.invocationCallOrder[0] as number;
+        expect(upsertOrder).toBeLessThan(copyOrder);
+    });
+
+    it('too quickly: the edits stay and the line says when it tries again', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        reducers.batchUpsertCharacters.mockRejectedValueOnce(
+            new SenderError('You are doing that too quickly. Please wait a moment.'),
+        );
+        await user.click(screen.getByRole('button', { name: 'Add all shown (2)' }));
+        expect(await screen.findAllByText('Saving paused, retrying in 10 s')).not.toHaveLength(0);
+        expect(screen.getByRole('button', { name: 'Owned Clara, remove' })).toBeInTheDocument();
+    });
+
+    it('a lobby lock: the batch is rolled back and the module’s sentence shows on the grid', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        reducers.batchUpsertCharacters.mockRejectedValueOnce(new SenderError(LOCK));
+        await user.click(screen.getByRole('button', { name: 'Add all shown (2)' }));
+        expect(await screen.findAllByText(`${LOCK} Your change was undone.`)).not.toHaveLength(0);
+        expect(screen.getByRole('button', { name: 'Add Clara' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Add Huohuo' })).toBeInTheDocument();
     });
 });

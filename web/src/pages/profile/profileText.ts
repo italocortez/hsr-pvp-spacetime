@@ -148,7 +148,6 @@ export const PROFILE_TEXT = {
             kicker: 'Profile · HSR Accounts',
             lead: 'Roster',
             word: 'management',
-            stub: 'Your game accounts and their characters come in the next profile step.',
         },
         stats: {
             title: 'Stats',

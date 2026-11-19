@@ -1,0 +1,239 @@
+/*
+ * An owned-or-not character card (S14.5b3). Look A, `row`: design/mockups/profile.html `.rosterChar`,
+ * `.rosterCharImg`, `.rosterElBadge`, `.rosterPathBadge`, `.rosterCharMid`, `.rosterCharName`, `.ownToggle`. Look B,
+ * `tile`: a square portrait like the team builder's pool, the controls under it.
+ */
+
+.card {
+    /* The row look is a grid so a narrow card can move its stepper under the name (below). */
+    container: ownedcard / inline-size;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 11px;
+    min-inline-size: 0;
+    block-size: 100%;
+    padding: 8px 12px 8px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-card);
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        opacity var(--duration-fast) var(--ease-out);
+
+    &[data-owned] {
+        border-color: rgba(126, 112, 224, 0.4);
+    }
+
+    &:not([data-owned]) {
+        opacity: 0.55;
+    }
+
+    &:not([data-owned]):hover,
+    &:not([data-owned]):focus-within {
+        opacity: 0.9;
+    }
+}
+
+.portrait {
+    position: relative;
+    flex: none;
+    inline-size: 54px;
+    block-size: 54px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bg-elevated);
+}
+
+.image {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: top center;
+}
+
+.mark {
+    position: absolute;
+    inset-block-end: 2px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 20px;
+    block-size: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    background: rgba(8, 9, 14, 0.74);
+
+    & img {
+        display: block;
+        inline-size: 14px;
+        block-size: 14px;
+        object-fit: contain;
+    }
+}
+
+.element {
+    inset-inline-start: 2px;
+}
+
+.path {
+    inset-inline-end: 2px;
+}
+
+.body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+
+    /* The rarity badge, smaller beside the name. */
+    & > :last-child {
+        flex: none;
+        min-inline-size: 28px;
+        block-size: 17px;
+        padding: 0 5px;
+        font-size: 10.5px;
+    }
+}
+
+.name {
+    overflow: hidden;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.toggle {
+    padding: 4px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        color: var(--text-heading);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    [data-owned] & {
+        border-color: rgba(126, 112, 224, 0.4);
+        background: rgba(126, 112, 224, 0.14);
+        color: var(--color-iris-hover);
+    }
+}
+
+/* A narrow row card (two columns at 196px or 168px, S14.5b3): the stepper goes under the name instead of squeezing the
+   name to a letter; the portrait spans both lines. The mockup keeps it at the end, which a wide card still does. */
+.steps {
+    display: flex;
+}
+
+/* The content box: a card under about 260px wide (the grid's 196px and 168px columns). */
+@container ownedcard (max-width: 239px) {
+    .portrait {
+        grid-row: 1 / span 2;
+    }
+
+    .body {
+        grid-column: 2;
+    }
+
+    .steps {
+        grid-column: 2;
+        grid-row: 2;
+    }
+}
+
+@media (pointer: coarse) {
+    .toggle {
+        min-block-size: 32px;
+    }
+}
+
+/* Look B: the tile. */
+.card[data-look="tile"] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px;
+
+    & .portrait {
+        inline-size: 100%;
+        block-size: auto;
+        aspect-ratio: 1;
+    }
+
+    & .mark {
+        inline-size: 24px;
+        block-size: 24px;
+
+        & img {
+            inline-size: 17px;
+            block-size: 17px;
+        }
+    }
+
+    & .element {
+        inset-inline-start: 4px;
+    }
+
+    & .path {
+        inset-inline-end: 4px;
+    }
+
+    & .body {
+        align-items: stretch;
+    }
+
+    & .head {
+        justify-content: space-between;
+    }
+
+    & .controls {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        min-block-size: 26px;
+    }
+}
+
+@media (forced-colors: active) {
+    .card[data-owned] {
+        border-width: 2px;
+    }
+}

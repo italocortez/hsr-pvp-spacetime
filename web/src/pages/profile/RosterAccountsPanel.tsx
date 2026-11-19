@@ -2,6 +2,7 @@ import type { AccountRatingConfig } from '@bindings/types';
 import { Link } from '@tanstack/react-router';
 import {
     type MutableRefObject,
+    type ReactNode,
     type RefObject,
     useEffect,
     useId,
@@ -18,7 +19,6 @@ import {
     InlineEditField,
     type InlineEditFlush,
 } from '@/components/InlineEditField/InlineEditField';
-import { SectionLabel } from '@/components/SectionLabel/SectionLabel';
 import { UidDisplay } from '@/components/UidDisplay/UidDisplay';
 import {
     defaultAccountName,
@@ -57,7 +57,9 @@ import type { RosterVariants } from './rosterVariants';
  * - The delete and copy dialogs act on the account they were opened for (`subject`); if it leaves the list meanwhile
  *   they close and say so. After a deletion focus goes to the shown account's chip (`fallbackFocus`).
  * - States: loading, failed, guest (Link Discord), no accounts (an inviting empty card with the create action).
- * - The character grid is S14.5b3: a marked placeholder holds its place.
+ * - The character grid (S14.5b3) comes from the caller (`grid`), for the shown account only. Before another account
+ *   is shown, `onSwitchAccount` hears which one is left, so its unsent edits are sent at once (A231 item 10). An account
+ *   in `pendingIds` has edits on their way: its rating is marked as updating (the stored value until the batch lands).
  */
 
 export type RosterPanelState = 'loading' | 'failed' | 'guest' | 'ready';
@@ -87,6 +89,9 @@ export function RosterAccountsPanel({
     variants,
     onLinkDiscord,
     renameFlushRef,
+    grid,
+    pendingIds,
+    onSwitchAccount,
 }: {
     state: RosterPanelState;
     accounts: readonly GameAccount[];
@@ -98,6 +103,12 @@ export function RosterAccountsPanel({
     onLinkDiscord: (trigger: HTMLElement | null) => void;
     /** The page's leave guard reads the pencil field's flush here (look A). */
     renameFlushRef?: MutableRefObject<InlineEditFlush | null>;
+    /** The character grid of the shown account (S14.5b3). */
+    grid?: (account: GameAccount) => ReactNode;
+    /** Accounts with edits on their way (their rating is marked as updating). */
+    pendingIds?: ReadonlySet<number>;
+    /** Another account is about to be shown: `from` is the one left. */
+    onSwitchAccount?: (from: GameAccount) => void;
 }) {
     const group = useId();
     const [selectedId, setSelectedId] = useState<number | undefined>(undefined);
@@ -139,10 +150,25 @@ export function RosterAccountsPanel({
         [],
     );
 
+    // The chosen account: the one picked, else the active one, else the first (a deleted one falls back the same way).
+    const shown =
+        accounts.find((a) => a.id === selectedId) ??
+        accounts.find((a) => a.isActive) ??
+        accounts[0];
+
+    // Another account is about to be shown: the one left hears it first (its unsent edits go at once).
+    const switchTo = (id: number) => {
+        if (shown && shown.id !== id) onSwitchAccount?.(shown);
+        setSelectedId(id);
+    };
+
     if (pendingUid !== null) {
         const created = accounts.find((a) => a.uid === pendingUid);
         if (created) {
             setPendingUid(null);
+            // Told after this render (a flush notifies other components; never during a render).
+            const left = shown && shown.id !== created.id ? shown : undefined;
+            if (left) queueMicrotask(() => onSwitchAccount?.(left));
             setSelectedId(created.id);
         }
     }
@@ -160,12 +186,6 @@ export function RosterAccountsPanel({
     if ((dialog === 'copy' || dialog === 'delete') && subject && !subjectLive && !inFlight) {
         closeGone(subject.label);
     }
-
-    // The chosen account: the one picked, else the active one, else the first (a deleted one falls back the same way).
-    const shown =
-        accounts.find((a) => a.id === selectedId) ??
-        accounts.find((a) => a.isActive) ??
-        accounts[0];
 
     const atLimit = accounts.length >= GAME_ACCOUNT_MAX;
 
@@ -326,11 +346,12 @@ export function RosterAccountsPanel({
                                     rating={a.rating}
                                     isActive={a.isActive}
                                     ownedCount={a.characters.size}
+                                    pending={pendingIds?.has(a.id)}
                                     checked={a.id === shown.id}
                                     onSelect={() => {
                                         setPendingUid(null);
                                         setNote('');
-                                        setSelectedId(a.id);
+                                        switchTo(a.id);
                                     }}
                                 />
                             ))}
@@ -357,6 +378,7 @@ export function RosterAccountsPanel({
                         account={shown}
                         others={others}
                         ratingConfig={ratingConfig}
+                        ratingPending={pendingIds?.has(shown.id) ?? false}
                         actions={actions}
                         variants={variants}
                         renameFlushRef={renameFlushRef}
@@ -364,7 +386,7 @@ export function RosterAccountsPanel({
                         onAnnounce={setAnnounce}
                     />
 
-                    <GridPlaceholder />
+                    {grid?.(shown)}
                 </>
             ) : (
                 <div className={styles.invite}>
@@ -399,6 +421,7 @@ function AccountDetails({
     account,
     others,
     ratingConfig,
+    ratingPending,
     actions,
     variants,
     renameFlushRef,
@@ -408,6 +431,7 @@ function AccountDetails({
     account: GameAccount;
     others: readonly GameAccount[];
     ratingConfig: AccountRatingConfig | undefined;
+    ratingPending: boolean;
     actions: RosterActions;
     variants: RosterVariants;
     renameFlushRef?: MutableRefObject<InlineEditFlush | null>;
@@ -546,9 +570,18 @@ function AccountDetails({
                 <span className={styles.rating}>
                     <span className={styles.ratingLabel}>{TEXT.ratingLabel}</span>
                     <AccountRatingInfo config={ratingConfig} />
-                    <strong className={styles.ratingValue}>
+                    <strong
+                        className={styles.ratingValue}
+                        data-pending={ratingPending || undefined}
+                    >
                         {account.rating.toLocaleString('en-US')}
                     </strong>
+                    {ratingPending && (
+                        <span className={styles.ratingPending}>
+                            <span className={styles.pendingDot} aria-hidden="true" />
+                            <span className={hidden.visuallyHidden}>{TEXT.ratingPending}</span>
+                        </span>
+                    )}
                 </span>
                 <span className={styles.owned}>{TEXT.ownedCount(account.characters.size)}</span>
                 <span className={styles.activeSlot}>
@@ -696,18 +729,5 @@ function OpenNameField({
                 {error}
             </span>
         </span>
-    );
-}
-
-/** S14.5b3 puts the character grid here (the filter bar, the cards, the save line). */
-function GridPlaceholder() {
-    const titleId = useId();
-    return (
-        <section className={styles.grid} aria-labelledby={titleId} data-placeholder="S14.5b3">
-            <SectionLabel id={titleId} level={3}>
-                {TEXT.gridTitle}
-            </SectionLabel>
-            <p className={styles.gridStub}>{TEXT.gridPlaceholder}</p>
-        </section>
     );
 }

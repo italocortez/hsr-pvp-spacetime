@@ -1,5 +1,5 @@
 /*
- * The roster view's three open look questions (S14.5b2), for the user's pick. The page builds variant A; on the dev
+ * The roster view's open look questions (S14.5b2, S14.5b3), for the user's pick. The page builds variant A; on the dev
  * server only, a hash on `/profile/roster` shows B so both can be compared on the real page, and the dev fixture page
  * (`/dev/roster`, `web/src/dev/RosterDemo.tsx`) takes them as address parameters:
  *
@@ -9,6 +9,9 @@
  *   `?chips=B`.
  * - rename: A the profile's pencil field (`InlineEditField`); B the mockup's always-open field that saves when you
  *   leave it. `#ab-renameB`, `?rename=B`.
+ * - card (S14.5b3, research L1): A the mockup's row card; B a square tile like the team builder's pool. `#ab-cardB`,
+ *   `?card=B`.
+ * - save (S14.5b3, research L4): A the text line; B the team builder's ring icon. `#ab-saveB`, `?save=B`.
  *
  * Several together: `#ab-deleteB-chipsB-renameB`. Behind `import.meta.env.DEV`: a production build always gets A.
  */
@@ -17,20 +20,32 @@ export type RosterVariants = {
     delete: 'dialog' | 'twoPress';
     chips: 'wrap' | 'scroll';
     rename: 'pencil' | 'open';
+    card: 'row' | 'tile';
+    save: 'line' | 'ring';
 };
 
 export const ROSTER_VARIANTS_A: RosterVariants = {
     delete: 'dialog',
     chips: 'wrap',
     rename: 'pencil',
+    card: 'row',
+    save: 'line',
 };
 
 /** The variants a set of B flags asks for. */
-export function rosterVariantsOf(b: { delete?: boolean; chips?: boolean; rename?: boolean }) {
+export function rosterVariantsOf(b: {
+    delete?: boolean;
+    chips?: boolean;
+    rename?: boolean;
+    card?: boolean;
+    save?: boolean;
+}) {
     return {
         delete: b.delete ? 'twoPress' : 'dialog',
         chips: b.chips ? 'scroll' : 'wrap',
         rename: b.rename ? 'open' : 'pencil',
+        card: b.card ? 'tile' : 'row',
+        save: b.save ? 'ring' : 'line',
     } satisfies RosterVariants;
 }
 
@@ -43,5 +58,7 @@ export function rosterVariants(): RosterVariants {
         delete: hash.includes('deleteB'),
         chips: hash.includes('chipsB'),
         rename: hash.includes('renameB'),
+        card: hash.includes('cardB'),
+        save: hash.includes('saveB'),
     });
 }

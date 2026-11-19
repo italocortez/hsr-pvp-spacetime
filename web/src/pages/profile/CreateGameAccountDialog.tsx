@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Dialog, type FocusTarget } from '@/components/Dialog/Dialog';
 import { LockIcon } from '@/components/Icons/Icons';
-import { useFieldErrors } from '@/components/LobbySettingsForm/useFieldErrors';
 import {
     defaultAccountName,
     GAME_ACCOUNT_NAME_MAX,
@@ -13,6 +12,7 @@ import {
     uidError,
 } from '@/lib/gameAccounts';
 import { NO_AUTOFILL } from '@/lib/noAutofill';
+import { useFieldErrors } from '@/lib/useFieldErrors';
 import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './RosterDialogs.module.css';
 import { ROSTER_TEXT as TEXT } from './rosterText';

@@ -1,12 +1,16 @@
 import type { MyRosterAccountRow } from '@bindings/types';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/auth/authStore';
 import type { InlineEditFlush } from '@/components/InlineEditField/InlineEditField';
 import { useSaveBeforeLeaving } from '@/components/InlineEditField/useSaveBeforeLeaving';
 import { type GameAccount, gameAccountsFromRows } from '@/lib/gameAccounts';
 import { reducerErrorText } from '@/lib/reducerError';
+import type { RosterSaveStatus, Want } from '@/lib/rosterEdits';
+import { archetypeNamesByCharacter, archetypeOptions } from '@/lib/rosterModel';
 import { openSignInDialog } from '@/pages/sign-in/signInDialogState';
 import { useMyLobbies } from '@/stdb/myLobbies';
+import { retryReferenceSet, useReferenceSet } from '@/stdb/referenceSet';
+import { getRosterEditQueue } from '@/stdb/rosterEditQueue';
 import { NotConnectedError, useReducerCall } from '@/stdb/useReducerCall';
 import { useRows } from '@/stdb/useRows';
 import { ProfileSubview } from './ProfileSubview';
@@ -17,20 +21,28 @@ import {
     type RosterActions,
     type RosterPanelState,
 } from './RosterAccountsPanel';
+import { RosterCharacterGrid } from './RosterCharacterGrid';
+import { gridCharacters } from './rosterGridModel';
 import { ROSTER_TEXT as TEXT } from './rosterText';
-import { rosterVariants } from './rosterVariants';
+import { type RosterVariants, rosterVariants } from './rosterVariants';
 import { useMyProfile } from './useProfileData';
+import { useRosterEditing } from './useRosterEditing';
 
 /*
- * `/profile/roster` (S14.5b2): the sub-view's bar and the game accounts panel. No subscription of its own (the step's
- * egress rule): the rows are the frame's `view_my_roster` and `account_rating_config` (read from the cache, with the
- * frame's readiness from `ProfileFrameContext`), and the lobby notice reads Layer 0's `view_my_lobbies` (the lobby the
- * person is in now, `noticeLobbyOf`: not a finished one, not one they left). The character
- * grid (S14.5b3) will start the reference set here.
+ * `/profile/roster` (S14.5b2, S14.5b3): the sub-view's bar, the game accounts panel and the character grid. The rows
+ * are the frame's `view_my_roster` and `account_rating_config` (read from the cache, with the frame's readiness from
+ * `ProfileFrameContext`; one subscription per table per route), and the lobby notice reads Layer 0's
+ * `view_my_lobbies`. The grid starts the reference set's base group (characters, archetypes, links; A226 R1) when it
+ * first shows, so a guest or a person with no game account never starts it; the profile home never does.
  *
- * Each action is one reducer call (`RosterReducersLike`): create, rename (the privacy flags sent back unchanged,
- * A226 R5), set active, delete, copy (`mode: 'copy'` only, A231 item 15). A failure becomes the module's refusal or one
- * of the profile's connection sentences (`reducerErrorText`), shown where the action was made.
+ * Each account action is one reducer call (`RosterReducersLike`): create, rename (the privacy flags sent back
+ * unchanged, A226 R5), set active, delete, copy (`mode: 'copy'` only, A231 item 15). A failure becomes the module's
+ * refusal or one of the profile's connection sentences (`reducerErrorText`), shown where the action was made.
+ *
+ * Character edits go through the session's save queue (`stdb/rosterEditQueue.ts`, rules in `lib/rosterEdits.ts`):
+ * shown at once, sent 5 s after the last click and at the latest 15 s after the first (A231 item 10); sent at once when
+ * another account is shown, before a copy, when the view is left (the leave guard waits up to 3 s) and when the tab is
+ * hidden or closed.
  */
 
 export function RosterView() {
@@ -40,7 +52,9 @@ export function RosterView() {
     const isGuest = profile?.isGuest ?? auth.user?.isGuest ?? false;
 
     const rows = useRows<MyRosterAccountRow>((c) => c.db.viewMyRoster, frame.rosterState);
-    const accounts = useMemo(() => gameAccountsFromRows(rows), [rows]);
+    const stored = useMemo(() => gameAccountsFromRows(rows), [rows]);
+    const queue = getRosterEditQueue();
+    const editing = useRosterEditing(queue, stored, frame.rosterState === 'ready');
     const lobbies = useMyLobbies();
     const current = noticeLobbyOf(lobbies);
     const lobby = useMemo(
@@ -48,9 +62,16 @@ export function RosterView() {
         [current],
     );
 
-    // The pencil field's leave guard (A): an open changed name saves before an in-app navigation.
+    // The leave guard: an open changed name saves, and unsent character edits are sent, before an in-app navigation
+    // (each waits at most LEAVE_SAVE_WAIT_MS, 3 s). Leaving by other means (sign-out) still sends them on unmount.
     const renameFlush = useRef<InlineEditFlush | null>(null);
-    useSaveBeforeLeaving([renameFlush]);
+    const rosterFlush = useRef<InlineEditFlush | null>(null);
+    rosterFlush.current = async () => {
+        await queue.flushAndWait();
+        return true;
+    };
+    useSaveBeforeLeaving([renameFlush, rosterFlush]);
+    useEffect(() => () => queue.flush(), [queue]);
 
     const create = useReducerCall((r, uid: string, displayLabel: string) => {
         if (!r.createHsrAccount) throw new NotConnectedError();
@@ -97,28 +118,89 @@ export function RosterView() {
             rename: (account, name) => run(() => update(account, name)),
             setActive: (account) => run(() => setActive(account)),
             remove: (account) => run(() => remove(account)),
-            copy: (source, target) => run(() => copy(source, target)),
+            // Both accounts' unsent edits go first, so the copy works on what the person sees.
+            copy: (source, target) =>
+                run(async () => {
+                    await queue.flushAndWait([source.id, target.id]);
+                    await copy(source, target);
+                }),
         };
-    }, [create, update, setActive, remove, copy]);
+    }, [create, update, setActive, remove, copy, queue]);
 
     const state: RosterPanelState = isGuest
         ? 'guest'
         : profile === undefined
           ? 'loading'
           : frame.rosterState;
+    const variants = rosterVariants();
 
     return (
         <ProfileSubview kind="roster">
             <RosterAccountsPanel
                 state={state}
-                accounts={accounts}
+                accounts={editing.accounts}
                 ratingConfig={frame.ratingConfig}
                 lobby={lobby}
                 actions={actions}
-                variants={rosterVariants()}
+                variants={variants}
                 onLinkDiscord={(trigger) => openSignInDialog(trigger)}
                 renameFlushRef={renameFlush}
+                pendingIds={editing.pendingIds}
+                onSwitchAccount={(from) => editing.flush(from.id)}
+                grid={(account) => (
+                    <LiveGrid
+                        account={account}
+                        status={editing.statusOf(account.id)}
+                        now={queue.now}
+                        onChange={editing.set}
+                        onChangeMany={editing.setMany}
+                        variants={variants}
+                    />
+                )}
             />
         </ProfileSubview>
+    );
+}
+
+/** The grid with the reference set's characters (started here: the first grid of the session starts it). */
+function LiveGrid({
+    account,
+    status,
+    now,
+    onChange,
+    onChangeMany,
+    variants,
+}: {
+    account: GameAccount;
+    status: RosterSaveStatus;
+    now: () => number;
+    onChange: (accountId: number, name: string, want: Want) => void;
+    onChangeMany: (accountId: number, changes: readonly (readonly [string, Want])[]) => void;
+    variants: RosterVariants;
+}) {
+    const ref = useReferenceSet();
+    const archetypesOf = useMemo(
+        () => archetypeNamesByCharacter(ref.archetypes, ref.characterArchetypes),
+        [ref.archetypes, ref.characterArchetypes],
+    );
+    const characters = useMemo(
+        () => gridCharacters(ref.characters, archetypesOf),
+        [ref.characters, archetypesOf],
+    );
+    const archetypeNames = useMemo(() => archetypeOptions(ref.archetypes), [ref.archetypes]);
+    return (
+        <RosterCharacterGrid
+            account={account}
+            characters={characters}
+            dataState={ref.error ? 'failed' : ref.ready ? 'ready' : 'loading'}
+            archetypeNames={archetypeNames}
+            archetypesReady={ref.ready}
+            status={status}
+            now={now}
+            onChange={onChange}
+            onChangeMany={onChangeMany}
+            onRetry={retryReferenceSet}
+            variants={variants}
+        />
     );
 }
