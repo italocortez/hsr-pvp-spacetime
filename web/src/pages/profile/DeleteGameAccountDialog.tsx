@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Dialog } from '@/components/Dialog/Dialog';
+import { Dialog, type FocusTarget } from '@/components/Dialog/Dialog';
 import type { GameAccount } from '@/lib/gameAccounts';
 import styles from './RosterDialogs.module.css';
 import { ROSTER_TEXT as TEXT } from './rosterText';
@@ -18,6 +18,7 @@ export function DeleteGameAccountDialog({
     othersRemain,
     onCancel,
     onDelete,
+    fallbackFocus,
 }: {
     open: boolean;
     account: GameAccount;
@@ -26,6 +27,11 @@ export function DeleteGameAccountDialog({
     onCancel: () => void;
     /** Sends `delete_hsr_account`: null when done (the caller closes), else the sentence to show. */
     onDelete: () => Promise<string | null>;
+    /**
+     * Where focus goes after a deletion (S14.5b2 fix S3): the button that opened the dialog went with the account, so
+     * the browser's return of focus finds nothing.
+     */
+    fallbackFocus?: FocusTarget;
 }) {
     const id = useId();
     const keepRef = useRef<HTMLButtonElement>(null);
@@ -56,6 +62,7 @@ export function DeleteGameAccountDialog({
             closeLabel={TEXT.close}
             dismissible={!busy}
             initialFocus={keepRef}
+            fallbackFocus={fallbackFocus}
             className={styles.dialog}
             error={error}
             onSubmit={() => void submit()}

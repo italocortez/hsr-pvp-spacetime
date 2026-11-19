@@ -12,6 +12,9 @@
     --dialog-title-size: 1.25rem;
     --dialog-title-weight: 800;
 
+    /* An account name of 32 characters with no space breaks anywhere (review M4), in the title line, body and notes. */
+    overflow-wrap: anywhere;
+
     & h2 {
         font-style: italic;
         letter-spacing: -0.01em;
@@ -60,6 +63,8 @@
 
 .input,
 .select {
+    min-inline-size: 0;
+    max-inline-size: 100%;
     min-block-size: 44px;
     padding: 10px 12px;
     border: 1px solid var(--border-subtle);

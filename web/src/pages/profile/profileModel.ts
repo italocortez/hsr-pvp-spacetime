@@ -1,5 +1,6 @@
 import type { MyMmrRatingRow, MyPlayerStatRow, PlayerCardRow, Season } from '@bindings/types';
 import { USERNAME_MAX_LENGTH } from '@shared/identity/username';
+import { LOBBY_LIVE_STAGES, lobbyHoldOf } from '@shared/lobby-rules/lobbySettings';
 import { PROFILE_TEXT as TEXT } from './profileText';
 
 /*
@@ -108,6 +109,23 @@ export {
     ratingWeights,
     regionLabel,
 } from '@/lib/gameAccounts';
+
+/**
+ * The lobby the roster view's notice names (S14.5b2 fix S2), from `view_my_lobbies`: the membership that holds the
+ * person (`lobbyHoldOf` is `held`: not AwaitingResult, the match being over) and that they have not left (`isAway`: a
+ * left player's leftover row, whose "while you are in it" would read wrong). The one-lobby rule (D-22) allows one such
+ * row; should the cache ever hold two, a live match wins over a waiting room, so the link leads to the game in
+ * progress. Never the first row blindly: a finished or left lobby may come first.
+ */
+export function noticeLobbyOf<R extends { stage: { tag: string }; isAway: boolean }>(
+    rows: readonly R[],
+): R | undefined {
+    const current = rows.filter((r) => !r.isAway && lobbyHoldOf(r) === 'held');
+    return (
+        current.find((r) => (LOBBY_LIVE_STAGES as readonly string[]).includes(r.stage.tag)) ??
+        current[0]
+    );
+}
 
 // --- cards ---------------------------------------------------------------------------------------------------------
 

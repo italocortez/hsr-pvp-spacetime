@@ -11,6 +11,7 @@ import { NotConnectedError, useReducerCall } from '@/stdb/useReducerCall';
 import { useRows } from '@/stdb/useRows';
 import { ProfileSubview } from './ProfileSubview';
 import { useProfileFrameContext } from './profileFrameContext';
+import { noticeLobbyOf } from './profileModel';
 import {
     RosterAccountsPanel,
     type RosterActions,
@@ -23,7 +24,8 @@ import { useMyProfile } from './useProfileData';
 /*
  * `/profile/roster` (S14.5b2): the sub-view's bar and the game accounts panel. No subscription of its own (the step's
  * egress rule): the rows are the frame's `view_my_roster` and `account_rating_config` (read from the cache, with the
- * frame's readiness from `ProfileFrameContext`), and the lobby notice reads Layer 0's `view_my_lobbies`. The character
+ * frame's readiness from `ProfileFrameContext`), and the lobby notice reads Layer 0's `view_my_lobbies` (the lobby the
+ * person is in now, `noticeLobbyOf`: not a finished one, not one they left). The character
  * grid (S14.5b3) will start the reference set here.
  *
  * Each action is one reducer call (`RosterReducersLike`): create, rename (the privacy flags sent back unchanged,
@@ -40,10 +42,10 @@ export function RosterView() {
     const rows = useRows<MyRosterAccountRow>((c) => c.db.viewMyRoster, frame.rosterState);
     const accounts = useMemo(() => gameAccountsFromRows(rows), [rows]);
     const lobbies = useMyLobbies();
-    const first = lobbies[0];
+    const current = noticeLobbyOf(lobbies);
     const lobby = useMemo(
-        () => (first ? { id: first.id, code: first.joinCode } : undefined),
-        [first],
+        () => (current ? { id: current.id, code: current.joinCode } : undefined),
+        [current],
     );
 
     // The pencil field's leave guard (A): an open changed name saves before an in-app navigation.

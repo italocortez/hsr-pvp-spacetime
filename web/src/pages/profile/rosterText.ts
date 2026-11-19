@@ -29,9 +29,10 @@ export const ROSTER_TEXT = {
     limitReached: `You have ${GAME_ACCOUNT_MAX} game accounts, the most allowed. Delete one to add another.`,
     owned: (n: number) => plural(n, 'character', 'characters'),
 
-    // Lobby notice (A231 item 13)
+    // Lobby notice (A231 item 13; interim wording of the S14.5b2 fix pass, S2: true whether or not an account is
+    // selected there, until the view can say which account is locked)
     lobbyNotice: (code: string) =>
-        `You are in lobby ${code}. Your active game account can’t be changed, and the account selected there can’t be deleted or copied, until you leave.`,
+        `You are in lobby ${code}. While you are in it, a game account selected in that lobby can’t be made active or switched away from, deleted, or copied to or from.`,
     goToLobby: 'Go to lobby',
 
     // The shown account
@@ -45,7 +46,6 @@ export const ROSTER_TEXT = {
     ratingLabel: 'Account rating',
     ownedCount: (n: number) => `${plural(n, 'character', 'characters')} owned`,
     activeMark: 'Active account',
-    activeHint: 'Shown on your player card and selected when you join a lobby.',
     setActive: 'Set as active',
     settingActive: 'Setting…',
     activeSet: (name: string) => `${name} is now your active account.`,
@@ -56,6 +56,9 @@ export const ROSTER_TEXT = {
     deleteAccount: 'Delete account',
     confirmDelete: 'Confirm delete?',
     deleted: (name: string) => `${name} was deleted.`,
+    // An open delete or copy dialog whose account left the list meanwhile (S14.5b2 fix S4): it closes, nothing sent.
+    dialogGone: (name: string) =>
+        `${name} is no longer among your game accounts, so the dialog was closed. Nothing was changed.`,
     gridTitle: 'Characters',
     gridPlaceholder: 'The character list for this account comes in the next step.',
 
@@ -68,7 +71,7 @@ export const ROSTER_TEXT = {
     createRegion: (region: string) => `Region: ${region}`,
     createFixed:
         'The UID cannot be changed after you add the account. A moderator can correct a UID.',
-    ownDuplicate: 'You already have a game account with this UID.',
+    ownDuplicate: 'You already have a game account with this UID. Pick it from the list above.',
     create: 'Add account',
     creating: 'Adding…',
     created: (name: string) => `${name} was added.`,

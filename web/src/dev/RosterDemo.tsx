@@ -23,22 +23,37 @@ import styles from './RosterDemo.module.css';
  * actions change the fixture in memory after a short wait, and in the lobby state they answer with the module's
  * refusals. A memory router gives the panel's links their context.
  *
- * Address parameters: `state` = three (default) | empty | full | lobby | guest | loading | failed; `delete`, `chips`,
+ * Address parameters: `state` = three (default) | empty | full | long (five accounts, a 32-character name with no
+ * space) | lobby | lobbyEmpty (in a lobby with no account: no notice) | guest | loading | failed; `delete`, `chips`,
  * `rename` = A (default) | B (rosterVariants.ts). Example: `/dev/roster?state=lobby&delete=B&chips=B&rename=B`.
  */
 
 const DEMO_MARK = 'hsr-dev-roster-demo';
 
-type DemoState = 'three' | 'empty' | 'full' | 'lobby' | 'guest' | 'loading' | 'failed';
+type DemoState =
+    | 'three'
+    | 'empty'
+    | 'full'
+    | 'long'
+    | 'lobby'
+    | 'lobbyEmpty'
+    | 'guest'
+    | 'loading'
+    | 'failed';
 const STATES: readonly DemoState[] = [
     'three',
     'empty',
     'full',
+    'long',
     'lobby',
+    'lobbyEmpty',
     'guest',
     'loading',
     'failed',
 ];
+
+/** 32 characters with no space (the longest name, A231 item 17; review M4). */
+const LONG_NAME = 'TrailblazerMainAccountEuropeNo01';
 
 const WAIT_MS = 450;
 const wait = () => new Promise((resolve) => setTimeout(resolve, WAIT_MS));
@@ -67,7 +82,13 @@ function account(
 }
 
 function fixture(state: DemoState): GameAccount[] {
-    if (state === 'empty' || state === 'guest' || state === 'loading' || state === 'failed') {
+    if (
+        state === 'empty' ||
+        state === 'lobbyEmpty' ||
+        state === 'guest' ||
+        state === 'loading' ||
+        state === 'failed'
+    ) {
         return [];
     }
     const three = [
@@ -98,7 +119,11 @@ function fixture(state: DemoState): GameAccount[] {
         ),
         account(3, 'America main', '600551234', 0, {}),
     ];
-    if (state !== 'full') return three;
+    if (state !== 'full' && state !== 'long') return three;
+    if (state === 'long') {
+        three[0] = { ...three[0], label: LONG_NAME } as GameAccount;
+        three[1] = { ...three[1], label: 'Second account with a long name' } as GameAccount;
+    }
     return [
         ...three,
         account(4, 'Old EU', '711900456', 214, { himeko: 1, welt: 0 }),
@@ -127,7 +152,7 @@ function readParams() {
 function DemoBody() {
     const { state, variants } = useMemo(readParams, []);
     const [accounts, setAccounts] = useState<GameAccount[]>(() => fixture(state));
-    const inLobby = state === 'lobby';
+    const inLobby = state === 'lobby' || state === 'lobbyEmpty';
     const lobby: RosterLobby | undefined = inLobby ? { id: 42, code: 'K7QX2' } : undefined;
 
     const actions: RosterActions = {

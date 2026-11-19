@@ -145,6 +145,14 @@
     font-size: 12.5px;
 }
 
+/* Why an open dialog closed by itself (S14.5b2 fix S4). */
+.dialogNote {
+    margin: -8px 0 0;
+    color: var(--text-body);
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+}
+
 /* The shown account (the mockup's `.acctPanel`). */
 .account {
     display: flex;
@@ -213,17 +221,17 @@
 }
 
 /* The name as text (look A) and as the pencil field's input. */
+/* The full name wraps (review M4): a 32-character name with no space breaks anywhere; the chips keep the ellipsis. */
 .name {
     margin: 0;
-    overflow: hidden;
+    min-inline-size: 0;
     color: var(--text-heading);
     font-family: var(--font-secondary);
     font-size: 18px;
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .nameInput {

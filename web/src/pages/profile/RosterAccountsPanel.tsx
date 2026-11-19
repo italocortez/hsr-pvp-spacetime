@@ -1,6 +1,14 @@
 import type { AccountRatingConfig } from '@bindings/types';
 import { Link } from '@tanstack/react-router';
-import { type MutableRefObject, useEffect, useId, useRef, useState } from 'react';
+import {
+    type MutableRefObject,
+    type RefObject,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import { AccountRatingInfo } from '@/components/AccountRatingInfo/AccountRatingInfo';
 import { DiscordIcon } from '@/components/DiscordIcon/DiscordIcon';
 import { ExclamationIcon } from '@/components/ExclamationIcon/ExclamationIcon';
@@ -13,6 +21,7 @@ import {
 import { SectionLabel } from '@/components/SectionLabel/SectionLabel';
 import { UidDisplay } from '@/components/UidDisplay/UidDisplay';
 import {
+    defaultAccountName,
     GAME_ACCOUNT_MAX,
     GAME_ACCOUNT_NAME_MAX,
     type GameAccount,
@@ -42,8 +51,11 @@ import type { RosterVariants } from './rosterVariants';
  *   with the shared explanation, the owned count, "Set as active" as its own action (the active one shows the mark),
  *   the quiet note on a UID another account also uses (A231 item 14), "Copy roster from…" and "Delete account" (A a
  *   dialog, B the mockup's two-press button).
- * - While the person is in a lobby (Layer 0's `view_my_lobbies`), a notice at the top (A231 item 13); the module's
+ * - While the person is in a lobby (Layer 0's `view_my_lobbies`, the row `noticeLobbyOf` picks) and has an account, a
+ *   notice at the top (A231 item 13), worded to be true whether or not an account is selected there; the module's
  *   refusal still shows on an attempt.
+ * - The delete and copy dialogs act on the account they were opened for (`subject`); if it leaves the list meanwhile
+ *   they close and say so. After a deletion focus goes to the shown account's chip (`fallbackFocus`).
  * - States: loading, failed, guest (Link Discord), no accounts (an inviting empty card with the create action).
  * - The character grid is S14.5b3: a marked placeholder holds its place.
  */
@@ -79,7 +91,7 @@ export function RosterAccountsPanel({
     state: RosterPanelState;
     accounts: readonly GameAccount[];
     ratingConfig: AccountRatingConfig | undefined;
-    /** The first lobby the person is in, if any (the notice). */
+    /** The lobby the person is in now, if any (the notice; `noticeLobbyOf`). */
     lobby: RosterLobby | undefined;
     actions: RosterActions;
     variants: RosterVariants;
@@ -90,11 +102,64 @@ export function RosterAccountsPanel({
     const group = useId();
     const [selectedId, setSelectedId] = useState<number | undefined>(undefined);
     const [dialog, setDialog] = useState<Dialogs>(null);
+    /**
+     * The account the delete or copy dialog was opened for (S14.5b2 fix S4), as it was then: the dialog acts on this id
+     * only, never on whichever account is shown later. Kept after a close, so the closing dialog keeps its text.
+     */
+    const [subject, setSubject] = useState<GameAccount | null>(null);
+    /** Each opening of the delete or copy dialog is a new instance (its choice and error start fresh). */
+    const [opening, setOpening] = useState(0);
+    /** A delete or copy call is on its way: its own row changes are expected and do not close the dialog. */
+    const [inFlight, setInFlight] = useState(false);
+    /** Why an open dialog closed by itself (its account left the list); shown and read out. */
+    const [note, setNote] = useState('');
     const [announce, setAnnounce] = useState('');
-    /** The UID just created: its account is chosen once its row arrives. */
-    const pendingUid = useRef<string | null>(null);
+    /**
+     * The UID being created (S14.5b2 fix M1): set before the call, cleared on a refusal, resolved during render once a
+     * row with it is in `accounts`, whether that row arrives before or after the call's promise. Picking a chip drops it.
+     */
+    const [pendingUid, setPendingUid] = useState<string | null>(null);
     const linkRef = useRef<HTMLButtonElement>(null);
     const addRef = useRef<HTMLButtonElement>(null);
+    const emptyRef = useRef<HTMLButtonElement>(null);
+    const chipsRef = useRef<HTMLFieldSetElement>(null);
+    // Where focus goes when a dialog's trigger is gone (the deleted account's button, the empty state's button): the
+    // shown account's chip, else "New account", else the empty state's button. Read when the dialog closes, after the
+    // commit, so it finds the chips of the new rows (S14.5b2 fix S3).
+    const fallbackFocus = useMemo<RefObject<HTMLElement>>(
+        () => ({
+            get current() {
+                return (
+                    chipsRef.current?.querySelector<HTMLElement>('input:checked') ??
+                    addRef.current ??
+                    emptyRef.current
+                );
+            },
+        }),
+        [],
+    );
+
+    if (pendingUid !== null) {
+        const created = accounts.find((a) => a.uid === pendingUid);
+        if (created) {
+            setPendingUid(null);
+            setSelectedId(created.id);
+        }
+    }
+
+    // An open delete or copy dialog whose account left the list (another tab, another device, a moderator) closes and
+    // says why; it never moves on to another account. Not while its own call is on its way: a deletion removes the row
+    // before the call's promise resolves.
+    const subjectLive = subject ? accounts.find((a) => a.id === subject.id) : undefined;
+    const closeGone = (label: string) => {
+        setDialog(null);
+        // Shown beside the chips, and read out through the panel's status line.
+        setNote(TEXT.dialogGone(label));
+        setAnnounce(TEXT.dialogGone(label));
+    };
+    if ((dialog === 'copy' || dialog === 'delete') && subject && !subjectLive && !inFlight) {
+        closeGone(subject.label);
+    }
 
     // The chosen account: the one picked, else the active one, else the first (a deleted one falls back the same way).
     const shown =
@@ -102,16 +167,17 @@ export function RosterAccountsPanel({
         accounts.find((a) => a.isActive) ??
         accounts[0];
 
-    useEffect(() => {
-        const uid = pendingUid.current;
-        if (uid === null) return;
-        const created = accounts.find((a) => a.uid === uid);
-        if (!created) return;
-        pendingUid.current = null;
-        setSelectedId(created.id);
-    }, [accounts]);
-
     const atLimit = accounts.length >= GAME_ACCOUNT_MAX;
+
+    const open = (kind: Dialogs) => {
+        setNote('');
+        if (kind === 'copy' || kind === 'delete') {
+            if (!shown) return;
+            setSubject(shown);
+            setOpening((n) => n + 1);
+        }
+        setDialog(kind);
+    };
 
     if (state === 'loading') {
         return (
@@ -153,13 +219,18 @@ export function RosterAccountsPanel({
         <CreateGameAccountDialog
             open={dialog === 'create'}
             accounts={accounts}
+            fallbackFocus={fallbackFocus}
             onCancel={() => setDialog(null)}
             onCreate={async (uid, name) => {
+                // The module's name for a blank one, from the count before the call (its row may arrive first).
+                const label = name || defaultAccountName(accounts.length);
+                setPendingUid(uid);
                 const result = await actions.create(uid, name);
                 if (result === null) {
-                    pendingUid.current = uid;
                     setDialog(null);
-                    setAnnounce(TEXT.created(name || uid));
+                    setAnnounce(TEXT.created(label));
+                } else {
+                    setPendingUid(null);
                 }
                 return result;
             }}
@@ -167,11 +238,65 @@ export function RosterAccountsPanel({
     );
 
     const others = shown ? accounts.filter((a) => a.id !== shown.id) : [];
+    // The dialogs' account: the live row while it is there, else the one they were opened for.
+    const target = subjectLive ?? subject;
+    const targetOthers = target ? accounts.filter((a) => a.id !== target.id) : [];
+
+    const runOnSubject = async (call: () => Promise<string | null>) => {
+        setInFlight(true);
+        try {
+            return await call();
+        } finally {
+            setInFlight(false);
+        }
+    };
+
+    const subjectDialogs = target && (
+        <>
+            <CopyRosterDialog
+                key={`copy-${opening}`}
+                open={dialog === 'copy'}
+                target={target}
+                sources={targetOthers}
+                fallbackFocus={fallbackFocus}
+                onCancel={() => setDialog(null)}
+                onSourceGone={(source) => closeGone(source.label)}
+                onCopy={(source) =>
+                    runOnSubject(async () => {
+                        const result = await actions.copy(source, target);
+                        if (result === null) {
+                            setDialog(null);
+                            setAnnounce(TEXT.copied(source.label, target.label));
+                        }
+                        return result;
+                    })
+                }
+            />
+            <DeleteGameAccountDialog
+                key={`delete-${opening}`}
+                open={dialog === 'delete'}
+                account={target}
+                othersRemain={targetOthers.length > 0}
+                fallbackFocus={fallbackFocus}
+                onCancel={() => setDialog(null)}
+                onDelete={() =>
+                    runOnSubject(async () => {
+                        const result = await actions.remove(target);
+                        if (result === null) {
+                            setDialog(null);
+                            setAnnounce(TEXT.deleted(target.label));
+                        }
+                        return result;
+                    })
+                }
+            />
+        </>
+    );
 
     // One tree for both forms, so the status line and the create dialog stay mounted when the first account arrives.
     return (
         <div className={styles.panel}>
-            {lobby && (
+            {lobby && shown && (
                 <p className={styles.notice} role="note">
                     <ExclamationIcon className={styles.noticeIcon} />
                     <span>
@@ -189,7 +314,7 @@ export function RosterAccountsPanel({
             {shown ? (
                 <>
                     <div className={styles.chips} data-chips={variants.chips}>
-                        <fieldset className={styles.chipGroup}>
+                        <fieldset ref={chipsRef} className={styles.chipGroup}>
                             <legend className={hidden.visuallyHidden}>{TEXT.accountsLegend}</legend>
                             {accounts.map((a) => (
                                 <GameAccountChip
@@ -202,13 +327,17 @@ export function RosterAccountsPanel({
                                     isActive={a.isActive}
                                     ownedCount={a.characters.size}
                                     checked={a.id === shown.id}
-                                    onSelect={() => setSelectedId(a.id)}
+                                    onSelect={() => {
+                                        setPendingUid(null);
+                                        setNote('');
+                                        setSelectedId(a.id);
+                                    }}
                                 />
                             ))}
                         </fieldset>
                         <GameAccountAddChip
                             buttonRef={addRef}
-                            onClick={() => setDialog('create')}
+                            onClick={() => open('create')}
                             disabled={atLimit}
                             describedBy={atLimit ? `${group}-limit` : undefined}
                         >
@@ -220,6 +349,7 @@ export function RosterAccountsPanel({
                             {TEXT.limitReached}
                         </p>
                     )}
+                    {note && <p className={styles.dialogNote}>{note}</p>}
 
                     {/* One account's details; keyed so a switch starts fresh (an open name field, an armed delete). */}
                     <AccountDetails
@@ -230,42 +360,11 @@ export function RosterAccountsPanel({
                         actions={actions}
                         variants={variants}
                         renameFlushRef={renameFlushRef}
-                        onOpen={setDialog}
+                        onOpen={open}
                         onAnnounce={setAnnounce}
                     />
 
                     <GridPlaceholder />
-
-                    <CopyRosterDialog
-                        open={dialog === 'copy'}
-                        target={shown}
-                        sources={others}
-                        onCancel={() => setDialog(null)}
-                        onCopy={async (source) => {
-                            const result = await actions.copy(source, shown);
-                            if (result === null) {
-                                setDialog(null);
-                                setAnnounce(TEXT.copied(source.label, shown.label));
-                            }
-                            return result;
-                        }}
-                    />
-                    <DeleteGameAccountDialog
-                        open={dialog === 'delete'}
-                        account={shown}
-                        othersRemain={others.length > 0}
-                        onCancel={() => setDialog(null)}
-                        onDelete={async () => {
-                            const result = await actions.remove(shown);
-                            if (result === null) {
-                                setDialog(null);
-                                setAnnounce(TEXT.deleted(shown.label));
-                                // Focus to the row, not to a button of the account that is gone.
-                                addRef.current?.focus();
-                            }
-                            return result;
-                        }}
-                    />
                 </>
             ) : (
                 <div className={styles.invite}>
@@ -275,17 +374,20 @@ export function RosterAccountsPanel({
                     <h3 className={styles.inviteTitle}>{TEXT.emptyTitle}</h3>
                     <p className={styles.inviteText}>{TEXT.emptyText}</p>
                     <button
+                        ref={emptyRef}
                         type="button"
                         className={`${styles.action} ${styles.primary}`}
                         aria-haspopup="dialog"
-                        onClick={() => setDialog('create')}
+                        onClick={() => open('create')}
                     >
                         <PlusIcon />
                         {TEXT.emptyAction}
                     </button>
+                    {note && <p className={styles.inviteText}>{note}</p>}
                 </div>
             )}
             {createDialog}
+            {subjectDialogs}
             <p className={hidden.visuallyHidden} role="status">
                 {announce}
             </p>
@@ -343,14 +445,16 @@ function AccountDetails({
         if (activating) return;
         setActivating(true);
         setActiveError(null);
+        // Asked before the call: the SDK applies the rows (the mark) before the call's promise resolves.
+        focusMark.current = true;
         const result = await actions.setActive(account);
         if (!alive.current) return;
         setActivating(false);
         if (result !== null) {
+            focusMark.current = false;
             setActiveError(result);
             return;
         }
-        focusMark.current = true;
         onAnnounce(TEXT.activeSet(account.label));
     };
 
@@ -409,13 +513,18 @@ function AccountDetails({
                         />
                     )}
                 </div>
-                <div className={styles.field}>
-                    <span className={styles.fieldLabel}>{TEXT.uidLabel}</span>
+                {/* Each read-only value is a group named by its label (review L6). */}
+                {/* biome-ignore lint/a11y/useSemanticElements: a read-only value with its label, not a form fieldset */}
+                <div className={styles.field} role="group" aria-labelledby={`${id}-uid`}>
+                    <span className={styles.fieldLabel} id={`${id}-uid`}>
+                        {TEXT.uidLabel}
+                    </span>
                     <UidDisplay uid={account.uid} />
                     <span className={styles.fieldHint}>{TEXT.uidFixed}</span>
                 </div>
-                <div className={styles.field}>
-                    <span className={styles.fieldLabel}>
+                {/* biome-ignore lint/a11y/useSemanticElements: a read-only value with its label, not a form fieldset */}
+                <div className={styles.field} role="group" aria-labelledby={`${id}-region`}>
+                    <span className={styles.fieldLabel} id={`${id}-region`}>
                         {TEXT.regionLabel}{' '}
                         <span className={styles.fieldLabelHint}>· {TEXT.regionHint}</span>
                     </span>
@@ -444,12 +553,7 @@ function AccountDetails({
                 <span className={styles.owned}>{TEXT.ownedCount(account.characters.size)}</span>
                 <span className={styles.activeSlot}>
                     {account.isActive ? (
-                        <p
-                            ref={activeMarkRef}
-                            className={styles.activeMark}
-                            tabIndex={-1}
-                            title={TEXT.activeHint}
-                        >
+                        <p ref={activeMarkRef} className={styles.activeMark} tabIndex={-1}>
                             {TEXT.activeMark}
                         </p>
                     ) : (

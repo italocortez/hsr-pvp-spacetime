@@ -246,7 +246,9 @@ describe('/profile/roster: actions', () => {
         await user.clear(uid);
         await user.type(uid, '810337921');
         expect(
-            within(dialog).getByText('You already have a game account with this UID.'),
+            within(dialog).getByText(
+                'You already have a game account with this UID. Pick it from the list above.',
+            ),
         ).toBeInTheDocument();
         await user.clear(uid);
         await user.type(uid, '712-345 678');
@@ -375,6 +377,18 @@ describe('/profile/roster: actions', () => {
         expect(reducers.migrateRoster).not.toHaveBeenCalled();
     });
 
+    it('no open connection (NotConnectedError): the profile’s sentence', async () => {
+        const user = userEvent.setup();
+        const { conn } = setup();
+        delete (conn.reducers as Partial<RosterReducersLike>).setActiveHsrAccount;
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('radio', { name: /Alt/ }));
+        await user.click(screen.getByRole('button', { name: 'Set as active' }));
+        expect(
+            await screen.findByText('Not connected to the server. Nothing was changed.'),
+        ).toBeInTheDocument();
+    });
+
     it('a dropped connection: the profile’s sentence', async () => {
         const user = userEvent.setup();
         const { conn, reducers } = setup();
@@ -387,5 +401,365 @@ describe('/profile/roster: actions', () => {
                 'The connection dropped. The result is unknown: reload and check.',
             ),
         ).toBeInTheDocument();
+    });
+});
+
+/* T-S14.5b2 fix pass: the review's findings S1 to S4, M1, S2's interim notice, and the test gaps it listed. */
+
+/** A promise the test resolves by hand: a call still on its way. */
+function deferred() {
+    let resolve: () => void = () => {};
+    const promise = new Promise<void>((r) => {
+        resolve = r;
+    });
+    return { promise, resolve };
+}
+
+const lobbyRow = (over: Partial<MyLobbyListRow> & { id: number; joinCode: string }) =>
+    ({ name: '', stage: { tag: 'Waiting' }, isAway: false, ...over }) as MyLobbyListRow;
+
+function rowsOf(table: { rows: MyRosterAccountRow[] }, accountId: number) {
+    return table.rows.filter((r) => r.accountId === accountId);
+}
+
+describe('/profile/roster: the fix pass', () => {
+    it('S1: the create dialog reopens clean after a create and after Cancel (no error on untouched fields)', async () => {
+        const user = userEvent.setup();
+        const { conn } = setup();
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('button', { name: 'New account' }));
+        let dialog = screen.getByRole('dialog', { name: 'New game account' });
+        await user.type(within(dialog).getByRole('textbox', { name: 'HSR UID' }), '612345678');
+        await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'New game account' })).toBeNull(),
+        );
+
+        await user.click(screen.getByRole('button', { name: 'New account' }));
+        dialog = screen.getByRole('dialog', { name: 'New game account' });
+        let uid = within(dialog).getByRole('textbox', { name: 'HSR UID' });
+        expect(uid).toHaveValue('');
+        expect(uid).toHaveAttribute('aria-invalid', 'false');
+        expect(within(dialog).queryByText('UID must be exactly 9 digits')).toBeNull();
+
+        // Left with an error, then Cancel: the next opening is clean too.
+        await user.type(uid, '12');
+        await user.tab();
+        expect(within(dialog).getByText('UID must be exactly 9 digits')).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await user.click(screen.getByRole('button', { name: 'New account' }));
+        dialog = screen.getByRole('dialog', { name: 'New game account' });
+        uid = within(dialog).getByRole('textbox', { name: 'HSR UID' });
+        expect(uid).toHaveValue('');
+        expect(uid).toHaveAttribute('aria-invalid', 'false');
+        expect(within(dialog).queryByText('UID must be exactly 9 digits')).toBeNull();
+    });
+
+    it('M1: the new account is shown when its row arrives before the call resolves; L1: a blank name is read as "Account N"', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers, viewMyRoster } = setup();
+        reducers.createHsrAccount.mockImplementationOnce(async () => {
+            viewMyRoster.insert(row({ accountId: 9, displayLabel: 'Account 3', uid: '612345678' }));
+        });
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('button', { name: 'New account' }));
+        const dialog = screen.getByRole('dialog', { name: 'New game account' });
+        await user.type(within(dialog).getByRole('textbox', { name: 'HSR UID' }), '612345678');
+        await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
+        await waitFor(() => expect(screen.getByRole('radio', { name: /Account 3/ })).toBeChecked());
+        expect(detailsOf('Account 3')).toBeInTheDocument();
+        expect(screen.getByText('Account 3 was added.')).toBeInTheDocument();
+    });
+
+    it('M1: the new account is shown when its row arrives after the call resolved; a later change does not move the choice', async () => {
+        const user = userEvent.setup();
+        const { conn, viewMyRoster } = setup();
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('button', { name: 'New account' }));
+        const dialog = screen.getByRole('dialog', { name: 'New game account' });
+        await user.type(within(dialog).getByRole('textbox', { name: 'HSR UID' }), '612345678');
+        await user.type(within(dialog).getByRole('textbox', { name: 'Account name' }), 'Fresh');
+        await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'New game account' })).toBeNull(),
+        );
+        expect(screen.getByRole('radio', { name: /Main/ })).toBeChecked();
+        act(() =>
+            viewMyRoster.insert(row({ accountId: 9, displayLabel: 'Fresh', uid: '612345678' })),
+        );
+        expect(await screen.findByRole('radio', { name: /Fresh/ })).toBeChecked();
+        // The person picks another; a later row change leaves their pick alone.
+        await user.click(screen.getByRole('radio', { name: /Main/ }));
+        const [old] = rowsOf(viewMyRoster, 9) as [MyRosterAccountRow];
+        act(() => viewMyRoster.update(old, { ...old, displayLabel: 'Fresh EU' }));
+        expect(await screen.findByRole('radio', { name: /Fresh EU/ })).not.toBeChecked();
+        expect(screen.getByRole('radio', { name: /Main/ })).toBeChecked();
+    });
+
+    it('S3: a deletion closes the dialog, shows the active account, says so and puts focus on its chip', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers, viewMyRoster } = setup();
+        // As the SDK does: the rows go before the call's promise resolves.
+        reducers.deleteHsrAccount.mockImplementationOnce(async () => {
+            for (const r of rowsOf(viewMyRoster, 2)) viewMyRoster.delete(r);
+        });
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('radio', { name: /Alt/ }));
+        await user.click(within(detailsOf('Alt')).getByRole('button', { name: 'Delete account' }));
+        const dialog = screen.getByRole('dialog', { name: 'Delete this game account?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Delete account' }));
+        expect(reducers.deleteHsrAccount).toHaveBeenCalledWith({ hsrAccountId: 2 });
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'Delete this game account?' })).toBeNull(),
+        );
+        const main = screen.getByRole('radio', { name: /Main/ });
+        expect(main).toBeChecked();
+        expect(main).toHaveFocus();
+        expect(screen.queryByRole('radio', { name: /Alt/ })).toBeNull();
+        expect(screen.getByText('Alt was deleted.')).toBeInTheDocument();
+        expect(screen.queryByText(/is no longer among your game accounts/)).toBeNull();
+    });
+
+    it('S4: the delete dialog closes with a note when its account goes elsewhere; nothing is sent for another account', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers, viewMyRoster } = setup();
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('radio', { name: /Alt/ }));
+        await user.click(within(detailsOf('Alt')).getByRole('button', { name: 'Delete account' }));
+        expect(
+            screen.getByRole('dialog', { name: 'Delete this game account?' }),
+        ).toBeInTheDocument();
+        act(() => {
+            for (const r of rowsOf(viewMyRoster, 2)) viewMyRoster.delete(r);
+        });
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'Delete this game account?' })).toBeNull(),
+        );
+        expect(
+            screen.getAllByText(
+                'Alt is no longer among your game accounts, so the dialog was closed. Nothing was changed.',
+            ).length,
+        ).toBeGreaterThan(0);
+        expect(reducers.deleteHsrAccount).not.toHaveBeenCalled();
+        expect(screen.getByRole('radio', { name: /Main/ })).toBeChecked();
+    });
+
+    it('S4: the copy dialog closes when its target goes, and when the chosen source goes (no fall-back to another)', async () => {
+        const user = userEvent.setup();
+        const THIRD = { accountId: 3, displayLabel: 'Third', uid: '612345678' };
+        const { conn, reducers, viewMyRoster } = setup([...TWO_ACCOUNTS, row(THIRD, 'seele', 1)]);
+        await rosterApplied(conn);
+
+        // The chosen source goes.
+        await user.click(await screen.findByRole('button', { name: 'Copy roster from…' }));
+        let dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Copy from' }), '3');
+        act(() => {
+            for (const r of rowsOf(viewMyRoster, 3)) viewMyRoster.delete(r);
+        });
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'Copy a roster' })).toBeNull(),
+        );
+        expect(
+            screen.getAllByText(
+                'Third is no longer among your game accounts, so the dialog was closed. Nothing was changed.',
+            ).length,
+        ).toBeGreaterThan(0);
+
+        // The target (the shown account when opened) goes.
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        await user.click(
+            within(detailsOf('Alt')).getByRole('button', { name: 'Copy roster from…' }),
+        );
+        dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        expect(within(dialog).getByText('Into Alt')).toBeInTheDocument();
+        act(() => {
+            for (const r of rowsOf(viewMyRoster, 2)) viewMyRoster.delete(r);
+        });
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'Copy a roster' })).toBeNull(),
+        );
+        expect(
+            screen.getAllByText(
+                'Alt is no longer among your game accounts, so the dialog was closed. Nothing was changed.',
+            ).length,
+        ).toBeGreaterThan(0);
+        expect(reducers.migrateRoster).not.toHaveBeenCalled();
+    });
+
+    it('copy: the module’s lobby refusal shows in the copy dialog, which stays open', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = setup();
+        const refusal =
+            'Cannot migrate characters to this account while you have an account selected in lobby K7QX2. Leave the lobby first.';
+        reducers.migrateRoster.mockRejectedValueOnce(new SenderError(refusal));
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('button', { name: 'Copy roster from…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        expect(await within(dialog).findByText(refusal)).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Copy a roster' })).toBeInTheDocument();
+    });
+
+    it('the rate limit sentence shows where the action was asked', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = setup();
+        const limit = 'You are doing that too quickly. Please wait a moment.';
+        reducers.setActiveHsrAccount.mockRejectedValueOnce(new SenderError(limit));
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('radio', { name: /Alt/ }));
+        await user.click(screen.getByRole('button', { name: 'Set as active' }));
+        expect(await within(detailsOf('Alt')).findByText(limit)).toBeInTheDocument();
+    });
+
+    it('set as active: success reads it out, and the mark takes the button’s place with focus', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers, viewMyRoster } = setup();
+        reducers.setActiveHsrAccount.mockImplementationOnce(async () => {
+            viewMyRoster.rows = viewMyRoster.rows.map((r) => ({
+                ...r,
+                isActive: r.accountId === 2,
+            }));
+            const [first] = viewMyRoster.rows as [MyRosterAccountRow];
+            viewMyRoster.update(first, first);
+        });
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('radio', { name: /Alt/ }));
+        await user.click(screen.getByRole('button', { name: 'Set as active' }));
+        expect(await screen.findByText('Alt is now your active account.')).toBeInTheDocument();
+        const mark = await within(detailsOf('Alt')).findByText('Active account');
+        await waitFor(() => expect(mark).toHaveFocus());
+        expect(
+            within(detailsOf('Alt')).queryByRole('button', { name: 'Set as active' }),
+        ).toBeNull();
+    });
+
+    it('rename: blank is refused with no call; an unchanged name sends nothing; leaving saves; a refusal shows under the field', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = setup();
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('button', { name: 'Edit account name' }));
+        let field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.clear(field);
+        await user.type(field, '   {Enter}');
+        expect(
+            (await screen.findAllByText('Display label cannot be empty')).length,
+        ).toBeGreaterThan(0);
+        expect(reducers.updateHsrAccount).not.toHaveBeenCalled();
+        await user.keyboard('{Escape}');
+
+        // Unchanged: nothing sent.
+        await user.click(screen.getByRole('button', { name: 'Edit account name' }));
+        await user.keyboard('{Enter}');
+        expect(reducers.updateHsrAccount).not.toHaveBeenCalled();
+
+        // Leaving the field saves.
+        await user.click(screen.getByRole('button', { name: 'Edit account name' }));
+        field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.type(field, ' EU');
+        await user.tab();
+        expect(reducers.updateHsrAccount).toHaveBeenCalledTimes(1);
+        expect(reducers.updateHsrAccount).toHaveBeenLastCalledWith(
+            expect.objectContaining({ hsrAccountId: 1, displayLabel: 'Main EU' }),
+        );
+
+        // A refusal shows under the field.
+        reducers.updateHsrAccount.mockRejectedValueOnce(new SenderError('HSR account not found'));
+        await user.click(screen.getByRole('button', { name: 'Edit account name' }));
+        field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.type(field, '2{Enter}');
+        expect((await screen.findAllByText('HSR account not found')).length).toBeGreaterThan(0);
+        expect(field).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('a double press sends one call: create, set active, copy, delete', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = setup();
+        const calls = [deferred(), deferred(), deferred(), deferred()] as const;
+        reducers.createHsrAccount.mockImplementationOnce(() => calls[0].promise);
+        reducers.setActiveHsrAccount.mockImplementationOnce(() => calls[1].promise);
+        reducers.migrateRoster.mockImplementationOnce(() => calls[2].promise);
+        reducers.deleteHsrAccount.mockImplementationOnce(() => calls[3].promise);
+        await rosterApplied(conn);
+
+        await user.click(await screen.findByRole('button', { name: 'New account' }));
+        let dialog = screen.getByRole('dialog', { name: 'New game account' });
+        await user.type(within(dialog).getByRole('textbox', { name: 'HSR UID' }), '612345678');
+        await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Adding…' }));
+        expect(reducers.createHsrAccount).toHaveBeenCalledTimes(1);
+        await act(async () => calls[0].resolve());
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'New game account' })).toBeNull(),
+        );
+
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        await user.click(screen.getByRole('button', { name: 'Set as active' }));
+        await user.click(screen.getByRole('button', { name: 'Setting…' }));
+        expect(reducers.setActiveHsrAccount).toHaveBeenCalledTimes(1);
+        await act(async () => calls[1].resolve());
+
+        await user.click(screen.getByRole('button', { name: 'Copy roster from…' }));
+        dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Copying…' }));
+        expect(reducers.migrateRoster).toHaveBeenCalledTimes(1);
+        await act(async () => calls[2].resolve());
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: 'Copy a roster' })).toBeNull(),
+        );
+
+        await user.click(within(detailsOf('Alt')).getByRole('button', { name: 'Delete account' }));
+        dialog = screen.getByRole('dialog', { name: 'Delete this game account?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Delete account' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Deleting…' }));
+        expect(reducers.deleteHsrAccount).toHaveBeenCalledTimes(1);
+        await act(async () => calls[3].resolve());
+    });
+});
+
+describe('/profile/roster: the lobby notice (S2, interim wording)', () => {
+    const NOTICE =
+        'You are in lobby CCCC3. While you are in it, a game account selected in that lobby can’t be made active or switched away from, deleted, or copied to or from.';
+
+    async function withLobbies(
+        rows: MyLobbyListRow[],
+        accounts: MyRosterAccountRow[] = TWO_ACCOUNTS,
+    ) {
+        const { conn } = setup(accounts);
+        conn.db.viewMyLobbies.seed(...rows);
+        act(() => conn.apply(LAYER0_QUERIES.lobbies));
+        await rosterApplied(conn);
+        return conn;
+    }
+
+    it('names the lobby the person is in, not a finished one or one they left, whatever the row order', async () => {
+        await withLobbies([
+            lobbyRow({ id: 1, joinCode: 'AAAA1', stage: { tag: 'AwaitingResult' } }),
+            lobbyRow({ id: 2, joinCode: 'BBBB2', stage: { tag: 'Drafting' }, isAway: true }),
+            lobbyRow({ id: 3, joinCode: 'CCCC3', stage: { tag: 'Waiting' } }),
+        ]);
+        expect(await screen.findByText(NOTICE, { exact: false })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Go to lobby' })).toHaveAttribute(
+            'href',
+            '/lobby/3',
+        );
+    });
+
+    it('none for a finished lobby or one the person left', async () => {
+        await withLobbies([
+            lobbyRow({ id: 1, joinCode: 'AAAA1', stage: { tag: 'AwaitingResult' } }),
+            lobbyRow({ id: 2, joinCode: 'BBBB2', stage: { tag: 'Scoring' }, isAway: true }),
+        ]);
+        expect(await screen.findByRole('radio', { name: /Main/ })).toBeChecked();
+        expect(screen.queryByText(/You are in lobby/)).toBeNull();
+    });
+
+    it('none above the empty state (no account to speak of)', async () => {
+        await withLobbies([lobbyRow({ id: 3, joinCode: 'CCCC3' })], []);
+        expect(
+            await screen.findByRole('heading', { name: 'Add your first game account' }),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/You are in lobby/)).toBeNull();
     });
 });

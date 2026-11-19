@@ -1,5 +1,5 @@
-import { useEffect, useId, useState } from 'react';
-import { Dialog } from '@/components/Dialog/Dialog';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Dialog, type FocusTarget } from '@/components/Dialog/Dialog';
 import { LockIcon } from '@/components/Icons/Icons';
 import { useFieldErrors } from '@/components/LobbySettingsForm/useFieldErrors';
 import {
@@ -35,35 +35,53 @@ type Field = 'name' | 'uid';
 const FIELDS: readonly Field[] = ['name', 'uid'];
 const LABELS: Record<Field, string> = { name: TEXT.createNameLabel, uid: TEXT.createUidLabel };
 
-export function CreateGameAccountDialog({
-    open,
-    accounts,
-    onCancel,
-    onCreate,
-}: {
+type CreateGameAccountDialogProps = {
     open: boolean;
     /** The person's accounts now (the default name's number, the own-UID check). */
     accounts: readonly GameAccount[];
     onCancel: () => void;
     /** Sends `create_hsr_account`: null when done (the caller closes the dialog), else the sentence to show. */
     onCreate: (uid: string, name: string) => Promise<string | null>;
-}) {
+    /** Where focus goes when the control that opened it is gone (the empty state's button, after the first account). */
+    fallbackFocus?: FocusTarget;
+};
+
+/**
+ * Each opening is a new form (S14.5b2 fix S1): the form's state, `useFieldErrors`' touched fields included, lives in a
+ * component keyed by the opening, so a reopened dialog never shows the errors of the last one. The key changes when
+ * `open` turns true, in the same render (no effect, so the old form is never shown open); a close keeps the key, so
+ * the dialog closes as itself and returns focus.
+ */
+export function CreateGameAccountDialog(props: CreateGameAccountDialogProps) {
+    const [opening, setOpening] = useState(0);
+    const [wasOpen, setWasOpen] = useState(props.open);
+    if (props.open !== wasOpen) {
+        setWasOpen(props.open);
+        if (props.open) setOpening((n) => n + 1);
+    }
+    return <CreateGameAccountForm key={opening} {...props} />;
+}
+
+function CreateGameAccountForm({
+    open,
+    accounts,
+    onCancel,
+    onCreate,
+    fallbackFocus,
+}: CreateGameAccountDialogProps) {
     const id = useId();
     const [name, setName] = useState('');
     const [uid, setUid] = useState('');
     const [submitCount, setSubmitCount] = useState(0);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    // A new opening starts empty.
+    const alive = useRef(true);
     useEffect(() => {
-        if (!open) return;
-        setName('');
-        setUid('');
-        setSubmitCount(0);
-        setBusy(false);
-        setError(null);
-    }, [open]);
+        alive.current = true;
+        return () => {
+            alive.current = false;
+        };
+    }, []);
 
     const errors: Partial<Record<Field, string>> = {};
     const nameError = gameAccountNameError(name, { allowBlank: true });
@@ -92,6 +110,7 @@ export function CreateGameAccountDialog({
         setError(null);
         const result = await onCreate(uid, name.trim());
         // The caller closes the dialog on success; a refusal keeps it open with the sentence.
+        if (!alive.current) return;
         setBusy(false);
         if (result !== null) setError(result);
     };
@@ -111,6 +130,7 @@ export function CreateGameAccountDialog({
             size="sheet"
             closeLabel={TEXT.close}
             dismissible={!busy}
+            fallbackFocus={fallbackFocus}
             className={styles.dialog}
             error={error}
             onSubmit={() => void submit()}
