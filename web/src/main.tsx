@@ -60,6 +60,16 @@ if (import.meta.env.DEV && window.location.pathname === '/dev/charts') {
             </StrictMode>,
         );
     });
+} else if (import.meta.env.DEV && window.location.pathname === '/dev/achievements') {
+    // Dev only (S14.5e): the achievements view's and the player card's fixture page, in place of the app: no
+    // connection. Dropped from production builds with this branch (check:patterns gate 3, `hsr-dev-achievements-demo`).
+    void import('@/dev/AchievementsDemo').then(({ default: AchievementsDemo }) => {
+        createRoot(root as HTMLElement).render(
+            <StrictMode>
+                <AchievementsDemo />
+            </StrictMode>,
+        );
+    });
 } else if (import.meta.env.DEV) {
     console.info(`[stdb] target=${env.target} database=${env.dbName}`);
     // Dev only, dropped from production builds (check:patterns gate 3):

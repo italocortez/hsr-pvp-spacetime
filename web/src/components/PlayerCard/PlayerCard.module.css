@@ -1,0 +1,235 @@
+@import "@/styles/media.css";
+
+/*
+ * The player card's peek (S14.5e; design/mockups/profile.html `.playerCard`): a 560px panel, the portrait beside the
+ * details. The shared Dialog draws the frame and the heading; this module tunes it through its custom properties and
+ * styles the heading's inner parts and the body. Snap: the mockup's one-column step at 520px goes to --bp-sm (560px),
+ * where dialogs change form across the app (component-hygiene "Modal dialog").
+ *
+ * Deviation from the mockup: the name is the dialog's heading, so it sits above the portrait instead of beside it
+ * (the shared Dialog puts its heading first); the "Global MMR" and mode ratings are not shown (A228 item 6).
+ */
+
+.dialog {
+    --dialog-width: 35rem;
+    --dialog-gap: 14px;
+    --dialog-title-line: 1.05;
+    --dialog-text-size: 12.5px;
+    --dialog-text-color: var(--text-muted);
+}
+
+.heading {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-inline-size: 0;
+}
+
+.kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-style: normal;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+
+    &::before {
+        content: "";
+        inline-size: 16px;
+        block-size: 1px;
+        background: currentColor;
+        opacity: 0.7;
+    }
+
+    &[data-tone="ally"] {
+        color: var(--color-iris-hover);
+    }
+
+    &[data-tone="nemesis"] {
+        color: var(--color-error);
+    }
+}
+
+/* A 32-character name wraps onto a second line rather than overflowing (the heading breaks anywhere). */
+.name {
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: clamp(24px, 4vw, 30px);
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+}
+
+/* Takes the dialog's first focus (the start of the content, no ring), so the info button is not focused on open. */
+/* The handle (the dialog's description line): a 32-character handle with no break point wraps instead of overflowing. */
+.handle {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.card {
+    outline: none;
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+
+    @media (--bp-sm) {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+}
+
+.portrait {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--bg-card);
+
+    [data-tone="ally"] > & {
+        box-shadow: inset 0 0 0 2px rgba(126, 112, 224, 0.55);
+    }
+
+    [data-tone="nemesis"] > & {
+        box-shadow: inset 0 0 0 2px rgba(216, 90, 90, 0.55);
+    }
+
+    @media (--bp-sm) {
+        aspect-ratio: 16 / 10;
+        max-block-size: 220px;
+    }
+}
+
+.image {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: top center;
+
+    @media (--bp-sm) {
+        object-position: 50% 12%;
+    }
+}
+
+.initial {
+    color: var(--text-muted);
+    font-family: var(--font-secondary);
+    font-size: 56px;
+    font-style: italic;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.info {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-inline-size: 0;
+}
+
+.title {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1.35;
+
+    &:not([data-state="ready"]) {
+        color: var(--text-muted);
+        font-weight: 500;
+    }
+}
+
+.medal {
+    flex-shrink: 0;
+    inline-size: 15px;
+    block-size: 15px;
+}
+
+.titleText {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+    margin: 0;
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--border-subtle);
+}
+
+.stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.statLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.infoIcon {
+    --info-size: 16px;
+}
+
+.statValue {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-primary);
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.statHint {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+}
+
+.context {
+    color: var(--text-body);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+@media (forced-colors: active) {
+    .portrait {
+        border: 1px solid CanvasText;
+    }
+}

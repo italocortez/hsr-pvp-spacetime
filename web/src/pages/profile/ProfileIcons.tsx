@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /*
  * The profile page's own glyphs (profile.html), one source each (component-hygiene Rule 6). Decorative: the card or
- * cell that holds one carries the name. Shared glyphs (pencil, copy, tick, bin, chevron, arrow, camera) are in
+ * cell that holds one carries the name. Shared glyphs (pencil, copy, tick, bin, chevron, arrow, camera, medal) are in
  * `@/components/Icons`, the person in `@/components/PersonIcon`, Discord in `@/components/DiscordIcon`.
  */
 
@@ -65,15 +65,8 @@ export function EyeIcon({ className }: IconProps) {
     );
 }
 
-/** A medal: the achievement title. */
-export function MedalIcon({ className }: IconProps) {
-    return (
-        <Glyph className={className}>
-            <circle cx="12" cy="8" r="6" />
-            <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
-        </Glyph>
-    );
-}
+/** The medal (the achievement title) moved to `@/components/Icons` with the shared player card (S14.5e). */
+export { MedalIcon } from '@/components/Icons/Icons';
 
 /** Two people: the roster. */
 export function UsersIcon({ className }: IconProps) {

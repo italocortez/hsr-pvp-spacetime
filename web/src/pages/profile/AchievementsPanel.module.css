@@ -1,0 +1,398 @@
+@import "@/styles/media.css";
+
+/*
+ * The achievements list (S14.5e; design/mockups/profile.html `.titleList`, `.titleRow`, `.rarityChip`, `.uniqueChip`,
+ * `.equipBtn`). Rarity colours are the mockup's: Rare periwinkle, Epic amethyst, Legendary prestige gold. Snap: the
+ * mockup's 620px step (the button goes under the text) to --bp-sm (560px). Additions: locked rows (dimmed, a padlock
+ * in the medal's place), the filter, the status line, the guest banner and the empty-state invitation.
+ */
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.note {
+    margin: 0;
+    padding: 28px 24px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: var(--radius-panel);
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    text-align: center;
+
+    &[data-tone="error"] {
+        border-style: solid;
+        border-color: rgba(216, 90, 90, 0.35);
+        color: var(--color-snow);
+    }
+}
+
+/* One polite line for the last change: the new title, or the module's refusal. Empty: no room taken. */
+.status {
+    margin: 0;
+    color: var(--text-body);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+
+    &:empty {
+        display: none;
+    }
+
+    &[data-tone="ok"] {
+        color: var(--color-success);
+    }
+
+    &[data-tone="error"] {
+        padding: 10px 14px;
+        border: 1px solid rgba(216, 90, 90, 0.35);
+        border-radius: 8px;
+        background: rgba(216, 90, 90, 0.08);
+        color: var(--color-snow);
+    }
+}
+
+.banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 14px 18px;
+    border: 1px solid rgba(88, 101, 242, 0.35);
+    border-radius: var(--radius-panel);
+    background: rgba(88, 101, 242, 0.06);
+}
+
+.bannerText {
+    flex: 1 1 18rem;
+    margin: 0;
+    color: var(--text-body);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.linkButton {
+    flex-shrink: 0;
+    min-block-size: 36px;
+    padding: 8px 16px;
+    border: 1px solid rgba(88, 101, 242, 0.55);
+    border-radius: 8px;
+    background: transparent;
+    color: #a3aaf7;
+    font-family: var(--font-secondary);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba(88, 101, 242, 0.12);
+        color: var(--color-snow);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+}
+
+.invite {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 22px;
+    border: 1px solid rgba(201, 169, 97, 0.3);
+    border-radius: var(--radius-panel);
+    background: rgba(201, 169, 97, 0.05);
+}
+
+.inviteIcon {
+    flex-shrink: 0;
+    inline-size: 32px;
+    block-size: 32px;
+    color: var(--color-prestige);
+}
+
+.inviteTitle {
+    margin: 0 0 4px;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.inviteText {
+    margin: 0;
+    color: var(--text-body);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.row {
+    --rar: var(--color-periwinkle);
+
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 18px;
+    align-items: center;
+    padding: 18px 20px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-card);
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+
+    &[data-rarity="epic"] {
+        --rar: var(--color-amethyst);
+    }
+
+    &[data-rarity="legendary"] {
+        --rar: var(--color-prestige);
+    }
+
+    &[data-equipped] {
+        border-color: rgba(126, 112, 224, 0.6);
+        background: rgba(126, 112, 224, 0.06);
+    }
+
+    &:not([data-earned]) {
+        background: transparent;
+        border-style: dashed;
+    }
+
+    @media (--bp-sm) {
+        grid-template-columns: 40px minmax(0, 1fr);
+        gap: 14px;
+        padding: 16px;
+    }
+}
+
+.medal {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 48px;
+    block-size: 48px;
+    border: 1px solid color-mix(in srgb, var(--rar) 40%, var(--border-subtle));
+    border-radius: 12px;
+    background: var(--bg-elevated);
+    color: var(--rar);
+
+    & svg {
+        inline-size: 24px;
+        block-size: 24px;
+    }
+
+    :not([data-earned]) > & {
+        border-color: var(--border-subtle);
+        background: transparent;
+        color: var(--text-muted);
+
+        & svg {
+            inline-size: 20px;
+            block-size: 20px;
+        }
+    }
+
+    @media (--bp-sm) {
+        align-self: start;
+        inline-size: 40px;
+        block-size: 40px;
+    }
+}
+
+.main {
+    min-inline-size: 0;
+}
+
+.name {
+    margin: 0 0 5px;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+
+    :not([data-earned]) > .main > & {
+        color: var(--text-body);
+    }
+}
+
+.desc {
+    max-inline-size: 64ch;
+    margin: 0 0 9px;
+    color: var(--text-body);
+    font-size: 13.5px;
+    line-height: 1.5;
+
+    :not([data-earned]) > .main > & {
+        color: var(--text-muted);
+    }
+}
+
+.meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+.rarityChip {
+    padding: 3px 9px;
+    border: 1px solid color-mix(in srgb, var(--rar) 45%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--rar) 12%, transparent);
+    color: var(--rar);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.uniqueChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px 3px 7px;
+    border: 1px solid rgba(201, 169, 97, 0.5);
+    border-radius: 999px;
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.chipIcon {
+    flex-shrink: 0;
+    inline-size: 11px;
+    block-size: 11px;
+}
+
+.metaText {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+}
+
+.actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+
+    @media (--bp-sm) {
+        grid-column: 2;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-self: start;
+    }
+}
+
+.equippedMark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border: 1px solid rgba(126, 112, 224, 0.5);
+    border-radius: 8px;
+    background: rgba(126, 112, 224, 0.16);
+    color: var(--color-iris-hover);
+    font-family: var(--font-secondary);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+
+    & .chipIcon {
+        inline-size: 13px;
+        block-size: 13px;
+    }
+}
+
+.equip {
+    flex-shrink: 0;
+    min-block-size: 36px;
+    padding: 9px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--text-body);
+    font-family: var(--font-secondary);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    &:hover:not([aria-disabled="true"]) {
+        border-color: var(--border-strong);
+        color: var(--text-heading);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    &[aria-disabled="true"] {
+        cursor: progress;
+        opacity: 0.6;
+    }
+
+    /* Taking a title off is the quieter action: a text-weight button under the "Equipped" mark. */
+    &[data-kind="unequip"] {
+        min-block-size: 32px;
+        padding: 6px 12px;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 11px;
+    }
+}
+
+@media (forced-colors: active) {
+    .row,
+    .equip,
+    .equippedMark {
+        border-color: CanvasText;
+    }
+
+    .row[data-equipped] {
+        outline: 2px solid Highlight;
+    }
+}

@@ -1,0 +1,105 @@
+@import "@/styles/media.css";
+
+/*
+ * Dev only (S14.5e): the achievements and player card fixture page's frame; the view and the cards inside are the
+ * real ones. 1060px is about the profile's main column beside the rail at a 1440px window.
+ */
+
+.demo {
+    box-sizing: border-box;
+    max-inline-size: 1092px;
+    min-block-size: 100vh;
+    margin: 0 auto;
+    padding: 24px 16px 64px;
+    color: var(--text-body);
+}
+
+.head {
+    display: grid;
+    gap: 8px;
+    margin-block-end: 24px;
+}
+
+.kicker {
+    margin: 0;
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+}
+
+.nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    & a {
+        padding: 4px 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 999px;
+        color: var(--text-muted);
+        font-family: var(--font-primary);
+        font-size: 11px;
+        text-decoration: none;
+    }
+
+    & a[aria-current="page"] {
+        border-color: var(--color-iris);
+        color: var(--color-iris-hover);
+    }
+}
+
+.main {
+    display: block;
+}
+
+.cards {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+}
+
+.block {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.blockTitle {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 18px;
+    font-weight: 700;
+}
+
+/* The profile home's feature grid (ProfileHome.module.css `.featGrid`): three, two, one column. */
+.homeGrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+
+    @media (--bp-md) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (--bp-sm) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.cardItem {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.note {
+    margin: 0;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 11px;
+}

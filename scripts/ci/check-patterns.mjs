@@ -82,6 +82,8 @@ if (!existsSync(DIST)) {
             'hsr-dev-roster-demo',
             // S14.5d2: the stats view's fixture page at /dev/stats (web/src/dev/StatsDemo.tsx).
             'hsr-dev-stats-demo',
+            // S14.5e: the achievements and player card fixture page at /dev/achievements (web/src/dev/AchievementsDemo.tsx).
+            'hsr-dev-achievements-demo',
         ]);
         // 4. Fonts are self-hosted (no Google Fonts requests).
         scan('google-fonts', file, ['fonts.googleapis.com', 'fonts.gstatic.com']);

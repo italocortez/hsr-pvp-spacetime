@@ -96,6 +96,10 @@ export const PROFILE_TEXT = {
         rel === 'BestAlly'
             ? `${n} ${n === 1 ? 'match' : 'matches'} together`
             : `${n} ${n === 1 ? 'match' : 'matches'} against`,
+    // S14.5e: the compact card's line names what ranks the relation (wins together, losses against); the open card's
+    // line gives both.
+    cardWins: (n: number) => `${n} ${n === 1 ? 'win' : 'wins'}`,
+    cardLosses: (n: number) => `${n} ${n === 1 ? 'loss' : 'losses'}`,
     achievementTitle: 'Achievement Title',
     noTitle: 'None equipped',
     titlesHint: 'Choose a title',
@@ -141,7 +145,6 @@ export const PROFILE_TEXT = {
             kicker: 'Profile · Titles',
             lead: 'Achievement',
             word: 'titles',
-            stub: 'Your earned titles, and the one you show, come in the next profile step.',
         },
         roster: {
             title: 'Roster',
@@ -165,6 +168,40 @@ export const PROFILE_TEXT = {
     },
     stubTitle: 'In the workshop',
     historyStubTitle: 'Match history & replays are in the workshop',
+
+    // Achievements and titles (S14.5e); the wording table in docs/frontend/pages.md "Profile: achievements (S14.5e)".
+    achievements: {
+        filterLabel: 'Show',
+        filter: {
+            all: (n: number) => `All (${n})`,
+            earned: (n: number) => `Earned (${n})`,
+            locked: (n: number) => `Locked (${n})`,
+        },
+        shown: (n: number) => `${n} ${n === 1 ? 'achievement' : 'achievements'} shown`,
+        loading: 'Loading achievements…',
+        failed: 'Achievements could not be loaded. Reload the page to try again.',
+        noneDefined: 'No achievements exist yet.',
+        noneEarnedTitle: 'No titles earned yet',
+        noneEarnedText:
+            'Each achievement below says what it takes. Play matches to earn your first title, then wear it here.',
+        noneEarnedFiltered: 'Nothing earned yet. Your titles appear here once you earn them.',
+        noneLocked: 'You have earned every achievement.',
+        guestNote: 'Guests can earn titles but cannot wear one. Link Discord to choose your title.',
+        linkDiscord: 'Link Discord',
+        rarity: { Rare: 'Rare', Epic: 'Epic', Legendary: 'Legendary' },
+        unique: 'Unique',
+        uniqueHint: 'Only one player can ever earn this title.',
+        manual: 'Awarded by organizers',
+        earned: (date: string) => `Earned ${date}`,
+        locked: 'Locked',
+        equipped: 'Equipped',
+        equip: 'Equip',
+        unequip: 'Unequip',
+        equipping: 'Equipping…',
+        unequipping: 'Removing…',
+        nowWorn: (name: string) => `“${name}” is now your title.`,
+        removed: 'Your title is removed.',
+    },
 } as const;
 
 export type SubviewKind = keyof typeof PROFILE_TEXT.sub;

@@ -1,4 +1,4 @@
-import type { PlayerCardRow } from '@bindings/types';
+import type { AccountRatingConfig, PlayerCardRow } from '@bindings/types';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '@/auth/authStore';
 import { signOut } from '@/auth/signOut';
@@ -7,6 +7,8 @@ import { ConfirmByTypingDialog } from '@/components/ConfirmByTypingDialog/Confir
 import { DiscordIcon } from '@/components/DiscordIcon/DiscordIcon';
 import { CheckCircleIcon, ChevronRightIcon, TrashIcon } from '@/components/Icons/Icons';
 import { PersonIcon } from '@/components/PersonIcon/PersonIcon';
+import { PlayerCardPeek } from '@/components/PlayerCard/PlayerCard';
+import { playerFromCardRow } from '@/components/PlayerCard/playerCardModel';
 import { SectionLabel } from '@/components/SectionLabel/SectionLabel';
 import { reducerErrorText } from '@/lib/reducerError';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
@@ -30,7 +32,8 @@ import { type LoadState, useMyProfile, useProfileHome } from './useProfileData';
 /*
  * The profile's home view (S14.5a, `/profile`): "Stats and Features" (the season's stats bar, Best Ally and Nemesis,
  * the equipped title, links to the sub-views) and "Account Settings" (the Discord link, deleting the account). It never
- * starts the reference set (A226 R1). Best Ally and Nemesis are plain cards until the player card dialog (S14.5e).
+ * starts the reference set (A226 R1). Best Ally and Nemesis are the shared player card (S14.5e): the compact card opens
+ * the peek, which reads the other player's portrait and title rows only while open (`usePlayerCardDetails`).
  */
 
 export function ProfileHome() {
@@ -56,8 +59,14 @@ export function ProfileHome() {
                         relation="BestAlly"
                         card={home.bestAlly}
                         state={home.cardsState}
+                        ratingConfig={frame.ratingConfig}
                     />
-                    <RelationCard relation="Nemesis" card={home.nemesis} state={home.cardsState} />
+                    <RelationCard
+                        relation="Nemesis"
+                        card={home.nemesis}
+                        state={home.cardsState}
+                        ratingConfig={frame.ratingConfig}
+                    />
                     <ActionCard
                         tone="gold"
                         icon={<MedalIcon />}
@@ -129,18 +138,32 @@ function RelationCard({
     relation,
     card,
     state,
+    ratingConfig,
 }: {
     relation: Relation;
     card: PlayerCardRow | undefined;
     state: 'loading' | 'ready' | 'unavailable';
+    ratingConfig: AccountRatingConfig | undefined;
 }) {
     const label = relation === 'BestAlly' ? TEXT.bestAlly : TEXT.nemesis;
+    if (card) {
+        // S14.5e: the shared player card and its peek. A suspended player is shown as any other (the view's rule); a
+        // deleted one never comes (the view takes the next candidate); a guest has no accounts and no rating.
+        const matches = TEXT.cardMatches(card.matches, relation);
+        return (
+            <PlayerCardPeek
+                player={playerFromCardRow(card)}
+                label={label}
+                context={`${matches} · ${relation === 'BestAlly' ? TEXT.cardWins(card.wins) : TEXT.cardLosses(card.losses)}`}
+                detailContext={`${matches} · ${TEXT.cardWins(card.wins)} · ${TEXT.cardLosses(card.losses)}`}
+                tone={relation === 'BestAlly' ? 'ally' : 'nemesis'}
+                ratingConfig={ratingConfig}
+            />
+        );
+    }
     let value: string;
     let hint: string | undefined;
-    if (card) {
-        value = card.displayName;
-        hint = TEXT.cardMatches(card.matches, relation);
-    } else if (state === 'loading') {
+    if (state === 'loading') {
         value = '…';
     } else if (state === 'unavailable') {
         value = '—';

@@ -127,6 +127,25 @@ export function LockIcon({ className }: IconProps) {
     );
 }
 
+/** A medal: an achievement title (S14.5e: moved here from the profile's icons for the shared player card). */
+export function MedalIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className} width="1.7">
+            <circle cx="12" cy="8" r="6" />
+            <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+        </Stroke>
+    );
+}
+
+/** A filled star: a rarity badge, a one-of-a-kind title (S14.5e: moved here from `RarityBadge`). */
+export function StarIcon({ className }: IconProps) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2l2.9 6.3 6.9.6-5.2 4.5 1.6 6.7L12 17l-6.2 3.6 1.6-6.7L2.2 8.9l6.9-.6z" />
+        </svg>
+    );
+}
+
 /** A camera: change a picture. */
 export function CameraIcon({ className }: IconProps) {
     return (

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ProfileSubview } from '@/pages/profile/ProfileSubview';
+import { AchievementsView } from '@/pages/profile/AchievementsView';
 
 export const Route = createFileRoute('/_authed/profile/achievements')({
-    component: () => <ProfileSubview kind="achievements" />,
+    component: AchievementsView,
 });

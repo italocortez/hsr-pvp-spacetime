@@ -25,6 +25,7 @@ import type {
     PartnerServer,
     PlayerCardRow,
     Season,
+    UserAchievementViewRow,
     UsernameTakenRow,
 } from '@bindings/types';
 import type { CreateLobbyParams } from '@bindings/types/reducers';
@@ -143,12 +144,24 @@ export interface RosterReducersLike {
     }): Promise<void>;
 }
 
+/**
+ * S14.5e: wearing a title (docs/achievements/contract.md `set_displayed_achievement`). The page sets its own only:
+ * `targetUserId` is left out; `achievementId` undefined clears the title. Optional on the connection as the others.
+ */
+export interface AchievementReducersLike {
+    setDisplayedAchievement(args: {
+        targetUserId: number | undefined;
+        achievementId: number | undefined;
+    }): Promise<void>;
+}
+
 /** Every reducer the app may find on the connection. */
 export type AppReducersLike = ReducersLike &
     Partial<LoadoutReducersLike> &
     Partial<LobbyReducersLike> &
     Partial<ProfileReducersLike> &
-    Partial<RosterReducersLike>;
+    Partial<RosterReducersLike> &
+    Partial<AchievementReducersLike>;
 
 export interface StdbConnectionLike {
     subscriptionBuilder(): SubscriptionBuilderLike;
@@ -216,5 +229,7 @@ export interface StdbConnectionLike {
         eloConfigTable?: TableLike<EloConfig>;
         accountRatingConfig?: TableLike<AccountRatingConfig>;
         achievement?: TableLike<Achievement>;
+        /** S14.5e: one user's titles (an argument view, `view_user_achievements(userId)`; keyless). */
+        viewUserAchievements?: KeylessTableLike<UserAchievementViewRow>;
     };
 }
