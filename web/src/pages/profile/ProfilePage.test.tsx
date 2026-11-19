@@ -7,11 +7,18 @@ import type {
     Season,
     UsernameTakenRow,
 } from '@bindings/types';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { createBrowserHistory, createRouter } from '@tanstack/react-router';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { SenderError } from 'spacetimedb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '@/App';
+import { setAuthSnapshot } from '@/auth/authStore';
 import { signOut } from '@/auth/signOut';
+import { LEAVE_SAVE_WAIT_MS } from '@/components/InlineEditField/useSaveBeforeLeaving';
+import { router as appRouter } from '@/router';
+import { ConnectionScope } from '@/stdb/ConnectionScope';
 import { setConnectionStatus } from '@/stdb/connectionStatus';
 import { LAYER0_QUERIES } from '@/stdb/layer0';
 import { isReferenceSetRequested, REFERENCE_QUERIES } from '@/stdb/referenceSet';
@@ -66,7 +73,36 @@ function character(name: string, displayName: string): HsrCharacter {
     } as unknown as HsrCharacter;
 }
 
-function setup(path = '/profile', over: Parameters<typeof profileRow>[0] = {}) {
+/*
+ * As `renderWithConnection`, but on the browser history (jsdom's `window.history`): the memory history runs no
+ * blocker on back and forward, the browser one does on `popstate` (T-S14.5a2-fix2). The caller destroys the history.
+ */
+function renderWithBrowserHistory(path: string, conn: ReturnType<typeof signInConnection>) {
+    setAuthSnapshot({ ready: false });
+    window.history.replaceState(null, '', path);
+    const router = createRouter({
+        ...appRouter.options,
+        history: createBrowserHistory(),
+        context: { auth: { ready: false } },
+    });
+    const rendered = render(
+        <StrictMode>
+            <ConnectionScope connection={conn}>
+                <App router={router} />
+            </ConnectionScope>
+        </StrictMode>,
+    );
+    return { router, ...rendered };
+}
+
+function setup(
+    path = '/profile',
+    over: Parameters<typeof profileRow>[0] = {},
+    renderer: (
+        path: string,
+        conn: ReturnType<typeof signInConnection>,
+    ) => Pick<ReturnType<typeof renderWithConnection>, 'router'> = renderWithConnection,
+) {
     const conn = signInConnection();
     const tables = {
         viewMyMmrRatings: new MockTable<MyMmrRatingRow>(),
@@ -94,7 +130,7 @@ function setup(path = '/profile', over: Parameters<typeof profileRow>[0] = {}) {
         }),
     );
     conn.db.hsrCharacter.seed(character('kafka', 'Kafka'));
-    const rendered = renderWithConnection(path, conn);
+    const rendered = renderer(path, conn);
     act(() => conn.apply(LAYER0_QUERIES.profile));
     return { conn, reducers, tables, ...rendered };
 }
@@ -744,6 +780,104 @@ describe('S14.5a2-fix', () => {
                 ?.fail('no such row');
         });
         expect(await within(card).findByText('No avatar')).toBeInTheDocument();
+    });
+});
+
+/* T-S14.5a2-fix2 (review `review-a2-fix.md`: S1, S2 and the page-level gaps of M7). */
+describe('S14.5a2-fix2: leaving the page', () => {
+    it('no draft open: a link leaves at once and calls nothing; an unchanged open field neither', async () => {
+        const user = userEvent.setup();
+        const { reducers, router } = setup();
+        await user.click(await screen.findByRole('link', { name: /Roster Management/ }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/profile/roster'));
+        await user.click(screen.getByRole('button', { name: 'Edit display name' }));
+        await user.click(screen.getByRole('link', { name: 'Back to profile' }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+        expect(reducers.updateDisplayName).not.toHaveBeenCalled();
+        expect(reducers.updateUsername).not.toHaveBeenCalled();
+    });
+
+    it('S1: after a refusal on Enter, the first link click leaves and the draft is not sent again', async () => {
+        const user = userEvent.setup();
+        const { reducers, router } = setup();
+        reducers.updateDisplayName.mockRejectedValueOnce(
+            new SenderError('You can change your display name once per hour. Try again later.'),
+        );
+        await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+        await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II{Enter}');
+        expect(
+            (
+                await screen.findAllByText(
+                    'You can change your display name once per hour. Try again later.',
+                )
+            ).length,
+        ).toBeGreaterThan(0);
+        await user.click(screen.getByRole('link', { name: /Roster Management/ }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/profile/roster'));
+        expect(reducers.updateDisplayName).toHaveBeenCalledTimes(1);
+    });
+
+    it(
+        'S2: a save that never answers holds the navigation at most LEAVE_SAVE_WAIT_MS',
+        async () => {
+            const user = userEvent.setup();
+            const { reducers, router } = setup();
+            reducers.updateDisplayName.mockImplementationOnce(() => new Promise(() => {}));
+            await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+            await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II');
+            const started = performance.now();
+            act(() => {
+                void router.navigate({ to: '/profile/roster' });
+            });
+            await waitFor(() => expect(reducers.updateDisplayName).toHaveBeenCalledTimes(1));
+            expect(router.state.location.pathname).toBe('/profile');
+            await waitFor(() => expect(router.state.location.pathname).toBe('/profile/roster'), {
+                timeout: LEAVE_SAVE_WAIT_MS + 2000,
+            });
+            expect(performance.now() - started).toBeGreaterThanOrEqual(LEAVE_SAVE_WAIT_MS - 50);
+        },
+        LEAVE_SAVE_WAIT_MS + 5000,
+    );
+
+    it('back and forward (browser history): an open draft saves first; a refusal keeps the page once', async () => {
+        const user = userEvent.setup();
+        const { reducers, router } = setup('/profile', {}, renderWithBrowserHistory);
+        try {
+            await user.click(await screen.findByRole('link', { name: /Roster Management/ }));
+            await waitFor(() => expect(window.location.pathname).toBe('/profile/roster'));
+            // Back with a draft open: saved, then the page goes.
+            await user.click(screen.getByRole('button', { name: 'Edit display name' }));
+            await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II');
+            act(() => router.history.back());
+            await waitFor(() =>
+                expect(reducers.updateDisplayName).toHaveBeenCalledWith({
+                    newDisplayName: 'Kafka II',
+                }),
+            );
+            await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+            // Forward with a draft the module refuses: the page stays with the refusal; forward again leaves.
+            reducers.updateDisplayName.mockRejectedValueOnce(
+                new SenderError('You can change your display name once per hour. Try again later.'),
+            );
+            await user.click(screen.getByRole('button', { name: 'Edit display name' }));
+            await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' III');
+            act(() => router.history.forward());
+            expect(
+                (
+                    await screen.findAllByText(
+                        'You can change your display name once per hour. Try again later.',
+                    )
+                ).length,
+            ).toBeGreaterThan(0);
+            await waitFor(() => expect(window.location.pathname).toBe('/profile'));
+            expect(router.state.location.pathname).toBe('/profile');
+            act(() => router.history.forward());
+            await waitFor(() => expect(router.state.location.pathname).toBe('/profile/roster'));
+            expect(reducers.updateDisplayName).toHaveBeenCalledTimes(2);
+        } finally {
+            router.history.destroy();
+            window.history.replaceState(null, '', '/');
+        }
     });
 });
 

@@ -30,8 +30,14 @@ import styles from './InlineEditField.module.css';
  * - A blur while the window or the tab itself lost focus (Alt+Tab, another app, another browser tab) is ignored:
  *   nothing saves, nothing closes, the draft stays.
  * - The first blur within RETURN_GRACE_MS of the window getting focus back is the click that brought the window back,
- *   not a click elsewhere: nothing saves. The field is then "parked" (open, unfocused): the next press outside it, or
- *   a Tab out of it, counts as leaving and saves.
+ *   not a click elsewhere: nothing saves. The field is then "parked" (open, unfocused): the next click outside it, or
+ *   a Tab out of it, counts as leaving and saves. The same window applies to a parked field: the click that brings
+ *   the window back never saves it (fix2 S3).
+ * - A parked field leaves on a completed click outside it (press and release: the `click` event), not on the press
+ *   (fix2 M2): a touch that starts a scroll and a press on the page's scrollbar fire no click, so they save nothing.
+ * - A module refusal already shown, on a draft not changed since (any change clears it), is not sent again by
+ *   leaving the field: the field keeps the draft and the sentence (fix2 S1); Enter sends it again on purpose.
+ * - `onSave` rejecting (it should not) counts as a refusal with `texts.failed`, so no save stays in flight for good.
  * - Focus or a press on a `companions` element (the username's info icon) or on the field's own cancel button is not
  *   leaving either: the field parks the same way, and the next press or focus outside both leaves.
  * - Leaving with a draft the rule refuses, or one the caller's `error` note blocks ("taken"), sends nothing: the field
@@ -93,6 +99,7 @@ export const DEFAULT_TEXTS = {
     saving: 'Saving…',
     saved: 'Saved.',
     cancel: 'Cancel editing',
+    failed: 'Could not be saved. Try again.',
 };
 
 /** How long the rule waits after the last keystroke before it shows its sentence. */
@@ -149,8 +156,14 @@ export function InlineEditField({
     const keyedSincePark = useRef(false);
     /** The last press landed on the field or a companion (a button that takes no focus on a press sends no target). */
     const pressInside = useRef(false);
+    /** The press under way started outside a parked field, and not as the window's return: its click leaves. */
+    const pressMayLeave = useRef(false);
     /** When the window last got focus back (`performance.now()`). */
     const returnedAt = useRef(Number.NEGATIVE_INFINITY);
+    /** Within RETURN_GRACE_MS of the window getting focus back: a press now is the one that brought it back. */
+    const justReturned = () => performance.now() - returnedAt.current < RETURN_GRACE_MS;
+    const justReturnedRef = useRef(justReturned);
+    justReturnedRef.current = justReturned;
     const id = useId();
     const errorId = `${id}-error`;
     const noteId = `${id}-note`;
@@ -246,6 +259,9 @@ export function InlineEditField({
             stop(!fromBlur);
             return Promise.resolve(true);
         }
+        // A refusal already shown for this very draft (a change clears `error`): leaving does not send it again; the
+        // field keeps it with the sentence (fix2 S1). Only Enter sends it again.
+        if (fromBlur && error !== null) return Promise.resolve(true);
         if (ruleError !== null || note?.tone === 'error') {
             if (ruleError !== null) setShowRule(true);
             if (!fromBlur) {
@@ -258,8 +274,16 @@ export function InlineEditField({
         setSaving(true);
         setError(null);
         const run = (async () => {
-            const result = await onSave(draft);
-            inFlight.current = null;
+            let result: string | null;
+            try {
+                result = await onSave(draft);
+            } catch {
+                // `onSave` should never reject; if it does, it counts as a refusal (fix2 M1).
+                result = texts.failed;
+            } finally {
+                // Always cleared: a save left in flight would make every later flush wait on it.
+                inFlight.current = null;
+            }
             if (!alive.current) return result === null;
             setSaving(false);
             // Focus has nowhere better to be: still in the field, or dropped to the page's body.
@@ -314,9 +338,20 @@ export function InlineEditField({
         const onPointerDown = (event: Event) => {
             const inside = isInsideRef.current(event.target);
             pressInside.current = inside;
-            if (parked.current && !inside) leave();
+            // The press that brings the window back never leaves a parked field (fix2 S3).
+            pressMayLeave.current = parked.current && !inside && !justReturnedRef.current();
         };
-        const onClick = () => {
+        const onPointerCancel = () => {
+            // A touch that became a scroll (or a press the browser took over): no click follows (fix2 M2, M3).
+            pressInside.current = false;
+            pressMayLeave.current = false;
+        };
+        const onClick = (event: Event) => {
+            // A parked field leaves on a completed click outside it, not on the press (fix2 M2).
+            const mayLeave =
+                pressMayLeave.current && parked.current && !isInsideRef.current(event.target);
+            pressMayLeave.current = false;
+            if (mayLeave) leave();
             // The press's blur (if any) came before its click: it no longer counts after this.
             setTimeout(() => {
                 pressInside.current = false;
@@ -324,6 +359,7 @@ export function InlineEditField({
         };
         const onKeyDown = () => {
             pressInside.current = false;
+            pressMayLeave.current = false;
             if (parked.current) keyedSincePark.current = true;
         };
         const onFocusIn = (event: Event) => {
@@ -332,16 +368,19 @@ export function InlineEditField({
         };
         window.addEventListener('focus', onWindowFocus);
         document.addEventListener('pointerdown', onPointerDown, { capture: true });
+        document.addEventListener('pointercancel', onPointerCancel, { capture: true });
         document.addEventListener('click', onClick, { capture: true });
         document.addEventListener('keydown', onKeyDown, { capture: true });
         document.addEventListener('focusin', onFocusIn);
         return () => {
             window.removeEventListener('focus', onWindowFocus);
             document.removeEventListener('pointerdown', onPointerDown, { capture: true });
+            document.removeEventListener('pointercancel', onPointerCancel, { capture: true });
             document.removeEventListener('click', onClick, { capture: true });
             document.removeEventListener('keydown', onKeyDown, { capture: true });
             document.removeEventListener('focusin', onFocusIn);
             pressInside.current = false;
+            pressMayLeave.current = false;
         };
     }, [editing]);
 
@@ -385,12 +424,15 @@ export function InlineEditField({
         if (inFlight.current || closing.current) return;
         // The window or tab lost focus (Alt+Tab, another app or tab): the person has not left the field (S2).
         if (pageLostFocus()) return;
+        // The press that caused this blur is used up here, so it cannot park a later blur with no press (fix2 M3).
+        const pressed = pressInside.current;
+        pressInside.current = false;
         // The cancel button or a companion (S3), or the click that brought the window back (S2): not leaving yet.
-        if (isInside(event.relatedTarget) || pressInside.current) {
+        if (isInside(event.relatedTarget) || pressed) {
             park();
             return;
         }
-        if (performance.now() - returnedAt.current < RETURN_GRACE_MS) {
+        if (justReturned()) {
             park();
             return;
         }
