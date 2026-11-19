@@ -7,7 +7,7 @@ import type {
     Season,
     UserByUsernameRow,
 } from '@bindings/types';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SenderError } from 'spacetimedb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import { setConnectionStatus } from '@/stdb/connectionStatus';
 import { LAYER0_QUERIES } from '@/stdb/layer0';
 import { isReferenceSetRequested, REFERENCE_QUERIES } from '@/stdb/referenceSet';
 import type { ProfileReducersLike } from '@/stdb/types';
+import { NotConnectedError } from '@/stdb/useReducerCall';
 import { usernameLookupQuery } from '@/stdb/useUsernameCheck';
 import { MockTable, profileRow } from '@/test/mockConnection';
 import { signInConnection } from '@/test/mockSignIn';
@@ -249,9 +250,48 @@ describe('username (verified)', () => {
             displayedAchievementId: undefined,
         });
         act(() => conn.apply(usernameLookupQuery('acheron')));
-        expect(await screen.findByText('Username "acheron" is already taken.')).toBeInTheDocument();
+        // S14.5a-fix (S5): the note is also in the field's status region, so it shows twice in the tree.
+        expect(
+            (await screen.findAllByText('Username "acheron" is already taken.')).length,
+        ).toBeGreaterThan(0);
+        expect(field).toHaveAttribute('aria-invalid', 'true');
         await user.keyboard('{Enter}');
         expect(reducers.updateUsername).not.toHaveBeenCalled();
+    });
+
+    it('S2: leaving the field never sends a username; the draft stays open; typed letters become lowercase', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit username' }));
+        const field = screen.getByRole('textbox', { name: 'Username' });
+        await user.clear(field);
+        await user.type(field, 'Kafka.V2');
+        expect(field).toHaveValue('kafka.v2');
+        await user.tab();
+        expect(reducers.updateUsername).not.toHaveBeenCalled();
+        expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('kafka.v2');
+        await user.click(screen.getByRole('textbox', { name: 'Username' }));
+        await user.keyboard('{Enter}');
+        expect(reducers.updateUsername).toHaveBeenCalledWith({ newUsername: 'kafka.v2' });
+    });
+
+    it('no lookup for the own name or a name the rule refuses; the lookup ends with editing', async () => {
+        const user = userEvent.setup();
+        const { conn } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit username' }));
+        const field = screen.getByRole('textbox', { name: 'Username' });
+        await user.type(field, '!');
+        await user.clear(field);
+        await user.type(field, 'kafka');
+        await act(async () => new Promise((r) => setTimeout(r, 700)));
+        expect(conn.liveQueries().some((q) => q.includes('view_user_by_username'))).toBe(false);
+        await user.clear(field);
+        await user.type(field, 'acheron');
+        await waitFor(() => expect(conn.liveQueries()).toContain(usernameLookupQuery('acheron')));
+        await user.keyboard('{Escape}');
+        await waitFor(() =>
+            expect(conn.liveQueries()).not.toContain(usernameLookupQuery('acheron')),
+        );
     });
 
     it('a free name saves through update_username; the once-per-hour refusal is shown as sent', async () => {
@@ -275,6 +315,97 @@ describe('username (verified)', () => {
     });
 });
 
+describe('frame failures (S14.5a-fix, S4)', () => {
+    it('the stats bar shows dashes until the season is known, then the season’s totals', async () => {
+        const { conn, tables } = setup();
+        tables.season.seed({ id: 2, isActive: true } as Season);
+        tables.viewMyPlayerStats.seed(
+            { seasonId: 0, matchesPlayed: 9, wins: 9, matchesSpectated: 9 } as MyPlayerStatRow,
+            { seasonId: 2, matchesPlayed: 4, wins: 1, matchesSpectated: 0 } as MyPlayerStatRow,
+        );
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_STATS_QUERY));
+        act(() => conn.apply(MY_STATS_QUERY));
+        const bar = (await screen.findByText('Matches Played')).closest('dl') as HTMLElement;
+        expect(within(bar).queryByText('9')).toBeNull();
+        expect(within(bar).getAllByText('—')).toHaveLength(3);
+        act(() => conn.apply(ACTIVE_SEASON_QUERY));
+        expect(await within(bar).findByText('4')).toBeInTheDocument();
+    });
+
+    it('the season failing: the stats and MMR say so; the account card and header still work', async () => {
+        const { conn, tables } = setup();
+        tables.viewMyRoster.seed({
+            accountId: 1,
+            uid: '712345678',
+            region: 'Europe',
+            displayLabel: 'Main',
+            isActive: true,
+            isRosterPublic: false,
+            isRatingPublic: false,
+            isDuplicateUid: false,
+            accountRating: 412,
+            characterName: undefined,
+            eidolonLevel: undefined,
+        });
+        await waitFor(() => expect(conn.liveQueries()).toContain(ACTIVE_SEASON_QUERY));
+        act(() => {
+            conn.live()
+                .find((s) => s.query === ACTIVE_SEASON_QUERY)
+                ?.fail('boom');
+            conn.applyAll();
+        });
+        expect(
+            await screen.findByText(
+                'This season’s stats could not be loaded. Reload the page to try again.',
+            ),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByText('Could not be loaded. Reload the page to try again.'),
+        ).toBeInTheDocument();
+        expect(screen.getByText('Main')).toBeInTheDocument();
+        expect(h1()).toHaveTextContent('Kafka');
+    });
+
+    it('the roster view failing: the account card says so instead of “…”', async () => {
+        const { conn } = setup();
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_ROSTER_QUERY));
+        act(() => {
+            conn.live()
+                .find((s) => s.query === MY_ROSTER_QUERY)
+                ?.fail('boom');
+            conn.applyAll();
+        });
+        const card = screen.getByRole('region', { name: 'Active Account' });
+        expect(
+            await within(card).findByText('Could not be loaded. Reload the page to try again.'),
+        ).toBeInTheDocument();
+    });
+});
+
+describe('header (S14.5a-fix)', () => {
+    it('M6: a portrait that fails to load falls back to the initial', async () => {
+        const { conn } = setup();
+        act(() => conn.applyAll());
+        const avatar = await screen.findByRole('button', { name: 'Change your avatar character' });
+        const img = await waitFor(() => {
+            const found = avatar.querySelector('img');
+            expect(found).not.toBeNull();
+            return found as HTMLImageElement;
+        });
+        fireEvent.error(img);
+        expect(avatar.querySelector('img')).toBeNull();
+        expect(within(avatar).getByText('K')).toBeInTheDocument();
+    });
+
+    it('M2: the page keeps an h1 while the display name is a field', async () => {
+        const user = userEvent.setup();
+        setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+        expect(screen.getByRole('textbox', { name: 'Display name' })).toBeInTheDocument();
+        expect(h1()).toHaveTextContent('Kafka');
+    });
+});
+
 describe('avatar picker', () => {
     it('opens on the avatar, starts the reference set, and a pick calls update_avatar', async () => {
         const user = userEvent.setup();
@@ -292,6 +423,45 @@ describe('avatar picker', () => {
         );
         await user.click(within(dialog).getByRole('button', { name: 'Acheron' }));
         expect(reducers.updateAvatar).toHaveBeenCalledWith({ characterName: 'acheron' });
+        await waitFor(() =>
+            expect(screen.queryByRole('dialog', { name: /Choose your/ })).toBeNull(),
+        );
+    });
+
+    it('S6: the reference set failing shows the sentence and Try again subscribes it again', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const user = userEvent.setup();
+        const { conn } = setup();
+        await user.click(
+            await screen.findByRole('button', { name: 'Change your avatar character' }),
+        );
+        const dialog = await screen.findByRole('dialog', { name: /Choose your/ });
+        act(() => {
+            conn.live()
+                .find((s) => s.query === REFERENCE_QUERIES[0])
+                ?.fail('boom');
+        });
+        expect(
+            await within(dialog).findByText('The characters could not be loaded.'),
+        ).toBeInTheDocument();
+        const before = conn.subscriptions.length;
+        await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+        expect(conn.subscriptions.length).toBeGreaterThan(before);
+        expect(within(dialog).queryByText('The characters could not be loaded.')).toBeNull();
+        expect(within(dialog).getByRole('searchbox')).toHaveFocus();
+        vi.mocked(console.error).mockRestore();
+    });
+
+    it('pressing the current tile closes without a call', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = setup();
+        await user.click(
+            await screen.findByRole('button', { name: 'Change your avatar character' }),
+        );
+        act(() => conn.applyAll());
+        const dialog = await screen.findByRole('dialog', { name: /Choose your/ });
+        await user.click(within(dialog).getByRole('button', { name: 'Kafka' }));
+        expect(reducers.updateAvatar).not.toHaveBeenCalled();
         await waitFor(() =>
             expect(screen.queryByRole('dialog', { name: /Choose your/ })).toBeNull(),
         );
@@ -336,6 +506,25 @@ describe('delete account', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
         expect(
             await within(dialog).findByText('Leave your lobby before deleting your account.'),
+        ).toBeInTheDocument();
+        expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('not connected: "Nothing was changed"; the text names cost sets and the freed username (M10)', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        reducers.deleteMyAccount.mockRejectedValueOnce(new NotConnectedError());
+        await user.click(await screen.findByRole('button', { name: /Delete Account/ }));
+        const dialog = await screen.findByRole('dialog', { name: 'Delete this account?' });
+        expect(within(dialog).getByText(/unpublished custom cost sets/)).toBeInTheDocument();
+        expect(within(dialog).getByText(/Your username becomes free/)).toBeInTheDocument();
+        await user.type(
+            within(dialog).getByRole('textbox', { name: 'Type delete to confirm' }),
+            'delete',
+        );
+        await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
+        expect(
+            await within(dialog).findByText('Not connected to the server. Nothing was changed.'),
         ).toBeInTheDocument();
         expect(signOut).not.toHaveBeenCalled();
     });

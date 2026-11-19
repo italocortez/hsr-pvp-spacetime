@@ -34,6 +34,31 @@
     }
 }
 
+/* The failed state's Retry (S14.5a-fix), centred under the status line. */
+.retryRow {
+    display: flex;
+    justify-content: center;
+    margin: -10px 0 0;
+    padding-block-end: 18px;
+}
+
+.retry {
+    min-block-size: 40px;
+    padding: 8px 18px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+        border-color: rgba(126, 112, 224, 0.5);
+    }
+}
+
 .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));

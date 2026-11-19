@@ -28,7 +28,7 @@ import {
 } from '@shared/lobby-rules/lobbySettings';
 import { useId, useState } from 'react';
 import { SegmentedControl } from '@/components/SegmentedControl/SegmentedControl';
-import { NO_AUTOFILL } from '@/lib/noAutofill';
+import { maskedSecret, NO_AUTOFILL } from '@/lib/noAutofill';
 import hidden from '@/styles/visuallyHidden.module.css';
 import { LabelRow, SelectField } from './fieldParts';
 import styles from './LobbySettingsForm.module.css';
@@ -47,7 +47,8 @@ import { useFieldErrors } from './useFieldErrors';
  *
  * The lobby password is not a site password: a text field masked by CSS (`-webkit-text-security`) instead of
  * `type="password"`, with autofill off and the password managers' opt-out attributes, so no browser or manager
- * offers to save, fill or suggest one. The eye switches the mask.
+ * offers to save, fill or suggest one. The eye switches the mask; an empty field has none (`maskedSecret`), so the
+ * lobby name above it is never paired with it as a login's username.
  *
  * A locked select (a guest's roster, the game mode a custom cost set fixes) stays focusable (`aria-disabled`, its
  * reason a visible line and its description) and ignores every change.
@@ -169,7 +170,6 @@ export function LobbySettingsForm({
                         id={fieldId('lobby-key')}
                         className={styles.input}
                         type="text"
-                        data-masked={revealPassword ? undefined : ''}
                         value={value.password}
                         maxLength={LOBBY_PASSWORD_MAX}
                         placeholder={TEXT.passwordPlaceholder}
@@ -177,6 +177,8 @@ export function LobbySettingsForm({
                         autoCapitalize="off"
                         autoCorrect="off"
                         {...NO_AUTOFILL}
+                        // Masked only while it holds text: an empty masked field made the name above a "username".
+                        {...maskedSecret(value.password, revealPassword)}
                         onChange={(e) => {
                             const next = e.target.value;
                             set('password', next);

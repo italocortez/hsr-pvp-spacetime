@@ -76,7 +76,9 @@ describe('LobbySettingsForm', () => {
         // S14.4c-fix S2: a masked text field, not `type="password"`, with autofill and the password managers off.
         const password = screen.getByLabelText('Lobby Password');
         expect(password).toHaveAttribute('type', 'text');
-        expect(password).toHaveAttribute('data-masked');
+        // S14.5a-fix: masked only once it holds text, so an empty form has no password-like field for a manager to
+        // pair the lobby name with (the next test types and finds the mask).
+        expect(password).not.toHaveAttribute('data-masked');
         for (const [name, v] of [
             ['autocomplete', 'off'],
             ['data-1p-ignore', ''],

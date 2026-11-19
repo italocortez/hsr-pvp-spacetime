@@ -26,7 +26,14 @@ export function ProfileLayout() {
     const profile = useMyProfile();
     const frame = useProfileFrame(profile);
     const variants = profileVariants();
-    const frameValue = useMemo(() => ({ seasonId: frame.seasonId }), [frame.seasonId]);
+    const frameValue = useMemo(
+        () => ({
+            seasonId: frame.seasonId,
+            seasonReady: frame.seasonReady,
+            seasonFailed: frame.seasonFailed,
+        }),
+        [frame.seasonId, frame.seasonReady, frame.seasonFailed],
+    );
     const onHome = useRouterState({
         select: (s) => s.location.pathname.replace(/\/+$/, '') === '/profile',
     });
@@ -90,9 +97,10 @@ export function ProfileLayout() {
                         avatar={frame.avatarCharacter}
                         avatarLoading={frame.avatarLoading}
                         mmr={frame.mmr}
+                        mmrState={frame.mmrState}
                         isGuest={profile?.isGuest ?? auth.user?.isGuest ?? false}
                         account={frame.account}
-                        accountKnown={frame.frameReady}
+                        accountState={frame.accountState}
                         ratingConfig={frame.ratingConfig}
                     />
                 </div>
@@ -123,6 +131,7 @@ export function ProfileLayout() {
                     searchPlaceholder: TEXT.pickerPlaceholder,
                     loading: TEXT.pickerLoading,
                     failed: TEXT.pickerFailed,
+                    retry: TEXT.pickerRetry,
                     empty: TEXT.pickerEmpty,
                     current: TEXT.pickerCurrent,
                 }}

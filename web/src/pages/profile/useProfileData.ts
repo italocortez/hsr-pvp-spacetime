@@ -10,10 +10,11 @@ import type {
     PlayerCardRow,
     Season,
 } from '@bindings/types';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useStdbConnection } from '@/stdb/connectionContext';
-import { useRouteSubscriptions } from '@/stdb/useRouteSubscriptions';
+import { type RouteSubscriptionState, useRouteSubscriptions } from '@/stdb/useRouteSubscriptions';
 import { useRows } from '@/stdb/useRows';
+import type { ProfileFrame } from './profileFrameContext';
 import {
     ACTIVE_SEASON_QUERY,
     achievementQuery,
@@ -37,17 +38,38 @@ import {
  * alone, and a view the live database lacks (the player cards before the S14.5s publish) fails alone. Everything is
  * dropped when the route that subscribed it unmounts (`useRouteSubscriptions`).
  *
- * - The frame (every `/profile` route: header and rail): the avatar's one character row; the active season, the Elo
- *   settings and `view_my_mmr_ratings`; for a verified user `view_my_roster` (the active account) and the account
- *   rating weights. The profile row itself is Layer 0's (`view_my_profile`), read from the cache.
+ * - The frame (every `/profile` route: header and rail): the avatar's one character row; the active season; the Elo
+ *   settings with `view_my_mmr_ratings`; for a verified user `view_my_roster` (the active account) with the account
+ *   rating weights (four groups, so one failure stalls only its own card). The profile row itself is Layer 0's
+ *   (`view_my_profile`), read from the cache.
  * - The home: `view_my_player_stats`, `view_my_player_cards`, and the equipped title's achievement row.
  */
 
 const NONE: readonly string[] = [];
 
-/** The viewer's `view_my_profile` row (Layer 0 keeps it subscribed for the whole session). */
+/** A card's data: still coming, in, or a subscription failed (the card says so instead of guessing). */
+export type LoadState = 'loading' | 'ready' | 'failed';
+
+function loadState(
+    sub: RouteSubscriptionState,
+    gate: boolean,
+    gateError: string | undefined,
+): LoadState {
+    if (sub.error !== undefined || gateError !== undefined) return 'failed';
+    return sub.ready && gate ? 'ready' : 'loading';
+}
+
+/**
+ * The viewer's `view_my_profile` row (Layer 0 keeps it subscribed for the whole session). A row that goes missing
+ * while the page is open (a new connection's empty cache before the replay) is bridged by the last one seen, so the
+ * page does not flip to its guest or loading form and an edit in progress stays open (review M1). A real sign-out or
+ * deletion leaves the route anyway (the guard, `signOut`).
+ */
 export function useMyProfile(): MyProfileRow | undefined {
-    return useRows<MyProfileRow>((c) => c.db.viewMyProfile)[0];
+    const row = useRows<MyProfileRow>((c) => c.db.viewMyProfile)[0];
+    const last = useRef<MyProfileRow | undefined>(row);
+    if (row) last.current = row;
+    return row ?? last.current;
 }
 
 export function useProfileFrame(profile: MyProfileRow | undefined) {
@@ -60,20 +82,29 @@ export function useProfileFrame(profile: MyProfileRow | undefined) {
     const characters = useRows<HsrCharacter>((c) => c.db.hsrCharacter, avatar.ready);
     const avatarCharacter = characters.find((c) => c.name === avatarName);
 
-    const base: string[] = [];
-    if (profile && db?.season) base.push(ACTIVE_SEASON_QUERY);
-    if (profile && db?.eloConfigTable) base.push(ELO_CONFIG_QUERY);
-    if (profile && db?.viewMyMmrRatings) base.push(MY_MMR_QUERY);
-    if (verified && db?.viewMyRoster) base.push(MY_ROSTER_QUERY);
-    if (verified && db?.accountRatingConfig) base.push(RATING_CONFIG_QUERY);
-    const frame = useRouteSubscriptions(base);
+    // Three groups (review S4), so one failure stalls only its own cards: the season (the stats bar and the MMR card
+    // read it), the MMR card's rows, the account card's rows.
+    const season = useRouteSubscriptions(profile && db?.season ? [ACTIVE_SEASON_QUERY] : NONE);
+    const mmrQueries: string[] = [];
+    if (profile && db?.eloConfigTable) mmrQueries.push(ELO_CONFIG_QUERY);
+    if (profile && db?.viewMyMmrRatings) mmrQueries.push(MY_MMR_QUERY);
+    const mmrSub = useRouteSubscriptions(mmrQueries);
+    const accountQueries: string[] = [];
+    if (verified && db?.viewMyRoster) accountQueries.push(MY_ROSTER_QUERY);
+    if (verified && db?.accountRatingConfig) accountQueries.push(RATING_CONFIG_QUERY);
+    const accountSub = useRouteSubscriptions(accountQueries);
 
-    const seasons = useRows<Season>((c) => c.db.season, frame.ready);
-    const elo = useRows<EloConfig>((c) => c.db.eloConfigTable, frame.ready);
-    const mmrRows = useRows<MyMmrRatingRow>((c) => c.db.viewMyMmrRatings, frame.ready);
-    const rosterRows = useRows<MyRosterAccountRow>((c) => c.db.viewMyRoster, frame.ready);
-    const ratingConfig = useRows<AccountRatingConfig>((c) => c.db.accountRatingConfig, frame.ready);
+    const seasons = useRows<Season>((c) => c.db.season, season.ready);
+    const elo = useRows<EloConfig>((c) => c.db.eloConfigTable, mmrSub.ready);
+    const mmrRows = useRows<MyMmrRatingRow>((c) => c.db.viewMyMmrRatings, mmrSub.ready);
+    const rosterRows = useRows<MyRosterAccountRow>((c) => c.db.viewMyRoster, accountSub.ready);
+    const ratingConfig = useRows<AccountRatingConfig>(
+        (c) => c.db.accountRatingConfig,
+        accountSub.ready,
+    );
 
+    // Known once the profile row is in and the season group has answered (no active season is an answer too).
+    const seasonReady = profile !== undefined && season.ready;
     const seasonId = activeSeasonId(seasons);
     const initialRating = elo[0]?.initialRating;
     const mmr = useMemo(
@@ -85,21 +116,35 @@ export function useProfileFrame(profile: MyProfileRow | undefined) {
     return {
         avatarCharacter,
         avatarLoading: avatarName !== '' && !avatar.ready && !avatarCharacter,
-        frameReady: frame.ready,
         seasonId,
+        seasonReady,
+        seasonFailed: season.error !== undefined,
+        /** The MMR card's rows: shown once in and the season known; a failure says so instead of starting values. */
+        mmrState: loadState(mmrSub, seasonReady, season.error),
         mmr,
+        /** The account card's rows (the roster view, the rating weights). */
+        accountState: loadState(accountSub, profile !== undefined, undefined),
         account,
         ratingConfig: ratingConfig[0],
     };
 }
 
-export function useProfileHome(profile: MyProfileRow | undefined, seasonId: number) {
+export function useProfileHome(profile: MyProfileRow | undefined, frame: ProfileFrame) {
     const conn = useStdbConnection();
     const db = conn?.db;
+    const { seasonId } = frame;
 
     const stats = useRouteSubscriptions(profile && db?.viewMyPlayerStats ? [MY_STATS_QUERY] : NONE);
     const statRows = useRows<MyPlayerStatRow>((c) => c.db.viewMyPlayerStats, stats.ready);
     const totals = useMemo(() => statTotals(statRows, seasonId), [statRows, seasonId]);
+    // The totals are the active season's only once the season is known (review S4): before that they would be the
+    // pre-season rows (season 0) shown as if they were this season's.
+    const statsState: LoadState =
+        stats.error !== undefined || frame.seasonFailed
+            ? 'failed'
+            : stats.ready && frame.seasonReady
+              ? 'ready'
+              : 'loading';
 
     // Its own subscription: the live test database lacks the view until the S14.5s publish (fails alone).
     const cards = useRouteSubscriptions(profile && db?.viewMyPlayerCards ? [MY_CARDS_QUERY] : NONE);
@@ -114,7 +159,7 @@ export function useProfileHome(profile: MyProfileRow | undefined, seasonId: numb
     const achievements = useRows<Achievement>((c) => c.db.achievement, title.ready);
 
     return {
-        statsReady: stats.ready,
+        statsState,
         totals,
         cardsState: cards.error
             ? ('unavailable' as const)

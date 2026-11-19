@@ -53,6 +53,23 @@
     }
 }
 
+/* The setting card's end mark; before `.icon`, whose feature `svg` rule is more specific (noDescendingSpecificity). */
+.end {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--text-muted);
+
+    & svg {
+        inline-size: 18px;
+        block-size: 18px;
+    }
+
+    [data-tone="ok"] &,
+    [data-positive] & {
+        color: var(--color-success);
+    }
+}
+
 .icon {
     display: flex;
     flex-shrink: 0;
@@ -82,19 +99,9 @@
         }
     }
 
-    [data-variant="feature"][data-interactive]:hover & {
-        border-color: rgba(126, 112, 224, 0.4);
-        color: var(--color-iris-hover);
-    }
-
     [data-tone="gold"] & {
         border-color: rgba(201, 169, 97, 0.35);
         color: var(--color-prestige);
-    }
-
-    [data-tone="gold"][data-interactive]:hover & {
-        border-color: rgba(201, 169, 97, 0.5);
-        color: var(--color-prestige-hover);
     }
 
     [data-tone="discord"] & {
@@ -170,22 +177,6 @@
     }
 }
 
-.end {
-    display: flex;
-    flex-shrink: 0;
-    color: var(--text-muted);
-
-    & svg {
-        inline-size: 18px;
-        block-size: 18px;
-    }
-
-    [data-tone="ok"] &,
-    [data-positive] & {
-        color: var(--color-success);
-    }
-}
-
 /* The mockup's Discord accent and danger variant. */
 .card[data-tone="discord"][data-interactive]:hover {
     border-color: rgba(88, 101, 242, 0.5);
@@ -205,6 +196,18 @@
         border-color: rgba(216, 90, 90, 0.6);
         background: rgba(216, 90, 90, 0.06);
     }
+}
+
+/* The icon's hover colours come last, as the most specific of its rules (S14.5a-fix, review M13: Biome's
+   noDescendingSpecificity). The result is unchanged: hover wins over a tone, the gold hover over the plain one. */
+[data-variant="feature"][data-interactive]:hover .icon {
+    border-color: rgba(126, 112, 224, 0.4);
+    color: var(--color-iris-hover);
+}
+
+[data-tone="gold"][data-interactive]:hover .icon {
+    border-color: rgba(201, 169, 97, 0.5);
+    color: var(--color-prestige-hover);
 }
 
 @media (forced-colors: active) {

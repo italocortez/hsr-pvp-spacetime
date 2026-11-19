@@ -160,16 +160,18 @@ describe('the default cost set in the reference set', () => {
         conn.db.viewMyProfile.seed(profileRow());
         act(() => conn.applyAll());
         expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
-        // S14.5a: the profile home adds route subscriptions of its own (the avatar's character row); none is a cost
-        // query. `/` still has Layer 0 only.
-        await waitFor(() =>
-            expect(conn.liveQueries().slice(0, 2)).toEqual([
-                LAYER0_QUERIES.profile,
-                LAYER0_QUERIES.lobbies,
-            ]),
-        );
-        if (path === '/')
-            expect(conn.liveQueries()).toEqual([LAYER0_QUERIES.profile, LAYER0_QUERIES.lobbies]);
+        // S14.5a: the profile home adds one route subscription of its own on the mock connection (the avatar's
+        // character row; `profileRow()`'s avatar is kafka, and the mock has no season, Elo or stats tables). `/` has
+        // Layer 0 only. Exact lists (S14.5a-fix, review test gap 7).
+        const expected =
+            path === '/'
+                ? [LAYER0_QUERIES.profile, LAYER0_QUERIES.lobbies]
+                : [
+                      LAYER0_QUERIES.profile,
+                      LAYER0_QUERIES.lobbies,
+                      `SELECT * FROM "hsr_character" WHERE "hsr_character"."name" = 'kafka'`,
+                  ];
+        await waitFor(() => expect(conn.liveQueries()).toEqual(expected));
         for (const query of DEFAULT_COST_QUERIES) expect(conn.liveQueries()).not.toContain(query);
         expect(isDefaultCostSetRequested()).toBe(false);
     });

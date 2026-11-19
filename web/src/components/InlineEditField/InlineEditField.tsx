@@ -9,7 +9,7 @@ import styles from './InlineEditField.module.css';
  * username; any page that renames something in place). Two forms, the profile's look question L1:
  *
  * - `inline` (the mockup's): the field takes the text's place and look (the caller's `inputClassName`); Enter or
- *   leaving the field saves, Escape puts the old value back.
+ *   leaving the field saves (unless `saveOnBlur` is false), Escape puts the old value back.
  * - `panel`: the field in a box with a character counter and Save / Cancel; Enter saves, Escape cancels, leaving the
  *   field keeps it open.
  *
@@ -17,7 +17,14 @@ import styles from './InlineEditField.module.css';
  * owns the rules: `validate` returns the sentence for a draft the rule refuses (shown once the person pauses, leaves
  * the field or tries to save), `note` is a line the caller computes while typing (a "taken" check), and `onSave`
  * returns null when saved or the sentence to show (the module's refusal). A draft equal to the value closes without a
- * call. After a save, focus goes back to the pencil button and "Saved." is read out.
+ * call. After a save from Enter or Save, focus goes back to the pencil button and "Saved." is read out.
+ *
+ * Leaving the field (S14.5a-fix, review S1 to S3):
+ * - A blur while the window itself lost focus (Alt+Tab, another app) is ignored: nothing saves, nothing closes.
+ * - `saveOnBlur` false (a rate-limited value such as the username): leaving with a changed draft keeps the field open
+ *   with its draft and shows the rule's sentence if any; only Enter or Save sends it.
+ * - A save started by leaving never moves focus: the person is somewhere else by the time it resolves.
+ * - A refused draft never pulls focus back on leaving (Tab always leaves); Enter or Save refocus the field.
  */
 
 export type InlineEditNote = { text: string; tone: 'quiet' | 'ok' | 'error' };
@@ -45,6 +52,12 @@ export type InlineEditFieldProps = {
     inputClassName?: string;
     /** A class on the root, for the caller's layout. */
     className?: string;
+    /** `inline` form: leaving the field with a changed draft saves it (default). False keeps the draft open instead. */
+    saveOnBlur?: boolean;
+    /** Rewrites the text as it is typed (lowercase for a username); the draft is the rewritten text. */
+    transform?: (raw: string) => string;
+    /** Shown only while editing, before the field (a visually hidden heading that keeps the page's `h1`). */
+    whileEditing?: ReactNode;
     /** Texts (defaults in English). */
     texts?: Partial<typeof DEFAULT_TEXTS>;
 };
@@ -73,6 +86,9 @@ export function InlineEditField({
     onSave,
     inputClassName,
     className,
+    saveOnBlur = true,
+    transform,
+    whileEditing,
     texts: textOverrides,
 }: InlineEditFieldProps) {
     const texts = { ...DEFAULT_TEXTS, ...textOverrides };
@@ -82,6 +98,7 @@ export function InlineEditField({
     const [showRule, setShowRule] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [announce, setAnnounce] = useState('');
+    const [repeat, setRepeat] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const editRef = useRef<HTMLButtonElement>(null);
     const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -114,6 +131,11 @@ export function InlineEditField({
     const ruleError = validate ? validate(draft) : null;
     const shownError = error ?? (showRule ? ruleError : null);
     const noteShown = shownError === null && note ? note : null;
+    const invalid = shownError !== null || noteShown?.tone === 'error';
+    // What the status region reads while editing: an error, or a note that says something ("Available", "taken");
+    // a quiet note ("Checking…") stays silent. `repeat` adds a no-break space so the same sentence is read again.
+    const spoken =
+        shownError ?? (noteShown && noteShown.tone !== 'quiet' ? noteShown.text : null) ?? '';
 
     const start = () => {
         closing.current = false;
@@ -121,6 +143,7 @@ export function InlineEditField({
         setError(null);
         setShowRule(false);
         setAnnounce('');
+        setRepeat(false);
         setEditing(true);
         onDraftChange?.(value);
     };
@@ -136,7 +159,19 @@ export function InlineEditField({
         onDraftChange?.(null);
     };
 
-    const change = (next: string) => {
+    const change = (input: HTMLInputElement) => {
+        let next = input.value;
+        if (transform) {
+            const rewritten = transform(next);
+            if (rewritten !== next) {
+                // Rewrite the field itself first, caret kept: React then finds the value it expects and leaves it.
+                const { selectionStart, selectionEnd } = input;
+                input.value = rewritten;
+                if (selectionStart !== null && selectionEnd !== null)
+                    input.setSelectionRange(selectionStart, selectionEnd);
+                next = rewritten;
+            }
+        }
         setDraft(next);
         setError(null);
         setShowRule(false);
@@ -147,19 +182,27 @@ export function InlineEditField({
         }, RULE_PAUSE_MS);
     };
 
-    const save = async () => {
+    /** `fromBlur`: started by leaving the field, so it never moves focus (S1, S3). */
+    const save = async (fromBlur: boolean) => {
         if (saving) return;
         if (draft.trim() === value.trim()) {
-            stop(true);
+            stop(!fromBlur);
             return;
         }
         if (ruleError !== null) {
             setShowRule(true);
-            inputRef.current?.focus();
+            if (!fromBlur) {
+                inputRef.current?.focus();
+                setRepeat((r) => !r);
+            }
             return;
         }
         if (note?.tone === 'error') {
-            inputRef.current?.focus();
+            if (!fromBlur) {
+                inputRef.current?.focus();
+                // Say again why nothing happened (S5): the region reads a changed text only.
+                setRepeat((r) => !r);
+            }
             return;
         }
         setSaving(true);
@@ -167,11 +210,14 @@ export function InlineEditField({
         if (!alive.current) return;
         setSaving(false);
         if (result === null) {
-            stop(true);
+            // Back to the pencil only when focus has nowhere better to be: a blur save leaves it where it went.
+            const active = document.activeElement;
+            const lost = active === null || active === document.body || active === inputRef.current;
+            stop(!fromBlur || lost);
             setAnnounce(texts.saved);
         } else {
             setError(result);
-            inputRef.current?.focus();
+            if (!fromBlur) inputRef.current?.focus();
         }
     };
 
@@ -180,7 +226,7 @@ export function InlineEditField({
         if (event.nativeEvent.isComposing) return;
         if (event.key === 'Enter') {
             event.preventDefault();
-            void save();
+            void save(false);
         } else if (event.key === 'Escape') {
             event.preventDefault();
             if (!saving) stop(true);
@@ -189,9 +235,13 @@ export function InlineEditField({
 
     const blur = () => {
         if (form !== 'inline' || saving || closing.current) return;
-        // Leaving the field saves (the mockup's); an unchanged draft just closes.
+        // The window lost focus (Alt+Tab, another app): the person has not left the field (S2).
+        if (!document.hasFocus()) return;
+        // An unchanged draft just closes.
         if (draft.trim() === value.trim()) stop(false);
-        else void save();
+        // Leaving saves (the mockup's), unless the caller turned it off: then the draft stays open, its rule shown.
+        else if (saveOnBlur) void save(true);
+        else if (ruleError !== null) setShowRule(true);
     };
 
     const described = [
@@ -204,6 +254,7 @@ export function InlineEditField({
 
     return (
         <div className={className ? `${styles.root} ${className}` : styles.root} data-form={form}>
+            {editing && whileEditing}
             {editing ? (
                 <div className={styles.editor}>
                     <div className={styles.row}>
@@ -223,13 +274,13 @@ export function InlineEditField({
                             maxLength={maxLength}
                             readOnly={saving}
                             aria-busy={saving || undefined}
-                            aria-invalid={shownError !== null}
+                            aria-invalid={invalid}
                             aria-describedby={described || undefined}
                             {...NO_AUTOFILL}
                             autoCapitalize="none"
                             autoCorrect="off"
                             spellCheck={false}
-                            onChange={(e) => change(e.currentTarget.value)}
+                            onChange={(e) => change(e.currentTarget)}
                             onKeyDown={keyDown}
                             onBlur={blur}
                         />
@@ -239,7 +290,7 @@ export function InlineEditField({
                                     type="button"
                                     className={`${styles.button} ${styles.primary}`}
                                     aria-disabled={saving || undefined}
-                                    onClick={() => void save()}
+                                    onClick={() => void save(false)}
                                 >
                                     {saving ? texts.saving : texts.save}
                                 </button>
@@ -295,7 +346,7 @@ export function InlineEditField({
                 </div>
             )}
             <p className={hidden.visuallyHidden} role="status">
-                {announce || (editing && shownError !== null ? shownError : '')}
+                {announce || (editing && spoken ? `${spoken}${repeat ? ' ' : ''}` : '')}
             </p>
         </div>
     );

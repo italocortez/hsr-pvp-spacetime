@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, type ReactNode, useState } from 'react';
 import styles from './RemoteImage.module.css';
 
 /*
@@ -23,6 +23,11 @@ export type RemoteImageProps = {
     /** True for an image visible on first paint: it loads at once instead of lazily. */
     aboveFold?: boolean;
     className?: string;
+    /**
+     * Shown in place of the neutral box when the load fails (an initial, an icon; S14.5a-fix, review M6). The caller
+     * sizes it and names it; it replaces the box entirely.
+     */
+    fallback?: ReactNode;
 };
 
 export function RemoteImage({
@@ -32,8 +37,10 @@ export function RemoteImage({
     height,
     aboveFold = false,
     className,
+    fallback,
 }: RemoteImageProps) {
     const [failedSrc, setFailedSrc] = useState<string | null>(null);
+    if (failedSrc === src && fallback !== undefined) return <>{fallback}</>;
     if (failedSrc === src) {
         const label = alt === '' ? { 'aria-hidden': true } : { role: 'img', 'aria-label': alt };
         return (

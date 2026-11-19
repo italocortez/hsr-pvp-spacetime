@@ -54,7 +54,8 @@ export const PROFILE_TEXT = {
     pickerSearch: 'Search characters by name or alias',
     pickerPlaceholder: 'Search by name or alias…',
     pickerLoading: 'Loading characters…',
-    pickerFailed: 'The characters could not be loaded. Close and try again.',
+    pickerFailed: 'The characters could not be loaded.',
+    pickerRetry: 'Try again',
     pickerEmpty: (q: string) => `No characters match “${q}”.`,
     pickerCurrent: 'Current avatar',
     avatarSaved: (name: string) => `Avatar changed to ${name}.`,
@@ -66,6 +67,7 @@ export const PROFILE_TEXT = {
     globalMmr: 'Global MMR',
     modeTitle: { moc: 'Memory of Chaos', as: 'Apocalyptic Shadow', aa: 'Anomaly Arbitration' },
     mmrNote: 'Active season. A mode you have not played counts at the starting rating.',
+    loadFailed: 'Could not be loaded. Reload the page to try again.',
     activeAccount: 'Active Account',
     noAccountGuest: 'Guests cannot add game accounts. Link Discord to add yours.',
     noAccount: 'No game account yet.',
@@ -94,6 +96,7 @@ export const PROFILE_TEXT = {
     // Home
     statsSection: 'Stats and Features',
     statsLabel: 'This season',
+    statsFailed: 'This season’s stats could not be loaded. Reload the page to try again.',
     matchesPlayed: 'Matches Played',
     wins: 'Wins',
     spectated: 'Matches Spectated',
@@ -126,10 +129,13 @@ export const PROFILE_TEXT = {
 
     // Delete dialog (A226 R3: what goes and what stays)
     deleteTitle: 'Delete this account?',
+    // Checked against `performUserDeletion` (S14.5a-fix, review M10): presets and unpublished cost sets go unless a
+    // tournament or a lobby still uses them; the `User` row goes, so the username is free at once; `DeletedUser` keeps
+    // the display name.
     deleteGoes:
-        'Your game accounts and rosters, saved loadouts, calendars and lobby presets are deleted. You leave any tournament you are in.',
+        'Your game accounts and rosters, saved loadouts, calendars, lobby presets and unpublished custom cost sets are deleted. You leave any tournament you are in.',
     deleteStays:
-        'Your rating, stats and match history stay, and your name is kept in an archive, so past matches still show it.',
+        'Your rating, stats and match history stay, and your display name is kept in an archive, so past matches still show it. Your username becomes free for someone else to take.',
     deleteGuest: 'This guest account is deleted from this browser too: you are signed out.',
     deleteFinal: 'This cannot be undone.',
     deletePhrase: 'delete',

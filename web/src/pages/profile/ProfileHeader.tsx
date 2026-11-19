@@ -48,6 +48,11 @@ export function ProfileHeader({
     });
     const name = profile?.displayName ?? fallbackName ?? TEXT.nameFallback;
     const initial = name.trim().charAt(0).toUpperCase() || '?';
+    const initialMark = (
+        <span className={styles.avatarInitial} aria-hidden="true">
+            {initial}
+        </span>
+    );
 
     return (
         // A `div`, not a `header`: a header outside a sectioning element counts as a second banner beside the bar's.
@@ -70,11 +75,10 @@ export function ProfileHeader({
                                 height={60}
                                 aboveFold
                                 className={styles.avatarImage}
+                                fallback={initialMark}
                             />
                         ) : (
-                            <span className={styles.avatarInitial} aria-hidden="true">
-                                {initial}
-                            </span>
+                            initialMark
                         )}
                         <span className={styles.avatarBadge} aria-hidden="true">
                             <CameraIcon className={styles.avatarBadgeIcon} />
@@ -91,6 +95,8 @@ export function ProfileHeader({
                                 maxLength={USERNAME_MAX_LENGTH}
                                 validate={displayNameRuleError}
                                 inputClassName={styles.nameInput}
+                                // The page keeps its h1 while the name is a field (review M2).
+                                whileEditing={<h1 className={hidden.visuallyHidden}>{name}</h1>}
                                 onSave={async (draft) => {
                                     try {
                                         await updateDisplayName(draft.trim());
@@ -177,6 +183,10 @@ function UsernameCluster({
                         }
                         onDraftChange={setDraft}
                         note={note}
+                        // One change per hour (A228): leaving the field never sends a username; Enter or Save does
+                        // (review S2). Typed letters become lowercase, the rule's only case (review M3).
+                        saveOnBlur={false}
+                        transform={toLowerCase}
                         inputClassName={styles.usernameInput}
                         onSave={async (value) => {
                             try {
@@ -199,6 +209,8 @@ function UsernameCluster({
         </div>
     );
 }
+
+const toLowerCase = (raw: string) => raw.toLowerCase();
 
 function noteFor(check: ReturnType<typeof useUsernameCheck>): InlineEditNote | null {
     switch (check.state) {

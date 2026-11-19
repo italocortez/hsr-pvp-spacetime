@@ -58,7 +58,13 @@ export function ActionCard({
             </span>
             <span className={styles.body}>
                 <span className={styles.label}>{label}</span>
-                <span className={styles.value}>{value}</span>
+                {/* One line with an ellipsis: a text value keeps its whole text as the hover title (review M14). */}
+                <span
+                    className={styles.value}
+                    title={typeof value === 'string' ? value : undefined}
+                >
+                    {value}
+                </span>
                 {hint && variant === 'feature' && <span className={styles.hint}>{hint}</span>}
             </span>
             {end && variant === 'setting' && (

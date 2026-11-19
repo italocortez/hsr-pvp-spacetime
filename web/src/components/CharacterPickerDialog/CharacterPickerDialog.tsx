@@ -6,7 +6,7 @@ import { RemoteImage } from '@/components/RemoteImage/RemoteImage';
 import { SearchField } from '@/components/SearchField/SearchField';
 import { compareText, matchesSearch } from '@/lib/rosterModel';
 import { SEARCH_MAX } from '@/lib/rosterSearch';
-import { useReferenceSet } from '@/stdb/referenceSet';
+import { retryReferenceSet, useReferenceSet } from '@/stdb/referenceSet';
 import styles from './CharacterPickerDialog.module.css';
 
 /*
@@ -25,7 +25,9 @@ export type CharacterPickerTexts = {
     search: string;
     searchPlaceholder: string;
     loading: string;
+    /** The reference set failed; shown with a `retry` button that subscribes it again. */
     failed: string;
+    retry: string;
     empty: (query: string) => string;
     current: string;
 };
@@ -107,7 +109,8 @@ function PickerBody({
     );
 
     let status: string | null = null;
-    if (reference.error && !reference.ready) status = texts.failed;
+    const failed = Boolean(reference.error) && !reference.ready;
+    if (failed) status = texts.failed;
     else if (!reference.ready) status = texts.loading;
     else if (shown.length === 0) status = texts.empty(query.trim());
 
@@ -126,6 +129,22 @@ function PickerBody({
             <p className={styles.status} role="status">
                 {status}
             </p>
+            {failed && (
+                // Subscribes the failed group again (S14.5a-fix, review S6): closing and reopening would not.
+                <p className={styles.retryRow}>
+                    <button
+                        type="button"
+                        className={styles.retry}
+                        onClick={() => {
+                            retryReferenceSet();
+                            // The button leaves with the error: focus waits in the search field.
+                            searchRef.current?.focus();
+                        }}
+                    >
+                        {texts.retry}
+                    </button>
+                </p>
+            )}
             {status === null && (
                 <ul className={styles.grid} aria-busy={busy || undefined}>
                     {shown.map((c) => {

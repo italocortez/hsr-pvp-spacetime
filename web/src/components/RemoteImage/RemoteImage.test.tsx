@@ -51,6 +51,22 @@ describe('T-M10 RemoteImage', () => {
         expect(container.querySelector('img')).toHaveAttribute('src', `${SRC}2`);
     });
 
+    it('T-S14.5a-fix: a failed image with a fallback shows the fallback instead of the box', () => {
+        const { container } = render(
+            <RemoteImage
+                src={SRC}
+                alt=""
+                width={60}
+                height={60}
+                fallback={<span data-testid="initial">K</span>}
+            />,
+        );
+        fireEvent.error(container.querySelector('img') as HTMLImageElement);
+        expect(container.querySelector('img')).toBeNull();
+        expect(container.querySelector('[data-image-failed]')).toBeNull();
+        expect(screen.getByTestId('initial')).toHaveTextContent('K');
+    });
+
     it("a failed image with alt text keeps it as the box's name", () => {
         render(<RemoteImage src={SRC} alt="Acheron" width={96} height={96} />);
         fireEvent.error(screen.getByRole('img', { name: 'Acheron' }));

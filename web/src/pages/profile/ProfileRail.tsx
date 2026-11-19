@@ -13,6 +13,7 @@ import {
     regionLabel,
 } from './profileModel';
 import { PROFILE_TEXT as TEXT } from './profileText';
+import type { LoadState } from './useProfileData';
 
 /*
  * The profile's rail (profile.html `.rail`): the avatar's portrait ("Equipped"), the MMR card (Global and the three
@@ -24,20 +25,25 @@ export function ProfileRail({
     avatar,
     avatarLoading,
     mmr,
+    mmrState,
     isGuest,
     account,
-    accountKnown,
+    accountState,
     ratingConfig,
 }: {
     avatar: HsrCharacter | undefined;
     avatarLoading: boolean;
     mmr: MmrSummary;
+    /** The season, the Elo settings and the ratings: numbers only once in, a sentence when they failed (S4). */
+    mmrState: LoadState;
     isGuest: boolean;
     account: ActiveAccount | undefined;
-    /** The roster view has answered (so "no account" is true, not "not loaded yet"). */
-    accountKnown: boolean;
+    /** The roster view has answered (so "no account" is true, not "not loaded yet"), or failed. */
+    accountState: LoadState;
     ratingConfig: AccountRatingConfig | undefined;
 }) {
+    const mmrText = (n: number | undefined) =>
+        mmrState === 'ready' ? formatCount(n) : mmrState === 'loading' ? '…' : '—';
     const weights = ratingWeights(ratingConfig);
     return (
         <aside className={styles.rail} aria-label={TEXT.railLabel}>
@@ -63,7 +69,7 @@ export function ProfileRail({
             <section className={styles.card} aria-label={TEXT.globalMmr}>
                 <div className={styles.mmrPrimary}>
                     <span className={styles.cardLabel}>{TEXT.globalMmr}</span>
-                    <span className={styles.mmrValue}>{formatCount(mmr.global)}</span>
+                    <span className={styles.mmrValue}>{mmrText(mmr.global)}</span>
                 </div>
                 <div className={styles.divider} />
                 <dl className={styles.modes}>
@@ -72,11 +78,13 @@ export function ProfileRail({
                             <dt className={styles.modeLabel}>
                                 <abbr title={TEXT.modeTitle[key]}>{MODE_SHORT[key]}</abbr>
                             </dt>
-                            <dd className={styles.modeValue}>{formatCount(mmr[key])}</dd>
+                            <dd className={styles.modeValue}>{mmrText(mmr[key])}</dd>
                         </div>
                     ))}
                 </dl>
-                <p className={styles.note}>{TEXT.mmrNote}</p>
+                <p className={styles.note}>
+                    {mmrState === 'failed' ? TEXT.loadFailed : TEXT.mmrNote}
+                </p>
             </section>
 
             <section className={styles.card} aria-label={TEXT.activeAccount}>
@@ -112,13 +120,15 @@ export function ProfileRail({
                     </>
                 ) : (
                     <p className={styles.accountEmpty}>
-                        {accountKnown ? (
+                        {accountState === 'ready' ? (
                             <>
                                 {TEXT.noAccount}{' '}
                                 <Link to="/profile/roster" className={styles.link}>
                                     {TEXT.addAccount}
                                 </Link>
                             </>
+                        ) : accountState === 'failed' ? (
+                            TEXT.loadFailed
                         ) : (
                             '…'
                         )}

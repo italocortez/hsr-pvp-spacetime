@@ -1,5 +1,6 @@
 import type { PlayerCardRow } from '@bindings/types';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useAuth } from '@/auth/authStore';
 import { signOut } from '@/auth/signOut';
 import { ActionCard } from '@/components/ActionCard/ActionCard';
 import { ConfirmByTypingDialog } from '@/components/ConfirmByTypingDialog/ConfirmByTypingDialog';
@@ -24,7 +25,7 @@ import {
 import { useProfileFrameContext } from './profileFrameContext';
 import { formatCount, type Relation, type StatTotals } from './profileModel';
 import { PROFILE_TEXT as TEXT } from './profileText';
-import { useMyProfile, useProfileHome } from './useProfileData';
+import { type LoadState, useMyProfile, useProfileHome } from './useProfileData';
 
 /*
  * The profile's home view (S14.5a, `/profile`): "Stats and Features" (the season's stats bar, Best Ally and Nemesis,
@@ -34,10 +35,11 @@ import { useMyProfile, useProfileHome } from './useProfileData';
 
 export function ProfileHome() {
     useDocumentTitle(TEXT.title);
+    const auth = useAuth();
     const profile = useMyProfile();
     // The season is the frame's (the layout subscribes it): no second subscription here.
-    const { seasonId } = useProfileFrameContext();
-    const home = useProfileHome(profile, seasonId);
+    const frame = useProfileFrameContext();
+    const home = useProfileHome(profile, frame);
     const statsId = useId();
     const settingsId = useId();
 
@@ -45,7 +47,10 @@ export function ProfileHome() {
         <>
             <section className={styles.section} aria-labelledby={statsId}>
                 <SectionLabel id={statsId}>{TEXT.statsSection}</SectionLabel>
-                <StatsBar totals={home.totals} ready={home.statsReady} />
+                <StatsBar totals={home.totals} state={home.statsState} />
+                {home.statsState === 'failed' && (
+                    <p className={styles.statsNote}>{TEXT.statsFailed}</p>
+                )}
                 <div className={styles.featGrid}>
                     <RelationCard
                         relation="BestAlly"
@@ -84,7 +89,8 @@ export function ProfileHome() {
             <section className={styles.section} aria-labelledby={settingsId}>
                 <SectionLabel id={settingsId}>{TEXT.settingsSection}</SectionLabel>
                 <Settings
-                    isGuest={profile?.isGuest ?? true}
+                    // The layout's fallback (review M1): the auth store knows a guest before the row is in.
+                    isGuest={profile?.isGuest ?? auth.user?.isGuest ?? false}
                     linked={profile?.hasDiscordLinked ?? false}
                     providerName={profile?.providerUsername}
                 />
@@ -93,7 +99,8 @@ export function ProfileHome() {
     );
 }
 
-function StatsBar({ totals, ready }: { totals: StatTotals; ready: boolean }) {
+function StatsBar({ totals, state }: { totals: StatTotals; state: LoadState }) {
+    const ready = state === 'ready';
     const cells = [
         { icon: <SwordsIcon />, name: TEXT.matchesPlayed, value: totals.played },
         { icon: <TrophyIcon />, name: TEXT.wins, value: totals.wins },
@@ -162,6 +169,7 @@ function Settings({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const deleteRef = useRef<HTMLButtonElement>(null);
+    const discordRef = useRef<HTMLButtonElement>(null);
     const alive = useRef(true);
     useEffect(() => {
         alive.current = true;
@@ -197,7 +205,9 @@ function Settings({
                     value={TEXT.notLinked}
                     end={<ChevronRightIcon />}
                     opensDialog
-                    onClick={() => openSignInDialog(document.activeElement as HTMLElement | null)}
+                    buttonRef={discordRef}
+                    // The card itself is the return target: a click does not focus a button in every browser (M11).
+                    onClick={() => openSignInDialog(discordRef.current)}
                 />
             ) : (
                 <ActionCard
