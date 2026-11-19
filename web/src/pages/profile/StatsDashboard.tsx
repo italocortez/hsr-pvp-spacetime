@@ -10,7 +10,7 @@ import {
 } from '@/components/SegmentedControl/SegmentedControl';
 import { StatTile, StatTiles } from '@/components/StatTile/StatTile';
 import { TopNSelect } from '@/components/TopNSelect/TopNSelect';
-import { signed } from '@/lib/chartTicks';
+import { signed, symmetricRange } from '@/lib/chartTicks';
 import { type MmrSummary, MODE_KEYS, type ModeKey } from './profileModel';
 import styles from './StatsDashboard.module.css';
 import {
@@ -26,6 +26,7 @@ import {
     rateText,
     ratingModel,
     type TeamFilter,
+    type TopN,
     topCharacterItems,
     topN,
     winRates,
@@ -106,6 +107,15 @@ const MODE_OPTIONS = opts<ModeFilter>([
 /** Rows shown before a ranked chart scrolls (the mockup's 300px box at 34px a row). */
 const VISIBLE_ROWS = 8;
 
+/**
+ * The matchup axis: a fixed 0% to 100%, centred on 50% (orchestrator's choice on review M3). Never clips, and a bar's
+ * length means the same rate for every player and under every filter.
+ */
+const MATCHUP_RANGE = symmetricRange(50, 1);
+
+/** The placeholder and reserved height of a ranked chart: its Top N, at most the visible rows. */
+const reservedRows = (n: TopN) => (n === 'all' ? VISIBLE_ROWS : Math.min(n, VISIBLE_ROWS));
+
 export function StatsDashboard({
     data,
     controls,
@@ -175,8 +185,13 @@ export function StatsDashboard({
 
     const tileValue = (key: 'global' | ModeKey) =>
         players.state === 'ready' ? rateText(rates[key]) : players.state === 'loading' ? '…' : '—';
+    // While loading, the note line is held by a hidden space, so nothing below moves when the rows arrive.
     const tileNote = (key: 'global' | ModeKey) =>
-        players.state === 'ready' ? TEXT.tileNote(rates[key].wins, rates[key].played) : undefined;
+        players.state === 'ready' ? (
+            TEXT.tileNote(rates[key].wins, rates[key].played)
+        ) : players.state === 'loading' ? (
+            <span aria-hidden="true">{' '}</span>
+        ) : undefined;
 
     return (
         <div className={styles.stats}>
@@ -243,7 +258,15 @@ export function StatsDashboard({
                         motion={motion}
                     />
                 </ChartCard>
-                <ChartCard wide title={TEXT.formTitle} subtitle={TEXT.formSub(columns.length)}>
+                <ChartCard
+                    wide
+                    title={TEXT.formTitle}
+                    subtitle={
+                        <span className={styles.formSub}>
+                            {TEXT.formSub(columns.length) + filtersNote}
+                        </span>
+                    }
+                >
                     <ColumnChart
                         label={TEXT.formLabel}
                         columns={columns}
@@ -276,6 +299,7 @@ export function StatsDashboard({
                         loadingText={TEXT.loading}
                         color="var(--stats-bar-top)"
                         maxVisibleRows={VISIBLE_ROWS}
+                        placeholderRows={reservedRows(top.characters)}
                         motion={motion}
                     />
                 </ChartCard>
@@ -301,8 +325,10 @@ export function StatsDashboard({
                         loading={charLoading}
                         loadingText={TEXT.loading}
                         diverging
+                        range={MATCHUP_RANGE}
                         formatTick={(v) => `${50 + v}%`}
                         maxVisibleRows={VISIBLE_ROWS}
+                        placeholderRows={reservedRows(top.matchups)}
                         motion={motion}
                     />
                 </ChartCard>
@@ -328,6 +354,7 @@ export function StatsDashboard({
                         loadingText={TEXT.loading}
                         color="var(--stats-bar-banned)"
                         maxVisibleRows={VISIBLE_ROWS}
+                        placeholderRows={reservedRows(top.banned)}
                         motion={motion}
                     />
                 </ChartCard>
@@ -353,6 +380,7 @@ export function StatsDashboard({
                         loadingText={TEXT.loading}
                         color="var(--stats-bar-faced)"
                         maxVisibleRows={VISIBLE_ROWS}
+                        placeholderRows={reservedRows(top.faced)}
                         motion={motion}
                     />
                 </ChartCard>

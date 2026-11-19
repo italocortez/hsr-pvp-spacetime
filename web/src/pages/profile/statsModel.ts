@@ -209,23 +209,38 @@ export function topCharacterItems(totals: readonly CharacterTotals[]): BarItem[]
 }
 
 /**
- * Every character faced in a decided game (A231 item 20: no minimum), best win rate first; ties by more games, then
- * by name. Drawn as `rate - 50` around the centre line, the rate and the game count written beside the bar. A
- * character met only in games with no winner has no rate and is left out (no decided game: wins and losses are 0).
+ * Every character faced in a decided game (A231 item 20: no minimum). Drawn as `rate - 50` around the centre line, the
+ * rate and the game count written beside the bar. A character met only in games with no winner has no rate and is
+ * left out (no decided game: wins and losses are 0).
+ *
+ * The order, from the top of the list to the bottom (`bestAndWorst` keeps the head as the best half and the tail as
+ * the worst half, so the most telling entries sit at both ends):
+ * 1. win rate, highest first;
+ * 2. equal rates at or above 50%: more games first (a 100% of 5 games above a 100% of 1);
+ *    equal rates below 50%: fewer games first, so the largest sample sits at the very end (a 0% of 5 games below a
+ *    0% of 1, and a Top N cut of the tail keeps it);
+ * 3. then by name, then by key (a stable order).
  */
 export function matchupItems(totals: readonly CharacterTotals[]): BarItem[] {
     return totals
         .map((t) => ({ t, games: t.winsAgainst + t.lossesAgainst }))
         .filter(({ games }) => games > 0)
         .map(({ t, games }) => ({ t, games, rate: t.winsAgainst / games }))
-        .sort((a, b) => b.rate - a.rate || b.games - a.games || byName(a.t, b.t))
+        .sort(
+            (a, b) =>
+                b.rate - a.rate ||
+                (a.rate >= 0.5 ? b.games - a.games : a.games - b.games) ||
+                byName(a.t, b.t),
+        )
         .map(({ t, games, rate }) => {
             const text = percent(t.winsAgainst, games);
             return {
                 key: t.key,
                 name: t.name,
                 value: rate * 100 - 50,
-                valueText: TEXT.matchupValue(text, games),
+                valueText: text,
+                // The game count beside the rate; on a narrow chart it stays in the tooltip and the row's name.
+                valueDetail: TEXT.matchupGames(games),
                 description: TEXT.matchupRow(t.name, text, t.winsAgainst, games),
                 tip: {
                     title: TEXT.matchupTipTitle(t.name),
@@ -304,6 +319,60 @@ export function shortDate(us: bigint): string {
 }
 
 /**
+ * Rows sorted oldest first, with each run of equal `createdDate` put in rating order (exported for the tests).
+ *
+ * Rows written in one transaction share a time (a tournament's finalize tick rates a batch of matches), and an id is
+ * not an order (CLAUDE.md §3.4). Within such a run each mode's rows are chained: the next row is the one whose
+ * `previousRating` is the mode's last `newRating` (from before the run, or the row just placed). With no such row, the
+ * run's start is taken: a row whose `previousRating` no other row of the run ends at. Ambiguous cases (equal ratings,
+ * a 0 change) fall back to the lowest id. Each mode keeps the places its rows held in the run, so only the order of a
+ * mode's own rows changes. The view orders such rows by id too; a backend fix belongs there (noted in pages.md).
+ */
+export function chainEqualTimes(sorted: readonly MmrHistory[]): MmrHistory[] {
+    const out: MmrHistory[] = [];
+    const lastNew = new Map<string, number>();
+    let i = 0;
+    while (i < sorted.length) {
+        let j = i + 1;
+        while (
+            j < sorted.length &&
+            micros(sorted[j] as MmrHistory) === micros(sorted[i] as MmrHistory)
+        )
+            j += 1;
+        const run = sorted.slice(i, j);
+        const byMode = new Map<string, MmrHistory[]>();
+        for (const r of run) {
+            const list = byMode.get(r.gameMode.tag) ?? [];
+            list.push(r);
+            byMode.set(r.gameMode.tag, list);
+        }
+        const ordered = new Map<string, MmrHistory[]>();
+        for (const [tag, rows] of byMode) {
+            const left = [...rows];
+            const chain: MmrHistory[] = [];
+            let last = lastNew.get(tag);
+            while (left.length > 0) {
+                const next =
+                    left.find((r) => last !== undefined && r.previousRating === last) ??
+                    left.find(
+                        (r) => !left.some((o) => o !== r && o.newRating === r.previousRating),
+                    ) ??
+                    (left[0] as MmrHistory);
+                left.splice(left.indexOf(next), 1);
+                chain.push(next);
+                last = next.newRating;
+            }
+            if (last !== undefined) lastNew.set(tag, last);
+            ordered.set(tag, chain);
+        }
+        for (const r of run)
+            out.push((ordered.get(r.gameMode.tag) as MmrHistory[]).shift() as MmrHistory);
+        i = j;
+    }
+    return out;
+}
+
+/**
  * The rating chart and the recent form from the history rows (any order, any season; duplicates across pages are
  * dropped by id). `current` is the rail's per-mode rating (the current one, or the starting rating for a mode never
  * played); it starts the line of a mode with no row in the window. With a mode picked, only that mode's line.
@@ -320,12 +389,15 @@ export function ratingModel(
     const dateText = o.dateText ?? shortDate;
     const unique = new Map<number, MmrHistory>();
     for (const r of rows) unique.set(r.id, r);
-    const window = ofSeason([...unique.values()], o.seasonId)
-        .filter((r) => o.mode === 'all' || r.gameMode.tag === MODE_TAG[o.mode])
-        .filter((r) => modeOf(r.gameMode.tag) !== undefined)
-        // Oldest first by the time the row was written; the id only breaks a tie (CLAUDE.md §3.4).
-        .sort((a, b) => (micros(a) === micros(b) ? a.id - b.id : micros(a) < micros(b) ? -1 : 1))
-        .slice(-RATED_WINDOW);
+    const window = chainEqualTimes(
+        ofSeason([...unique.values()], o.seasonId)
+            .filter((r) => o.mode === 'all' || r.gameMode.tag === MODE_TAG[o.mode])
+            .filter((r) => modeOf(r.gameMode.tag) !== undefined)
+            // Oldest first by the time the row was written; equal times are put in order below.
+            .sort((a, b) =>
+                micros(a) === micros(b) ? a.id - b.id : micros(a) < micros(b) ? -1 : 1,
+            ),
+    ).slice(-RATED_WINDOW);
 
     const series: RatingSeriesKey[] = o.mode === 'all' ? ['global', ...MODE_KEYS] : [o.mode];
     if (window.length === 0) return { points: [], titles: [], series, matches: 0, columns: [] };

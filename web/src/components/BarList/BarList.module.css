@@ -6,8 +6,8 @@
  *
  * Settable on an ancestor: the theme in styles/chartTheme.module.css, and
  *   --chart-row-h      a row's height (34px)
- *   --chart-name-w     the name column (8.25rem; 6rem under 420px of chart width)
- *   --chart-value-w    room for the value past a bar (3.5rem)
+ *   --chart-name-w     the name column (8.25rem; --chart-name-w-narrow, default 6rem, under 420px of chart width)
+ *   --chart-value-w    room for the value past a bar (3.5rem; --chart-value-w-narrow under 420px of chart width)
  * Set by the component: --zero (0's place on the scale, percent), --steps, --visible-rows, --placeholder-rows.
  */
 
@@ -21,6 +21,16 @@
     position: relative;
     display: grid;
     min-inline-size: 0;
+}
+
+/* A page that knows its row count (`maxVisibleRows`): a shorter list keeps the placeholder's height, rows at the top. */
+.chart[data-reserve] {
+    align-content: start;
+    min-block-size: calc(var(--placeholder-rows) * var(--row-h));
+}
+
+.chart[data-reserve][data-ticks] {
+    min-block-size: calc(var(--placeholder-rows) * var(--row-h) + 6px + 1.1rem);
 }
 
 .scroller {
@@ -214,6 +224,12 @@
     .row,
     .axis {
         --name-w: var(--chart-name-w-narrow, 6rem);
+        --value-w: var(--chart-value-w-narrow, var(--chart-value-w, 3.5rem));
+    }
+
+    /* A value's detail (a matchup's game count) gives way to the bars; it stays in the tooltip and the row's name. */
+    .valueDetail {
+        display: none;
     }
 }
 

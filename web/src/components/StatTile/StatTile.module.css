@@ -9,6 +9,14 @@
     min-inline-size: 0;
 }
 
+/* The named group around the list: a bare fieldset (no border, padding or min-content floor). */
+.group {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
 .tiles {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

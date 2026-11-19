@@ -11,7 +11,7 @@ import { DEMO_CHARACTERS } from './rosterDemoData';
  * (`mystery_unit`: its stored name is shown).
  */
 
-export type StatsFixture = 'light' | 'heavy' | 'empty';
+export type StatsFixture = 'light' | 'heavy' | 'empty' | 'ties';
 
 /** A timestamp as the SDK's rows carry it (the model reads `microsSinceUnixEpoch` only). */
 const at = (us: bigint) => ({ microsSinceUnixEpoch: us }) as unknown as MmrHistory['createdDate'];
@@ -68,7 +68,40 @@ export type StatsRows = {
     current: MmrSummary;
 };
 
+/**
+ * The matchup tie case (review S1 of S14.5d2): the light user, with the character rows replaced by matchups whose
+ * rates tie with different game counts. Top 6 must keep the 100% of 5 games and the 0% of 5 games at the two ends.
+ */
+const TIES: readonly (readonly [number, number])[] = [
+    [1, 1],
+    [5, 5],
+    [2, 2],
+    [3, 4],
+    [1, 2],
+    [0, 1],
+    [0, 1],
+    [0, 2],
+    [0, 5],
+];
+
+function tieRows(): MyCharacterStatRow[] {
+    const k = keysOf(['moc'], ['Classic'], [1])[0] as Key;
+    return TIES.map(([won, games], i) => ({
+        characterName: (DEMO_CHARACTERS[i] as { name: string }).name,
+        ...k,
+        seasonId: DEMO_SEASON,
+        matchesPlayed: 0,
+        wins: 0,
+        losses: 0,
+        timesBannedInMatch: 0,
+        timesFaced: games,
+        winsAgainst: won,
+        lossesAgainst: games - won,
+    })) as MyCharacterStatRow[];
+}
+
 export function statsRows(kind: StatsFixture, guest = false): StatsRows {
+    if (kind === 'ties') return { ...statsRows('light', guest), characters: tieRows() };
     const empty: StatsRows = {
         players: [],
         characters: [],

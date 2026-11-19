@@ -84,7 +84,8 @@ export const STATS_TEXT = {
     matchupSub: 'Your win rate vs faced characters, centered on 50% · games labeled',
     matchupLabel: 'Win rate against faced characters, best first',
     matchupSelect: 'Matchups to show',
-    matchupValue: (rate: string, games: number) => `${rate} · ${games}`,
+    /** Written after the rate ("68% · 40"); dropped on a narrow chart (the tooltip keeps it). */
+    matchupGames: (games: number) => ` · ${games}`,
     matchupRow: (name: string, rate: string, won: number, games: number) =>
         `Against ${name}: ${rate} win rate, ${won} of ${plural(games, 'game', 'games')} won`,
     matchupTipTitle: (name: string) => `vs ${name}`,

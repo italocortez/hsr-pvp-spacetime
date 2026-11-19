@@ -22,8 +22,18 @@ export const ChartTable = memo(function ChartTable({
     table: ChartTableModel;
 }) {
     if (table.rows.length === 0) return null;
+    // The hidden box wraps the table: a table is never narrower than its content, so a 1px table of 31 columns
+    // still stretched the page on a phone (S14.5d2 fix pass, 390 and 320 px); the 1px div clips it.
     return (
-        <table className={hidden.visuallyHidden}>
+        <div className={hidden.visuallyHidden}>
+            <ChartTableBody caption={caption} table={table} />
+        </div>
+    );
+});
+
+function ChartTableBody({ caption, table }: { caption: string; table: ChartTableModel }) {
+    return (
+        <table>
             <caption>{caption}</caption>
             <thead>
                 <tr>
@@ -54,4 +64,4 @@ export const ChartTable = memo(function ChartTable({
             </tbody>
         </table>
     );
-});
+}

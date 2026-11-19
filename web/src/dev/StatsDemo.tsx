@@ -19,7 +19,7 @@ import { DEMO_NAMES, DEMO_SEASON, type StatsFixture, statsRows } from './statsDe
  * web/dist, check:patterns gate 3). No connection, no subscription; a memory router gives the bar's link its context.
  *
  * Address parameters: `data` = heavy (default) | light | empty | guest (casual rows only; the rating charts' guest
- * sentence); `state` = ready (default) | loading (every group loading); `fail` = a comma list of groups that failed
+ * sentence) | ties (the light user with matchups whose rates tie at different game counts); `state` = ready (default) | loading (every group loading); `fail` = a comma list of groups that failed
  * (`players`, `characters`, `history`, or `all`); `names=failed` (the reference set failed: stored names); `motion=0`.
  * Example: `/dev/stats?data=light`, `/dev/stats?fail=characters`, `/dev/stats?state=loading`.
  */
@@ -31,6 +31,7 @@ const LINKS: readonly (readonly [string, string])[] = [
     ['light', '?data=light'],
     ['empty', '?data=empty'],
     ['guest', '?data=guest'],
+    ['matchup ties', '?data=ties'],
     ['loading', '?state=loading'],
     ['fail tiles', '?fail=players'],
     ['fail characters', '?fail=characters'],
@@ -43,7 +44,8 @@ function readParams() {
     const params = new URLSearchParams(window.location.search);
     const raw = params.get('data');
     const guest = raw === 'guest';
-    const data: StatsFixture = raw === 'light' || raw === 'empty' ? raw : guest ? 'light' : 'heavy';
+    const data: StatsFixture =
+        raw === 'light' || raw === 'empty' || raw === 'ties' ? raw : guest ? 'light' : 'heavy';
     const fail = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
     return {
         data,

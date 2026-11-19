@@ -9,7 +9,7 @@ import type {
     PlayerCardRow,
     Season,
 } from '@bindings/types';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setConnectionStatus } from '@/stdb/connectionStatus';
@@ -190,6 +190,112 @@ describe('/profile/stats', () => {
         act(() => conn.applyAll());
         expect(await screen.findAllByText(STATS_TEXT.guestRated)).toHaveLength(2);
         expect(conn.liveQueries().some((q) => q.includes('view_my_mmr_history'))).toBe(false);
+    });
+
+    it('the route’s kicker and document title (moved here from ProfilePage.test.tsx)', async () => {
+        setup();
+        expect(await screen.findByText('Profile · Analytics')).toBeInTheDocument();
+        await waitFor(() => expect(document.title).toBe('Stats — Profile — IPC Battlegrounds'));
+    });
+
+    it('loading: the tiles busy with their note line held, each chart its loading box', async () => {
+        const { conn } = setup();
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_CHARACTER_STATS_QUERY));
+        const global = tile(STATS_TEXT.globalRate);
+        const [value, note] = [...global.querySelectorAll('dd')];
+        expect(value).toHaveTextContent('…');
+        expect(value).toHaveAttribute('aria-busy', 'true');
+        // The note line is reserved (S14.5d2 fix pass, review S3), hidden from assistive technology.
+        expect(note?.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+        expect(note?.textContent).toBe(' ');
+        expect(screen.getAllByText(STATS_TEXT.loading)).toHaveLength(6);
+    });
+
+    it('the Casual filter shows its sentence in the rating charts; Draft and Team add the note to both subtitles', async () => {
+        const user = userEvent.setup();
+        const { conn, tables } = setup();
+        tables.viewMyMmrHistory.seed(rated(1, 'MemoryOfChaos', 1000, 1020));
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_CHARACTER_STATS_QUERY));
+        act(() => conn.applyAll());
+        await screen.findByRole('button', { name: 'Match 1, MoC: +20 MMR' });
+        expect(screen.queryByText(new RegExp(STATS_TEXT.ratingFiltersNote))).toBeNull();
+
+        await user.click(screen.getByRole('button', { name: 'Classic' }));
+        expect(screen.getAllByText(new RegExp(STATS_TEXT.ratingFiltersNote))).toHaveLength(2);
+        expect(
+            screen.getByText(/Rating change over the last 1 ranked match · Draft and team/),
+        ).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Casual' }));
+        expect(screen.getAllByText(STATS_TEXT.casualOnly)).toHaveLength(2);
+        expect(screen.queryByRole('button', { name: 'Match 1, MoC: +20 MMR' })).toBeNull();
+    });
+
+    it('Top N changes the number of rows', async () => {
+        const user = userEvent.setup();
+        const { conn, tables } = setup();
+        tables.viewMyCharacterStats.seed(
+            ...Array.from(
+                { length: 9 },
+                (_, i) =>
+                    ({
+                        characterName: `unit_${i}`,
+                        ...key('MemoryOfChaos'),
+                        matchesPlayed: 20 - i,
+                        wins: 1,
+                        losses: 19 - i,
+                        timesBannedInMatch: 0,
+                        timesFaced: 0,
+                        winsAgainst: 0,
+                        lossesAgainst: 0,
+                    }) as MyCharacterStatRow,
+            ),
+        );
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_CHARACTER_STATS_QUERY));
+        act(() => conn.applyAll());
+        const rows = () =>
+            within(screen.getByRole('list', { name: STATS_TEXT.topLabel })).getAllByRole('button');
+        await waitFor(() => expect(rows()).toHaveLength(8));
+        await user.selectOptions(screen.getByRole('combobox', { name: STATS_TEXT.topSelect }), '5');
+        expect(rows()).toHaveLength(5);
+        await user.selectOptions(
+            screen.getByRole('combobox', { name: STATS_TEXT.topSelect }),
+            'all',
+        );
+        expect(rows()).toHaveLength(9);
+    });
+
+    it('a failed tiles group: its error line and no numbers; the charts still draw', async () => {
+        const { conn } = setup();
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_STATS_QUERY));
+        act(() => {
+            conn.live()
+                .find((s) => s.query === MY_STATS_QUERY)
+                ?.fail('no such view');
+            conn.applyAll();
+        });
+        expect(await screen.findByText(STATS_TEXT.tilesFailed)).toBeInTheDocument();
+        expect(tile(STATS_TEXT.globalRate)).toHaveTextContent('—');
+        expect(tile(STATS_TEXT.globalRate).querySelectorAll('dd')).toHaveLength(1);
+        expect(screen.getByText(STATS_TEXT.noTop)).toBeInTheDocument();
+        expect(screen.getAllByText(STATS_TEXT.noRated)).toHaveLength(2);
+    });
+
+    it('a failed season fails every group', async () => {
+        const { conn } = setup();
+        await waitFor(() => expect(conn.liveQueries()).toContain(ACTIVE_SEASON_QUERY));
+        act(() => {
+            conn.live()
+                .find((s) => s.query === ACTIVE_SEASON_QUERY)
+                ?.fail('no such table');
+            conn.applyAll();
+        });
+        expect(await screen.findByText(STATS_TEXT.tilesFailed)).toBeInTheDocument();
+        // The four ranked charts and the two rating charts (the frame's rail has its own line too).
+        const inDashboard = screen
+            .getAllByText(STATS_TEXT.failed)
+            .filter((el) => el.closest('[class*="_stats_"]'));
+        expect(inDashboard).toHaveLength(6);
     });
 
     it('a failed group fails only its own cards', async () => {

@@ -1,7 +1,14 @@
-import type { MmrHistory, MyCharacterStatRow, MyPlayerStatRow } from '@bindings/types';
+import type {
+    MmrHistory,
+    MyCharacterStatRow,
+    MyMmrRatingRow,
+    MyPlayerStatRow,
+} from '@bindings/types';
 import { describe, expect, it } from 'vitest';
+import { mmrSummary } from './profileModel';
 import {
     bestAndWorst,
+    chainEqualTimes,
     characterTotals,
     countItems,
     FORM_COLUMNS,
@@ -173,6 +180,38 @@ describe('win rates (A231 item 22)', () => {
         expect(r.global).toEqual({ played: 4, wins: 4 });
         expect(r.moc).toEqual({ played: 4, wins: 4 });
     });
+
+    it('filter combinations as built: Casual with XvX, a team size of 3, a spectator-only row', () => {
+        const rows = [
+            player('moc', 6, 3, { type: 'Casual', size: 2 }),
+            player('as', 4, 1, { type: 'Casual', size: 3 }),
+            player('aa', 5, 5, { type: 'Casual', size: 1 }),
+            player('moc', 9, 9, { type: 'Ranked', size: 2 }),
+            // Spectated only: no match played, nothing added.
+            { ...player('aa', 0, 0, { type: 'Casual', size: 2 }), matchesSpectated: 4 },
+        ];
+        const r = winRates(rows, f({ match: 'casual', team: 'xvx' }));
+        expect(r.global).toEqual({ played: 10, wins: 4 });
+        expect(r.moc).toEqual({ played: 6, wins: 3 });
+        expect(r.as).toEqual({ played: 4, wins: 1 });
+        expect(r.aa).toEqual({ played: 0, wins: 0 });
+        expect(rateText(r.aa)).toBe('—');
+        // Team size 3 is XvX, never 1v1.
+        expect(winRates(rows, f({ team: '1v1' })).as).toEqual({ played: 0, wins: 0 });
+        // Every filter at once, with a mode picked (the Global tile under Mode as built; S2 awaits a ruling).
+        const all = winRates(
+            rows,
+            f({ match: 'casual', draft: 'classic', team: 'xvx', mode: 'as' }),
+        );
+        expect(all.global).toEqual({ played: 4, wins: 1 });
+        expect(all.moc).toEqual({ played: 6, wins: 3 });
+        expect(winRates(rows, f({ draft: 'auction' })).global).toEqual({ played: 0, wins: 0 });
+    });
+
+    it('pre-season: season id 0 keeps the rows with season id 0', () => {
+        const rows = [player('moc', 2, 1, { season: 0 }), player('moc', 7, 7, { season: 2 })];
+        expect(winRates(ofSeason(rows, 0), NO_FILTERS).global).toEqual({ played: 2, wins: 1 });
+    });
 });
 
 describe('character charts', () => {
@@ -204,7 +243,8 @@ describe('character charts', () => {
         const items = matchupItems(characterTotals(rows, NO_FILTERS, nameOf));
         // mystery 3/3, firefly 1/1 (same rate: more games first), acheron 1/2, kafka 2/6.
         expect(items.map((i) => i.key)).toEqual(['mystery_unit', 'firefly', 'acheron', 'kafka']);
-        expect(items[0]).toMatchObject({ value: 50, valueText: '100% · 3' });
+        // S14.5d2 fix pass (review M5): the game count moved to `valueDetail`, so a narrow chart can drop it.
+        expect(items[0]).toMatchObject({ value: 50, valueText: '100%', valueDetail: ' · 3' });
         expect(items[2]?.value).toBe(0);
         expect(items[3]?.value).toBeCloseTo(100 / 3 - 50);
         expect(items[3]?.description).toBe('Against Kafka: 33% win rate, 2 of 6 games won');
@@ -212,6 +252,55 @@ describe('character charts', () => {
             title: 'vs Firefly',
             footer: '100% win rate (1 of 1 game)',
         });
+    });
+
+    it('matchups: equal rates at or above 50% put more games first, below 50% fewer games first (S14.5d2 fix pass, review S1)', () => {
+        const tie = (name: string, wa: number, la: number) => character(name, { wa, la });
+        const items = matchupItems(
+            characterTotals(
+                [
+                    tie('b1', 1, 0),
+                    tie('b5', 5, 0),
+                    tie('b2', 2, 0),
+                    tie('h4', 2, 2),
+                    tie('h2', 1, 1),
+                    // The review's example: A 0 of 5, B 0 of 2, C and D 0 of 1.
+                    tie('a', 0, 5),
+                    tie('b', 0, 2),
+                    tie('c', 0, 1),
+                    tie('d', 0, 1),
+                    tie('q4', 1, 3),
+                    tie('q8', 2, 6),
+                ],
+                NO_FILTERS,
+                () => undefined,
+            ),
+        );
+        // 100%: 5, 2, 1 games; 50% (at or above): 4, 2; 25%: 4 then 8 (fewer first); 0%: 1, 1, 2, 5.
+        expect(items.map((i) => i.key)).toEqual([
+            'b5',
+            'b2',
+            'b1',
+            'h4',
+            'h2',
+            'q4',
+            'q8',
+            'c',
+            'd',
+            'b',
+            'a',
+        ]);
+        // A Top 6 cut keeps the largest sample at each end.
+        expect(bestAndWorst(items, 6).map((i) => i.key)).toEqual(['b5', 'b2', 'b1', 'd', 'b', 'a']);
+        expect(bestAndWorst(items, 1).map((i) => i.key)).toEqual(['b5']);
+        expect(bestAndWorst(items, 2).map((i) => i.key)).toEqual(['b5', 'a']);
+    });
+
+    it('matchups write the rate past the bar and the game count as its detail', () => {
+        const [item] = matchupItems(
+            characterTotals([character('kafka', { wa: 2, la: 1 })], NO_FILTERS, nameOf),
+        );
+        expect(item).toMatchObject({ valueText: '67%', valueDetail: ' · 3' });
     });
 
     it('matchups leave out a character faced only in games with no winner', () => {
@@ -329,6 +418,80 @@ describe('rating history and recent form', () => {
         const m = ratingModel(rows, { seasonId: 2, current, mode: 'all' });
         expect(m.columns.map((c) => c.value)).toEqual([0, -12]);
         expect(m.columns[1]?.description).toBe('Match 2, MoC: −12 MMR');
+    });
+
+    it('the last Global point equals the rail’s Global built from the same ratings (mmrSummary)', () => {
+        const rows = [
+            rated('moc', 1000, 1030, 1),
+            rated('aa', 1000, 980, 2),
+            rated('moc', 1030, 1012, 3),
+            rated('as', 1000, 1047, 4),
+            rated('aa', 980, 1001, 5),
+        ];
+        // The current ratings as finalization leaves them: each mode's last newRating.
+        const ratings = [
+            { seasonId: 2, gameMode: { tag: TAG.moc }, rating: 1012 },
+            { seasonId: 2, gameMode: { tag: TAG.as }, rating: 1047 },
+            { seasonId: 2, gameMode: { tag: TAG.aa }, rating: 1001 },
+        ] as unknown as MyMmrRatingRow[];
+        const rail = mmrSummary(ratings, 2, 1000);
+        const m = ratingModel(rows, { seasonId: 2, current: rail, mode: 'all' });
+        expect(m.points.at(-1)?.values.global).toBe(rail.global);
+        // A mode never played: the rail's starting rating, on both sides.
+        const two = mmrSummary(ratings.slice(0, 1), 2, 1000);
+        const m2 = ratingModel(
+            rows.slice(0, 3).filter((r) => r.gameMode.tag === TAG.moc),
+            {
+                seasonId: 2,
+                current: two,
+                mode: 'all',
+            },
+        );
+        expect(m2.points.at(-1)?.values.global).toBe(two.global);
+    });
+
+    it('rows written in one transaction are chained by rating, not ordered by id (review M2)', () => {
+        // Same time; id 12 goes 1000 to 1020, id 11 goes 1020 to 1005: the line must end at 1005.
+        const rows = [
+            rated('moc', 990, 1000, 1, { id: 5 }),
+            rated('moc', 1020, 1005, 9, { id: 11 }),
+            rated('aa', 1000, 1010, 9, { id: 3 }),
+            rated('moc', 1000, 1020, 9, { id: 12 }),
+        ];
+        const m = ratingModel(rows, { seasonId: 2, current, mode: 'all' });
+        expect(m.points.map((p) => p.values.moc)).toEqual([990, 1000, 1000, 1020, 1005]);
+        expect(m.points.at(-1)?.values.aa).toBe(1010);
+        expect(m.columns.map((c) => c.value)).toEqual([10, 10, 20, -15]);
+        // With no earlier row the chain still starts where no other row of the run ends.
+        const alone = chainEqualTimes([
+            rated('as', 1040, 1031, 4, { id: 1 }),
+            rated('as', 1010, 1040, 4, { id: 2 }),
+            rated('as', 1000, 1010, 4, { id: 3 }),
+        ]);
+        expect(alone.map((r) => r.id)).toEqual([3, 2, 1]);
+        // A tie the ratings cannot settle (two 0 changes) keeps the input's order (the caller sorts by id).
+        const flat = chainEqualTimes([
+            rated('as', 1000, 1000, 4, { id: 7 }),
+            rated('as', 1000, 1000, 4, { id: 8 }),
+        ]);
+        expect(flat.map((r) => r.id)).toEqual([7, 8]);
+    });
+
+    it('two argument sets in the cache at once (a Mode switch): the newest 30 of the picked mode, or of all', () => {
+        const anyMode = Array.from({ length: 30 }, (_, i) =>
+            rated(i % 2 ? 'as' : 'moc', 1000, 1001, 100 + i),
+        );
+        const asOnly = Array.from({ length: 30 }, (_, i) => rated('as', 1000, 1001, 50 + i));
+        const union = [...anyMode, ...asOnly, ...anyMode.slice(0, 5)];
+        const as = ratingModel(union, { seasonId: 2, current, mode: 'as' });
+        expect(as.matches).toBe(RATED_WINDOW);
+        // The 15 AS rows of the any-mode set are the newest; the other 15 come from the AS set's newest.
+        const ids = new Set(as.points.slice(1).map((p) => p.key));
+        for (const r of anyMode.filter((r) => r.gameMode.tag === TAG.as))
+            expect(ids).toContain(`m${r.id}`);
+        for (const r of asOnly.slice(15)) expect(ids).toContain(`m${r.id}`);
+        const all = ratingModel(union, { seasonId: 2, current, mode: 'all' });
+        expect(all.points.slice(1).map((p) => p.key)).toEqual(anyMode.map((r) => `m${r.id}`));
     });
 
     it('with a mode picked: only that mode’s line, no Global', () => {

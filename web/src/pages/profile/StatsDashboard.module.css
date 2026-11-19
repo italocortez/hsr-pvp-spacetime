@@ -52,14 +52,31 @@
     min-inline-size: 0;
 }
 
-/* The matchups write "62% · 13" past a bar: room for the game count. */
+/*
+ * The matchups write "62% · 13" past a bar: room for the game count. Under 420px of chart width (390 and 320 px
+ * screens) the count moves to the tooltip, the value room shrinks to "100%" and the name column to 5rem, so the bars
+ * keep a readable length on the fixed 0 to 100% axis.
+ */
 .matchups {
     --chart-value-w: 4.75rem;
+    --chart-value-w-narrow: 2.5rem;
+    --chart-name-w-narrow: 5rem;
 }
 
 @container stats (max-width: 720px) {
     .grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/*
+ * The recent form's subtitle: "Rating change over the last 18 ranked matches" wraps on a 320px screen while the empty
+ * and loading text does not; two lines are held there so the card does not grow when the rows arrive.
+ */
+@container stats (max-width: 340px) {
+    .formSub {
+        display: block;
+        min-block-size: 2lh;
     }
 }
 

@@ -31,7 +31,9 @@ import styles from './BarList.module.css';
  *
  * No data yet (`loading`) and no data (`empty`): a box of `placeholderRows` rows plus the axis row (default
  * `maxVisibleRows`, else 4) with a line of text, so a page that knows its row count passes it and nothing moves
- * when the rows arrive. A value that is not a finite number draws as 0.
+ * when the rows arrive. With `maxVisibleRows` a list with fewer rows keeps that box's height too (the rows at the top),
+ * so a short list does not shrink the card when it replaces the placeholder (S14.5d2 fix pass, review M7). A value
+ * that is not a finite number draws as 0.
  */
 
 export type BarItem = {
@@ -40,6 +42,11 @@ export type BarItem = {
     value: number;
     /** Written past the bar's end ("64%"); none when left out. */
     valueText?: string;
+    /**
+     * Written right after `valueText` (" · 40", a matchup's game count), dropped where the chart is under 420px wide
+     * so the bars keep their room; say it in `description` and `tip` too.
+     */
+    valueDetail?: string;
     /** The row's accessible name: the whole sentence. */
     description: string;
     /** The tooltip (default: the name as its title and `valueText` as its footer). */
@@ -195,6 +202,8 @@ export function BarList({
             className={`${theme.chartTheme} ${styles.chart} ${className ?? ''}`}
             data-diverging={diverging ? '' : undefined}
             data-motion={animate ? '' : undefined}
+            data-reserve={maxVisibleRows ? '' : undefined}
+            data-ticks={ticks ? '' : undefined}
             aria-busy={loading || undefined}
             style={
                 {
@@ -279,6 +288,11 @@ export function BarList({
                                                         style={{ '--share': s } as CSSProperties}
                                                     >
                                                         {item.valueText}
+                                                        {item.valueDetail && (
+                                                            <span className={styles.valueDetail}>
+                                                                {item.valueDetail}
+                                                            </span>
+                                                        )}
                                                     </span>
                                                 )}
                                             </span>

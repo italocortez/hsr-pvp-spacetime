@@ -4,7 +4,8 @@ import styles from './StatTile.module.css';
 /*
  * Summary tiles (S14.5d2): a row of headline numbers above a dashboard (dataviz: a stat tile, not a chart). From
  * design/mockups/profile.html `.statKpis` / `.statKpi`: card surface, radius 12, mono label in small caps, a 24px
- * tabular value, an optional note under it. `StatTiles` is the list (a `dl`, so each label names its value) and its
+ * tabular value, an optional note under it. `StatTiles` is a named group holding the list (a `dl`, so each label names
+ * its value) and its
  * grid: four columns, two under 720px of its own width, one under 380px (an inline-size container on the list itself,
  * a grid child or a block, never a flex child inside another size container: Rule 6d).
  *
@@ -23,10 +24,12 @@ export function StatTiles({
     children: ReactNode;
 }) {
     return (
+        // The name sits on a group around the list (a `fieldset`, the native group): a `dl` has no role, so a name
+        // on it may be dropped (review M6).
         <div className={`${styles.wrap} ${className ?? ''}`}>
-            <dl className={styles.tiles} aria-label={label}>
-                {children}
-            </dl>
+            <fieldset className={styles.group} aria-label={label}>
+                <dl className={styles.tiles}>{children}</dl>
+            </fieldset>
         </div>
     );
 }

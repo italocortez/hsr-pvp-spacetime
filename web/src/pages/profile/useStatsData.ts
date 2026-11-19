@@ -37,6 +37,10 @@ export function useStatsData(mode: ModeFilter): StatsData {
     const db = conn?.db;
     const isGuest = profile?.isGuest ?? auth.user?.isGuest ?? false;
 
+    // Egress (review S4 of S14.5d2): these subscriptions are dropped on leaving the view, so every return to it
+    // downloads the whole set again, and the three views send every past season's rows too (filtered in the page,
+    // `ofSeason`). Fine with one season; narrow them in the backend (active season only, a small trend view for the
+    // history) before a second season is created. Not built yet.
     const players = useRouteSubscriptions(
         profile && db?.viewMyPlayerStats ? [MY_STATS_QUERY] : NONE,
     );
