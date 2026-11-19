@@ -4,11 +4,16 @@ import {
     usernameRuleError,
     usernameTakenText,
 } from '@shared/identity/username';
-import { useState } from 'react';
+import { type MutableRefObject, useRef, useState } from 'react';
 import { AvatarImage } from '@/components/AvatarImage/AvatarImage';
 import { CameraIcon, CheckCircleIcon, CheckIcon, CopyIcon } from '@/components/Icons/Icons';
 import { InfoPopover } from '@/components/InfoPopover/InfoPopover';
-import { InlineEditField, type InlineEditNote } from '@/components/InlineEditField/InlineEditField';
+import {
+    InlineEditField,
+    type InlineEditFlush,
+    type InlineEditNote,
+} from '@/components/InlineEditField/InlineEditField';
+import { useSaveBeforeLeaving } from '@/components/InlineEditField/useSaveBeforeLeaving';
 import { reducerErrorText } from '@/lib/reducerError';
 import { useCopyText } from '@/lib/useCopyText';
 import { NotConnectedError, useReducerCall } from '@/stdb/useReducerCall';
@@ -26,7 +31,10 @@ import { PROFILE_TEXT as TEXT } from './profileText';
  * cancels. The rules are the module's: the display name's (1 to 32 after trimming) and the username's from
  * `@shared/identity/username`, the very function `update_username` runs. "Taken" shows while typing (after a pause,
  * through `view_username_taken`) and from the refusal on Save. Each name's once-per-hour limit is the module's refusal
- * text, shown as sent (no clock here).
+ * text, shown as sent (no clock here); the display name's field says the limit while open, the username's info icon
+ * says it. A navigation inside the app first saves an open draft, and stays on the page when the module refuses it
+ * (`useSaveBeforeLeaving`, S14.5a2-fix S5). The username's label and info icon are the field's companions: opening the
+ * rule while editing is not leaving the field (S3).
  */
 
 const ERRORS = { notConnected: TEXT.notConnected, failed: TEXT.failed };
@@ -48,6 +56,9 @@ export function ProfileHeader({
         return r.updateDisplayName({ newDisplayName });
     });
     const name = profile?.displayName ?? fallbackName ?? TEXT.nameFallback;
+    const nameFlush = useRef<InlineEditFlush | null>(null);
+    const usernameFlush = useRef<InlineEditFlush | null>(null);
+    useSaveBeforeLeaving([nameFlush, usernameFlush]);
 
     return (
         // A `div`, not a `header`: a header outside a sectioning element counts as a second banner beside the bar's.
@@ -80,6 +91,9 @@ export function ProfileHeader({
                                 value={profile.displayName}
                                 maxLength={USERNAME_MAX_LENGTH}
                                 validate={displayNameRuleError}
+                                // One change per hour (A231 item 2): said while the field is open (review M4).
+                                hint={TEXT.displayNameHint}
+                                flushRef={nameFlush}
                                 inputClassName={styles.nameInput}
                                 // The page keeps its h1 while the name is a field (review M2).
                                 whileEditing={<h1 className={hidden.visuallyHidden}>{name}</h1>}
@@ -101,7 +115,7 @@ export function ProfileHeader({
                         <Badges profile={profile} />
                     </div>
                 </div>
-                {profile && <UsernameCluster profile={profile} />}
+                {profile && <UsernameCluster profile={profile} flushRef={usernameFlush} />}
             </div>
         </div>
     );
@@ -127,8 +141,15 @@ function Badges({ profile }: { profile: MyProfileRow | undefined }) {
  * The username block, the mockup's `.uidCluster` in one row: a rule, the label with the info icon, the pill (copy
  * button inside) and the pencil. While editing, the field takes the pill's place with its lines under it.
  */
-function UsernameCluster({ profile }: { profile: MyProfileRow }) {
+function UsernameCluster({
+    profile,
+    flushRef,
+}: {
+    profile: MyProfileRow;
+    flushRef: MutableRefObject<InlineEditFlush | null>;
+}) {
     const verified = !profile.isGuest;
+    const headRef = useRef<HTMLSpanElement>(null);
     const updateUsername = useReducerCall((r, newUsername: string) => {
         if (!r.updateUsername) throw new NotConnectedError();
         return r.updateUsername({ newUsername });
@@ -146,7 +167,7 @@ function UsernameCluster({ profile }: { profile: MyProfileRow }) {
     return (
         <div className={styles.uid}>
             <span className={styles.uidRule} aria-hidden="true" />
-            <span className={styles.uidHead}>
+            <span className={styles.uidHead} ref={headRef}>
                 <span className={styles.uidLabel}>
                     {profile.hasDiscordLinked && (
                         <span className={styles.verified} title={TEXT.verified}>
@@ -172,6 +193,9 @@ function UsernameCluster({ profile }: { profile: MyProfileRow }) {
                     }
                     onDraftChange={setDraft}
                     note={note}
+                    // Reading the rule while editing is not leaving the field (review S3).
+                    companions={[headRef]}
+                    flushRef={flushRef}
                     // Typed letters become lowercase, the rule's only case (review M3).
                     transform={toLowerCase}
                     inputClassName={styles.usernameInput}

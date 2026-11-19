@@ -54,8 +54,17 @@
     min-inline-size: 0;
 }
 
+/* The field and, when it shows (open and unfocused, or an error; S14.5a2-fix S1), the cancel button beside it. */
+.fieldRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+}
+
 /* The caller's class gives the text's font; no box, the mockup's underline. */
 .input {
+    flex: 0 1 auto;
     inline-size: min(100%, 18ch);
     min-inline-size: 0;
     max-inline-size: 100%;
@@ -79,17 +88,16 @@
     }
 }
 
+/* One line's height kept while editing, empty or not, so a sentence appearing does not move the page (review M3). */
 .lines {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
+    min-block-size: 1.4em;
     font-family: var(--font-primary);
     font-size: 0.75rem;
     letter-spacing: 0.02em;
-
-    &:empty {
-        display: none;
-    }
+    line-height: 1.4;
 }
 
 .error {

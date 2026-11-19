@@ -262,6 +262,7 @@ function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
                 aria-haspopup="menu"
                 aria-expanded={open}
                 aria-controls={menuId}
+                data-guest={isGuest ? '' : undefined}
                 onClick={onTriggerClick}
                 onKeyDown={onTriggerKeyDown}
             >

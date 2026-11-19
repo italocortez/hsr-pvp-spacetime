@@ -638,6 +638,115 @@ describe('delete account', () => {
     });
 });
 
+/* T-S14.5a2-fix (review A2: S3, S5, M4, M6 and the test gaps of item 2). */
+describe('S14.5a2-fix', () => {
+    it('the other name’s pencil saves the first name and opens the second, focused', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+        await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II');
+        await user.click(screen.getByRole('button', { name: 'Edit username' }));
+        expect(reducers.updateDisplayName).toHaveBeenCalledWith({ newDisplayName: 'Kafka II' });
+        expect(screen.getByRole('textbox', { name: 'Username' })).toHaveFocus();
+    });
+
+    it('the username’s hourly refusal on leaving stays in the field', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        reducers.updateUsername.mockRejectedValueOnce(
+            new SenderError('You can change your username once per hour. Try again later.'),
+        );
+        await user.click(await screen.findByRole('button', { name: 'Edit username' }));
+        const field = screen.getByRole('textbox', { name: 'Username' });
+        await user.clear(field);
+        await user.type(field, 'kafka.v2');
+        await user.click(h1());
+        expect(
+            (
+                await screen.findAllByText(
+                    'You can change your username once per hour. Try again later.',
+                )
+            ).length,
+        ).toBeGreaterThan(0);
+        expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('kafka.v2');
+        expect(screen.getByRole('button', { name: 'Cancel editing' })).toBeInTheDocument();
+    });
+
+    it('S3: opening the username’s info icon while editing neither saves nor closes the field', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit username' }));
+        const field = screen.getByRole('textbox', { name: 'Username' });
+        await user.clear(field);
+        await user.type(field, 'kafka.v2');
+        await user.click(screen.getByRole('button', { name: 'About usernames' }));
+        expect(reducers.updateUsername).not.toHaveBeenCalled();
+        expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('kafka.v2');
+    });
+
+    it('M4: the display name’s field says the once-per-hour limit while open', async () => {
+        const user = userEvent.setup();
+        setup();
+        expect(
+            await screen.findByRole('button', { name: 'Edit display name' }),
+        ).toBeInTheDocument();
+        expect(screen.queryByText('One change per hour.')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Edit display name' }));
+        expect(screen.getByText('One change per hour.')).toBeInTheDocument();
+    });
+
+    it('S5: a link click whose save the module refuses stays on the page with the refusal; a second click leaves', async () => {
+        const user = userEvent.setup();
+        const { reducers, router } = setup();
+        reducers.updateDisplayName.mockRejectedValueOnce(
+            new SenderError('You can change your display name once per hour. Try again later.'),
+        );
+        await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+        await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II');
+        await user.click(screen.getByRole('link', { name: /Roster Management/ }));
+        expect(
+            (
+                await screen.findAllByText(
+                    'You can change your display name once per hour. Try again later.',
+                )
+            ).length,
+        ).toBeGreaterThan(0);
+        expect(router.state.location.pathname).toBe('/profile');
+        await user.click(screen.getByRole('link', { name: /Roster Management/ }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/profile/roster'));
+        expect(reducers.updateDisplayName).toHaveBeenCalledTimes(1);
+    });
+
+    it('S5: a navigation without a blur (back button, shortcut) saves an open draft first', async () => {
+        const user = userEvent.setup();
+        const { reducers, router } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+        await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II');
+        act(() => {
+            void router.navigate({ to: '/profile/roster' });
+        });
+        await waitFor(() =>
+            expect(reducers.updateDisplayName).toHaveBeenCalledWith({
+                newDisplayName: 'Kafka II',
+            }),
+        );
+        await waitFor(() => expect(router.state.location.pathname).toBe('/profile/roster'));
+    });
+
+    it('M6: a failed avatar row query ends the portrait card’s loading state', async () => {
+        const { conn } = setup('/profile', { avatarCharacterName: 'acheron' });
+        const card = (await screen.findByText('Equipped')).closest('figure') as HTMLElement;
+        expect(within(card).getByText('…')).toBeInTheDocument();
+        await waitFor(() => expect(conn.liveQueries()).toContain(avatarQuery('acheron')));
+        act(() => {
+            conn.live()
+                .find((s) => s.query === avatarQuery('acheron'))
+                ?.fail('no such row');
+        });
+        expect(await within(card).findByText('No avatar')).toBeInTheDocument();
+    });
+});
+
 describe('sub-views', () => {
     it.each([
         ['/profile/achievements', 'Profile · Titles', 'Titles — Profile — IPC Battlegrounds'],

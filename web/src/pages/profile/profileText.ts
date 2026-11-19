@@ -16,6 +16,8 @@ export const PROFILE_TEXT = {
     avatarAlt: (character: string) => `Avatar: ${character}`,
     displayName: 'Display name',
     editDisplayName: 'Edit display name',
+    // Under the display name's field while it is open (A231 item 2; S14.5a2-fix, review M4). Wording for the user.
+    displayNameHint: 'One change per hour.',
     username: 'Username',
     editUsername: 'Edit username',
     uidLabel: 'Username',

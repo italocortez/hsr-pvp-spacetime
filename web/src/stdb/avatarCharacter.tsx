@@ -31,7 +31,7 @@ export type AvatarCharacter = {
     name: string;
     /** The character's row, once in. */
     character: HsrCharacter | undefined;
-    /** A name is set and its row is not in yet. */
+    /** A name is set and its row is not in yet (false once the query failed). */
     loading: boolean;
 };
 
@@ -50,7 +50,8 @@ export function AvatarCharacterProvider({ children }: { children?: ReactNode }) 
     const sub = useRouteSubscriptions(name ? [avatarCharacterQuery(name)] : NONE);
     const rows = useRows<HsrCharacter>((c) => c.db.hsrCharacter, sub.ready);
     const character = name ? rows.find((c) => c.name === name) : undefined;
-    const loading = name !== '' && !sub.ready && !character;
+    // A failed query is not loading any more (review M6): the portrait card falls back to the initial, not "…".
+    const loading = name !== '' && !sub.ready && !sub.error && !character;
     const value = useMemo(() => ({ name, character, loading }), [name, character, loading]);
     return (
         <AvatarCharacterContext.Provider value={value}>{children}</AvatarCharacterContext.Provider>

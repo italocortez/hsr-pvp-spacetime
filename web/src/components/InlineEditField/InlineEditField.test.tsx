@@ -1,7 +1,12 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { InlineEditField, type InlineEditFieldProps } from './InlineEditField';
+import {
+    InlineEditField,
+    type InlineEditFieldProps,
+    type InlineEditFlush,
+} from './InlineEditField';
 
 /*
  * T-S14.5a: the shared in-place edit field. S14.5a2 (A231 item 3): one form, the mockup's in-place field; the boxed
@@ -243,5 +248,201 @@ describe('InlineEditField, leaving the field', () => {
         expect(screen.getByRole('heading', { name: 'Editing heading' })).toBeInTheDocument();
         await user.type(screen.getByRole('textbox', { name: 'Name' }), 'AB');
         expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('kafkaab');
+    });
+});
+
+/*
+ * T-S14.5a2-fix (review A2: S1, S2, S3, S5, M1, M3, M4): the cancel button, the window's return click, companions,
+ * the leave guard's flush, a refused Enter save after focus moved, and the hint line.
+ */
+
+const field = () => screen.getByRole('textbox', { name: 'Name' });
+const cancelButton = () => screen.queryByRole('button', { name: 'Cancel editing' });
+
+function setupCompanion(props: Partial<InlineEditFieldProps> = {}) {
+    const onSave = vi.fn(async (_: string) => null as string | null);
+    const companion = createRef<HTMLButtonElement>();
+    render(
+        <>
+            <button type="button">Before</button>
+            <button type="button" ref={companion}>
+                About names
+            </button>
+            <InlineEditField
+                label="Name"
+                editLabel="Edit name"
+                value="kafka"
+                maxLength={32}
+                onSave={onSave}
+                companions={[companion]}
+                {...props}
+            >
+                <h1>kafka</h1>
+            </InlineEditField>
+            <button type="button">Elsewhere</button>
+        </>,
+    );
+    return { onSave: (props.onSave as typeof onSave | undefined) ?? onSave };
+}
+
+describe('InlineEditField, S14.5a2-fix', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('S1: no cancel button while typing; one once the field is left open, and it restores the old value', async () => {
+        const user = userEvent.setup();
+        const { onSave } = setupWith();
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2');
+        expect(cancelButton()).toBeNull();
+        await user.clear(field());
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        // Refused by the rule: open, unfocused, with the sentence and a way out that needs no Escape.
+        expect(field()).toHaveValue('');
+        await user.click(cancelButton() as HTMLElement);
+        expect(screen.getByRole('heading', { name: 'kafka' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Edit name' })).toHaveFocus();
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('S1: the cancel button shows with an error while the field has focus, and pressing it saves nothing', async () => {
+        const user = userEvent.setup();
+        const { onSave } = setupWith({ onSave: vi.fn(async () => 'Refused.') });
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2{Enter}');
+        await waitFor(() => expect(cancelButton()).not.toBeNull());
+        expect(field()).toHaveFocus();
+        await user.click(cancelButton() as HTMLElement);
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('heading', { name: 'kafka' })).toBeInTheDocument();
+    });
+
+    it('S2: the click that brings the window back does not save; the next click elsewhere does', async () => {
+        const user = userEvent.setup();
+        const { onSave } = setupWith();
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2');
+        act(() => {
+            window.dispatchEvent(new FocusEvent('focus'));
+        });
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        expect(onSave).not.toHaveBeenCalled();
+        expect(field()).toHaveValue('kafka2');
+        expect(cancelButton()).not.toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        expect(onSave).toHaveBeenCalledWith('kafka2');
+    });
+
+    it('S3: a press on a companion neither saves nor closes; a press elsewhere afterwards saves', async () => {
+        const user = userEvent.setup();
+        const { onSave } = setupCompanion();
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2');
+        await user.click(screen.getByRole('button', { name: 'About names' }));
+        expect(onSave).not.toHaveBeenCalled();
+        expect(field()).toHaveValue('kafka2');
+        // Back into the field and out again by a press on the companion: still nothing sent.
+        await user.click(field());
+        await user.click(screen.getByRole('button', { name: 'About names' }));
+        expect(onSave).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        expect(onSave).toHaveBeenCalledWith('kafka2');
+    });
+
+    it('S3: Shift+Tab onto a companion is not leaving; Shift+Tab past it is', async () => {
+        const user = userEvent.setup();
+        const { onSave } = setupCompanion();
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2');
+        await user.tab({ shift: true });
+        expect(screen.getByRole('button', { name: 'About names' })).toHaveFocus();
+        expect(onSave).not.toHaveBeenCalled();
+        await user.tab({ shift: true });
+        expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus();
+        expect(onSave).toHaveBeenCalledWith('kafka2');
+    });
+
+    it('M1: a refused Enter save does not pull focus back from where the person went', async () => {
+        const user = userEvent.setup();
+        let resolve: (v: string | null) => void = () => {};
+        const onSave = vi.fn(
+            () =>
+                new Promise<string | null>((r) => {
+                    resolve = r;
+                }),
+        );
+        setupWith({ onSave });
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2{Enter}');
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        await act(async () => resolve('Refused.'));
+        expect(screen.getAllByText('Refused.').length).toBeGreaterThan(0);
+        expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+        expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('S5: the flush waits for a save in flight and answers false for a refusal', async () => {
+        const user = userEvent.setup();
+        let resolve: (v: string | null) => void = () => {};
+        const onSave = vi.fn(
+            () =>
+                new Promise<string | null>((r) => {
+                    resolve = r;
+                }),
+        );
+        const flushRef: { current: InlineEditFlush | null } = { current: null };
+        setupWith({ onSave, flushRef });
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2');
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        const answer = flushRef.current?.();
+        await act(async () => resolve('Refused.'));
+        expect(await answer).toBe(false);
+        expect(screen.getAllByText('Refused.').length).toBeGreaterThan(0);
+        // A refusal already shown is not sent again: the next flush lets the page go.
+        await expect(flushRef.current?.()).resolves.toBe(true);
+        expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('S5: the flush saves an open changed draft as a click elsewhere would; an unchanged one closes', async () => {
+        const user = userEvent.setup();
+        const flushRef: { current: InlineEditFlush | null } = { current: null };
+        const { onSave } = setupWith({ flushRef });
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(field(), '2');
+        let answer: boolean | undefined;
+        await act(async () => {
+            answer = await flushRef.current?.();
+        });
+        expect(answer).toBe(true);
+        expect(onSave).toHaveBeenCalledWith('kafka2');
+        expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+    });
+
+    it('S5: the flush drops a draft the rule refuses (nothing could be saved) and lets the page go', async () => {
+        const user = userEvent.setup();
+        const flushRef: { current: InlineEditFlush | null } = { current: null };
+        const { onSave } = setupWith({ flushRef });
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.clear(field());
+        let answer: boolean | undefined;
+        await act(async () => {
+            answer = await flushRef.current?.();
+        });
+        expect(answer).toBe(true);
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('M3, M4: the hint line shows while editing and gives way to the rule’s sentence', async () => {
+        const user = userEvent.setup();
+        setupWith({ hint: 'One change per hour.' });
+        expect(screen.queryByText('One change per hour.')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        expect(screen.getByText('One change per hour.')).toBeInTheDocument();
+        expect(field()).toHaveAccessibleDescription('One change per hour.');
+        await user.clear(field());
+        expect(
+            await screen.findAllByText('Name cannot be empty', {}, { timeout: 2000 }),
+        ).not.toHaveLength(0);
+        expect(screen.queryByText('One change per hour.')).toBeNull();
     });
 });

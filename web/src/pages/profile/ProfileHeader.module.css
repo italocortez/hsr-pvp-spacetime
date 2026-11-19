@@ -5,12 +5,26 @@
  * 620px step (the username block takes the full width) snaps to --bp-sm (560px).
  */
 
+/*
+ * The side padding is split (S14.5a2-fix, review M2): `--band-pad` less `--clip-room` on the band, `--clip-room` on
+ * the inner row, which clips its horizontal overflow at its padding edge. The username block's divider sits in the gap
+ * before the block; when the block wraps to a row of its own it starts the row, so its divider falls outside that edge
+ * and is clipped: no stray rule in front of it. `--clip-room` keeps the avatar's glow and focus rings drawn.
+ */
 .band {
+    --band-pad: clamp(20px, 4vw, 48px);
+    --clip-room: 10px;
+
     position: relative;
+    padding-inline: calc(var(--band-pad) - var(--clip-room));
     border-block-end: 1px solid var(--border-subtle);
     background:
         radial-gradient(ellipse 60% 120% at 12% 50%, rgba(126, 112, 224, 0.1) 0%, transparent 62%),
         var(--bg-nav);
+
+    @media (--bp-sm) {
+        --band-pad: 16px;
+    }
 }
 
 .inner {
@@ -18,18 +32,17 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 24px;
-    max-inline-size: 1440px;
+    gap: 24px 36px;
+    max-inline-size: calc(1440px - 2 * var(--band-pad) + 2 * var(--clip-room));
     margin: 0 auto;
-    padding: clamp(20px, 3.4vh, 32px) clamp(20px, 4vw, 48px);
-
-    @media (--bp-sm) {
-        padding-inline: 16px;
-    }
+    padding: clamp(20px, 3.4vh, 32px) var(--clip-room);
+    overflow-x: clip;
 }
 
+/* A 320px start before it grows: a long name wraps inside it before the username block leaves the row (review M2). */
 .identity {
     display: flex;
+    flex: 1 1 320px;
     align-items: center;
     gap: 18px;
     min-inline-size: 0;
@@ -159,6 +172,7 @@
  * full width under the identity, starts at the band's left edge with the avatar, and may wrap the pill under the label.
  */
 .uid {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -170,11 +184,15 @@
     }
 }
 
+/* In the middle of the row's 36px gap before the block (see `.band` for why it sits outside the block). */
 .uidRule {
-    flex-shrink: 0;
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: -18px;
     inline-size: 1px;
     block-size: 34px;
     background: var(--border-subtle);
+    translate: 0 -50%;
 
     @media (--bp-sm) {
         display: none;

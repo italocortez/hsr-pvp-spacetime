@@ -8,6 +8,7 @@ import {
     useRef,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { CloseIcon } from '@/components/Icons/Icons';
 import { focusQuietly } from '@/lib/quietFocus';
 import styles from './Dialog.module.css';
 
@@ -267,7 +268,7 @@ export function Dialog({
                             aria-disabled={!dismissible}
                             data-dialog-close=""
                         >
-                            <CloseGlyph />
+                            <CloseIcon className={styles.closeIcon} />
                         </button>
                     )}
                 </form>
@@ -316,23 +317,4 @@ function firstFocus(
         if (el !== close) return el;
     }
     return close;
-}
-
-/** The close button's cross: the one inline copy of this SVG. Decorative; the button carries the name. */
-function CloseGlyph() {
-    return (
-        <svg
-            className={styles.closeIcon}
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-        >
-            <path d="M18 6 6 18M6 6l12 12" />
-        </svg>
-    );
 }

@@ -99,6 +99,15 @@ export function CheckCircleIcon({ className }: IconProps) {
     );
 }
 
+/** A cross: close, cancel (the shared Dialog's close button, the edit field's cancel; S14.5a2-fix). */
+export function CloseIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M18 6 6 18M6 6l12 12" />
+        </Stroke>
+    );
+}
+
 /** A camera: change a picture. */
 export function CameraIcon({ className }: IconProps) {
     return (

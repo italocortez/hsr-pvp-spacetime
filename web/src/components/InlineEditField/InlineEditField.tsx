@@ -1,5 +1,15 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { PencilIcon } from '@/components/Icons/Icons';
+import {
+    type FocusEvent,
+    type KeyboardEvent,
+    type MutableRefObject,
+    type ReactNode,
+    type RefObject,
+    useEffect,
+    useId,
+    useRef,
+    useState,
+} from 'react';
+import { CloseIcon, PencilIcon } from '@/components/Icons/Icons';
 import { NO_AUTOFILL } from '@/lib/noAutofill';
 import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './InlineEditField.module.css';
@@ -16,17 +26,32 @@ import styles from './InlineEditField.module.css';
  * returns null when saved or the sentence to show (the module's refusal). A draft equal to the value closes without a
  * call. After a save from Enter, focus goes back to the pencil button and "Saved." is read out.
  *
- * Leaving the field (S14.5a-fix, review S1 to S3; A231 item 3):
+ * Leaving the field (S14.5a-fix, review S1 to S3; A231 item 3; S14.5a2-fix, review S1 to S3, S5, M1, M3):
  * - A blur while the window or the tab itself lost focus (Alt+Tab, another app, another browser tab) is ignored:
  *   nothing saves, nothing closes, the draft stays.
+ * - The first blur within RETURN_GRACE_MS of the window getting focus back is the click that brought the window back,
+ *   not a click elsewhere: nothing saves. The field is then "parked" (open, unfocused): the next press outside it, or
+ *   a Tab out of it, counts as leaving and saves.
+ * - Focus or a press on a `companions` element (the username's info icon) or on the field's own cancel button is not
+ *   leaving either: the field parks the same way, and the next press or focus outside both leaves.
  * - Leaving with a draft the rule refuses, or one the caller's `error` note blocks ("taken"), sends nothing: the field
  *   stays open with its draft and the sentence, so the person sees why nothing was saved; the old value stays saved.
- *   Escape closes it with the old value.
- * - A save started by leaving never moves focus: the person is somewhere else by the time it resolves.
- * - A refused draft never pulls focus back on leaving (Tab always leaves); Enter refocuses the field.
+ *   Escape, or the cancel button, closes it with the old value.
+ * - The cancel button (a cross) shows while the field is open and unfocused, or shows an error: a touch keyboard has
+ *   no Escape. While the person is simply typing the field keeps the mockup's look.
+ * - A save started by leaving never moves focus: the person is somewhere else by the time it resolves. A refused Enter
+ *   save takes focus back only when focus has nowhere better to be (still in the field, or on the page's body).
+ * - `flushRef`: the page's leave guard (`useSaveBeforeLeaving`) asks the field before a navigation. An open changed
+ *   draft is saved as a click elsewhere would save it; a save in flight is waited for. It answers false only for a
+ *   save the module refused, which the field then shows; a draft already refused, or one the rule refuses, is dropped.
+ * - The line under the field keeps its height while editing (a `hint`, or nothing), so the sentence appearing does not
+ *   move the page.
  */
 
 export type InlineEditNote = { text: string; tone: 'quiet' | 'ok' | 'error' };
+
+/** Saves an open draft before a navigation: true when the page may leave, false to stay (a refusal is shown). */
+export type InlineEditFlush = () => Promise<boolean>;
 
 export type InlineEditFieldProps = {
     /** The field's accessible name ("Display name"). */
@@ -44,8 +69,14 @@ export type InlineEditFieldProps = {
     onDraftChange?: (draft: string | null) => void;
     /** A line under the field the caller computes (checking, available, taken). An `error` note blocks a save. */
     note?: InlineEditNote | null;
+    /** A quiet line under the field while editing, when nothing else shows there ("One change per hour."). */
+    hint?: string;
     /** Saves the draft: null when done, else the sentence to show. Never rejects. */
     onSave: (draft: string) => Promise<string | null>;
+    /** Elements beside the field whose focus or press is not leaving it (an info icon about the rule). */
+    companions?: readonly RefObject<HTMLElement | null>[];
+    /** Set to the field's flush while mounted, for the page's leave guard (`useSaveBeforeLeaving`). */
+    flushRef?: MutableRefObject<InlineEditFlush | null>;
     /** The input's class (the text's look). */
     inputClassName?: string;
     /** A class on the root, for the caller's layout. */
@@ -61,10 +92,14 @@ export type InlineEditFieldProps = {
 export const DEFAULT_TEXTS = {
     saving: 'Saving…',
     saved: 'Saved.',
+    cancel: 'Cancel editing',
 };
 
 /** How long the rule waits after the last keystroke before it shows its sentence. */
 export const RULE_PAUSE_MS = 600;
+
+/** A blur this soon after the window got focus back is the click that brought it back (review S2). */
+export const RETURN_GRACE_MS = 300;
 
 /** The page itself lost focus (another window, app or browser tab): not a click elsewhere on the page. */
 function pageLostFocus(): boolean {
@@ -80,7 +115,10 @@ export function InlineEditField({
     validate,
     onDraftChange,
     note,
+    hint,
     onSave,
+    companions,
+    flushRef,
     inputClassName,
     className,
     transform,
@@ -95,12 +133,24 @@ export function InlineEditField({
     const [error, setError] = useState<string | null>(null);
     const [announce, setAnnounce] = useState('');
     const [repeat, setRepeat] = useState(false);
+    const [focused, setFocused] = useState(false);
+    const rootRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const editRef = useRef<HTMLButtonElement>(null);
     const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const alive = useRef(true);
     const focusEdit = useRef(false);
     const closing = useRef(false);
+    /** The save running now (Enter, leaving, or the leave guard): true when saved or nothing to send. */
+    const inFlight = useRef<Promise<boolean> | null>(null);
+    /** Open and unfocused after a blur that was not leaving (a companion, the window's return click). */
+    const parked = useRef(false);
+    /** A key was pressed since the field parked: a focus move outside is then the person's Tab, not a press's. */
+    const keyedSincePark = useRef(false);
+    /** The last press landed on the field or a companion (a button that takes no focus on a press sends no target). */
+    const pressInside = useRef(false);
+    /** When the window last got focus back (`performance.now()`). */
+    const returnedAt = useRef(Number.NEGATIVE_INFINITY);
     const id = useId();
     const errorId = `${id}-error`;
     const noteId = `${id}-note`;
@@ -127,18 +177,24 @@ export function InlineEditField({
     const shownError = error ?? (showRule ? ruleError : null);
     const noteShown = shownError === null && note ? note : null;
     const invalid = shownError !== null || noteShown?.tone === 'error';
+    const hintShown = shownError === null && !noteShown && !saving && hint ? hint : null;
     // What the status region reads while editing: an error, or a note that says something ("Available", "taken");
     // a quiet note ("Checking…") stays silent. `repeat` adds a no-break space so the same sentence is read again.
     const spoken =
         shownError ?? (noteShown && noteShown.tone !== 'quiet' ? noteShown.text : null) ?? '';
+    // A way out without Escape (touch keyboards): while the field is open and unfocused, or shows an error.
+    const showCancel = editing && !saving && (!focused || invalid);
 
     const start = () => {
         closing.current = false;
+        parked.current = false;
         setDraft(value);
         setError(null);
         setShowRule(false);
         setAnnounce('');
         setRepeat(false);
+        // The input takes focus in the effect below; counted focused now, so the cancel button never flashes.
+        setFocused(true);
         setEditing(true);
         onDraftChange?.(value);
     };
@@ -146,6 +202,7 @@ export function InlineEditField({
     const stop = (returnFocus: boolean) => {
         // The field leaves the page: the blur that removal may fire must not save.
         closing.current = true;
+        parked.current = false;
         clearTimeout(pause.current);
         focusEdit.current = returnFocus;
         setEditing(false);
@@ -177,45 +234,134 @@ export function InlineEditField({
         }, RULE_PAUSE_MS);
     };
 
-    /** `fromBlur`: started by leaving the field, so it never moves focus (S1, S3). */
-    const save = async (fromBlur: boolean) => {
-        if (saving) return;
+    /**
+     * `fromBlur`: started by leaving the field, so it never moves focus. Resolves true when saved or when there was
+     * nothing the module could take (unchanged, or refused by the rule or the note), false for the module's refusal.
+     */
+    const save = (fromBlur: boolean): Promise<boolean> => {
+        if (inFlight.current) return inFlight.current;
+        parked.current = false;
         // Unchanged text never calls `onSave`.
         if (draft.trim() === value.trim()) {
             stop(!fromBlur);
-            return;
+            return Promise.resolve(true);
         }
-        if (ruleError !== null) {
-            setShowRule(true);
-            if (!fromBlur) {
-                inputRef.current?.focus();
-                setRepeat((r) => !r);
-            }
-            return;
-        }
-        if (note?.tone === 'error') {
+        if (ruleError !== null || note?.tone === 'error') {
+            if (ruleError !== null) setShowRule(true);
             if (!fromBlur) {
                 inputRef.current?.focus();
                 // Say again why nothing happened (S5): the region reads a changed text only.
                 setRepeat((r) => !r);
             }
-            return;
+            return Promise.resolve(true);
         }
         setSaving(true);
-        const result = await onSave(draft);
-        if (!alive.current) return;
-        setSaving(false);
-        if (result === null) {
-            // Back to the pencil only when focus has nowhere better to be: a blur save leaves it where it went.
+        setError(null);
+        const run = (async () => {
+            const result = await onSave(draft);
+            inFlight.current = null;
+            if (!alive.current) return result === null;
+            setSaving(false);
+            // Focus has nowhere better to be: still in the field, or dropped to the page's body.
             const active = document.activeElement;
             const lost = active === null || active === document.body || active === inputRef.current;
-            stop(!fromBlur || lost);
-            setAnnounce(texts.saved);
-        } else {
+            if (result === null) {
+                // Back to the pencil only then: a click elsewhere during the save leaves focus where it went (M1).
+                stop(lost);
+                setAnnounce(texts.saved);
+                return true;
+            }
             setError(result);
-            if (!fromBlur) inputRef.current?.focus();
-        }
+            if (!fromBlur && lost) inputRef.current?.focus();
+            return false;
+        })();
+        inFlight.current = run;
+        return run;
     };
+
+    // The latest closures, for the document listeners and the leave guard (they outlive a render).
+    const saveRef = useRef(save);
+    saveRef.current = save;
+    const errorRef = useRef(error);
+    errorRef.current = error;
+    const companionsRef = useRef(companions);
+    companionsRef.current = companions;
+
+    const isInside = (node: EventTarget | null): boolean => {
+        if (!(node instanceof Node)) return false;
+        if (rootRef.current?.contains(node)) return true;
+        return companionsRef.current?.some((r) => r.current?.contains(node) === true) === true;
+    };
+    const isInsideRef = useRef(isInside);
+    isInsideRef.current = isInside;
+
+    const park = () => {
+        parked.current = true;
+        keyedSincePark.current = false;
+    };
+
+    // While editing: the window's return (S2), presses on the field or its companions (S3), and leaving a parked field.
+    useEffect(() => {
+        if (!editing) return;
+        const leave = () => {
+            parked.current = false;
+            void saveRef.current(true);
+        };
+        const onWindowFocus = (event: Event) => {
+            // The window's own focus (an element's focus does not bubble here; the target is not a Node).
+            if (!(event.target instanceof Node)) returnedAt.current = performance.now();
+        };
+        const onPointerDown = (event: Event) => {
+            const inside = isInsideRef.current(event.target);
+            pressInside.current = inside;
+            if (parked.current && !inside) leave();
+        };
+        const onClick = () => {
+            // The press's blur (if any) came before its click: it no longer counts after this.
+            setTimeout(() => {
+                pressInside.current = false;
+            }, 0);
+        };
+        const onKeyDown = () => {
+            pressInside.current = false;
+            if (parked.current) keyedSincePark.current = true;
+        };
+        const onFocusIn = (event: Event) => {
+            if (!parked.current || !keyedSincePark.current) return;
+            if (!isInsideRef.current(event.target)) leave();
+        };
+        window.addEventListener('focus', onWindowFocus);
+        document.addEventListener('pointerdown', onPointerDown, { capture: true });
+        document.addEventListener('click', onClick, { capture: true });
+        document.addEventListener('keydown', onKeyDown, { capture: true });
+        document.addEventListener('focusin', onFocusIn);
+        return () => {
+            window.removeEventListener('focus', onWindowFocus);
+            document.removeEventListener('pointerdown', onPointerDown, { capture: true });
+            document.removeEventListener('click', onClick, { capture: true });
+            document.removeEventListener('keydown', onKeyDown, { capture: true });
+            document.removeEventListener('focusin', onFocusIn);
+            pressInside.current = false;
+        };
+    }, [editing]);
+
+    // The page's leave guard (S5): an open changed draft saves as a click elsewhere would; a refusal keeps the page.
+    const editingRef = useRef(editing);
+    editingRef.current = editing;
+    useEffect(() => {
+        if (!flushRef) return;
+        const flush: InlineEditFlush = async () => {
+            if (inFlight.current) return inFlight.current;
+            if (!editingRef.current) return true;
+            // A refusal already shown: the person has seen it; leaving drops the draft (no second refusal to wait on).
+            if (errorRef.current !== null) return true;
+            return saveRef.current(true);
+        };
+        flushRef.current = flush;
+        return () => {
+            if (flushRef.current === flush) flushRef.current = null;
+        };
+    }, [flushRef]);
 
     const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
         // An IME composition's Enter picks a candidate; it does not save.
@@ -225,50 +371,88 @@ export function InlineEditField({
             void save(false);
         } else if (event.key === 'Escape') {
             event.preventDefault();
-            if (!saving) stop(true);
+            if (!inFlight.current) stop(true);
         }
     };
 
-    const blur = () => {
-        if (saving || closing.current) return;
+    const focus = () => {
+        setFocused(true);
+        parked.current = false;
+    };
+
+    const blur = (event: FocusEvent<HTMLInputElement>) => {
+        setFocused(false);
+        if (inFlight.current || closing.current) return;
         // The window or tab lost focus (Alt+Tab, another app or tab): the person has not left the field (S2).
         if (pageLostFocus()) return;
+        // The cancel button or a companion (S3), or the click that brought the window back (S2): not leaving yet.
+        if (isInside(event.relatedTarget) || pressInside.current) {
+            park();
+            return;
+        }
+        if (performance.now() - returnedAt.current < RETURN_GRACE_MS) {
+            park();
+            return;
+        }
         void save(true);
     };
 
-    const described = [shownError !== null ? errorId : null, noteShown ? noteId : null]
+    const cancel = () => {
+        if (!inFlight.current) stop(true);
+    };
+
+    const described = [shownError !== null ? errorId : null, noteShown || hintShown ? noteId : null]
         .filter(Boolean)
         .join(' ');
 
     return (
-        <div className={className ? `${styles.root} ${className}` : styles.root}>
+        <div ref={rootRef} className={className ? `${styles.root} ${className}` : styles.root}>
             {editing && whileEditing}
             {editing ? (
                 <div className={styles.editor}>
-                    <label className={hidden.visuallyHidden} htmlFor={`${id}-input`}>
-                        {label}
-                    </label>
-                    <input
-                        ref={inputRef}
-                        id={`${id}-input`}
-                        type="text"
-                        className={
-                            inputClassName ? `${styles.input} ${inputClassName}` : styles.input
-                        }
-                        value={draft}
-                        maxLength={maxLength}
-                        readOnly={saving}
-                        aria-busy={saving || undefined}
-                        aria-invalid={invalid}
-                        aria-describedby={described || undefined}
-                        {...NO_AUTOFILL}
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                        onChange={(e) => change(e.currentTarget)}
-                        onKeyDown={keyDown}
-                        onBlur={blur}
-                    />
+                    <div className={styles.fieldRow}>
+                        <label className={hidden.visuallyHidden} htmlFor={`${id}-input`}>
+                            {label}
+                        </label>
+                        <input
+                            ref={inputRef}
+                            id={`${id}-input`}
+                            type="text"
+                            className={
+                                inputClassName ? `${styles.input} ${inputClassName}` : styles.input
+                            }
+                            value={draft}
+                            maxLength={maxLength}
+                            readOnly={saving}
+                            aria-busy={saving || undefined}
+                            aria-invalid={invalid}
+                            aria-describedby={described || undefined}
+                            {...NO_AUTOFILL}
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            onChange={(e) => change(e.currentTarget)}
+                            onKeyDown={keyDown}
+                            onFocus={focus}
+                            onBlur={blur}
+                        />
+                        {showCancel && (
+                            <button
+                                type="button"
+                                className={styles.edit}
+                                aria-label={texts.cancel}
+                                title={texts.cancel}
+                                onClick={cancel}
+                                onKeyDown={(e) => {
+                                    if (e.key !== 'Escape') return;
+                                    e.preventDefault();
+                                    cancel();
+                                }}
+                            >
+                                <CloseIcon className={styles.editIcon} />
+                            </button>
+                        )}
+                    </div>
                     <div className={styles.lines}>
                         {shownError !== null && (
                             <span id={errorId} className={styles.error}>
@@ -278,6 +462,11 @@ export function InlineEditField({
                         {noteShown && (
                             <span id={noteId} className={styles.note} data-tone={noteShown.tone}>
                                 {noteShown.text}
+                            </span>
+                        )}
+                        {hintShown && (
+                            <span id={noteId} className={styles.note} data-tone="quiet">
+                                {hintShown}
                             </span>
                         )}
                         {saving && (

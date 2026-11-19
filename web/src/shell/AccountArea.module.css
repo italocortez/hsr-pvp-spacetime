@@ -219,6 +219,22 @@
     }
 }
 
+/*
+ * A guest's chip up to --bp-md (768px): the disc and the mark only (S14.5a2-fix, review M7). A guest's name with the
+ * mark is about 60px wider than a member's chip and crowded the bar's items; the name stays the button's name.
+ */
+@media (--bp-md) {
+    .chip[data-guest] .chipName {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 /* A guest's chip (S14.5a2, A231 item 8): a small outlined "Guest" mark after the name; on phones after the disc. */
 .guestMark {
     flex-shrink: 0;
