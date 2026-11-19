@@ -10,6 +10,8 @@ import type { CharacterFilterGroup, CharacterFilterSelection } from '@/lib/chara
 import type { GameAccount } from '@/lib/gameAccounts';
 import type { RosterSaveStatus, Want } from '@/lib/rosterEdits';
 import { activeFilterCount } from '@/lib/rosterModel';
+// Look B only (the ring): a cross-page import, to be resolved with the user's pick of L4 (moved to `components/` if
+// B wins, removed with the look if A wins).
 import { accountView, SaveIndicator } from '@/pages/teambuilder/AutosaveRing';
 import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './RosterCharacterGrid.module.css';
@@ -33,11 +35,20 @@ import type { RosterVariants } from './rosterVariants';
  *   item 16); the owned and shown counts; the empty-result state with Clear filters. Filters stay when another account
  *   is shown.
  * - One card per character (shared `OwnedCharacterCard`, look A row or B tile; its shared `EidolonStepper`). A click
- *   on Add / Owned changes ownership; a removed character added again starts at E0.
+ *   on Add / Owned changes ownership; a character added back gets the level the account still holds (an unsent
+ *   removal undone), else E0 (review M4, `restoreLevelOf`).
+ * - Fix pass S2: with "Owned" or "Not owned" selected, a card the person toggled stays in the list (marked "Added" or
+ *   "Removed") until the switch, the search, a filter or the shown account changes, so the eidolon can be set after
+ *   an Add, a click can be undone and focus stays on the card. The owned count is live; "shown" counts the cards in
+ *   the list, the kept ones included.
  * - "Add all shown" and "Remove all shown" act on what the filters show (A231 item 11); removal asks first in the
- *   shared `Dialog`, naming the count. Each is one edit, which the queue sends at once as one save.
- * - The save state: look A the shared `SaveStateLine`, look B the team builder's ring (`SaveIndicator`, offered for
- *   comparison; it would move to `components/` if picked).
+ *   shared `Dialog`, naming the count. Each is one edit, which the queue sends at once as one save. Pressed while
+ *   there is nothing to do, a visible line says why (review low 7; the reason is also the button's description).
+ * - The save state (look A the shared `SaveStateLine`, look B the team builder's ring) sits in the grid's head, which
+ *   is sticky under the app bar while the cards scroll, so a refusal, its rollback or a pause shows wherever the
+ *   person is in the list (fix pass S5).
+ * - Read-outs: one polite region for the group actions and the stepper ("Kafka E3"); the steppers' own values are not
+ *   live, so a rollback or rows from another tab do not read out every changed card (review low 8).
  * - Performance: the cards are memoised and their callbacks stable, so a click renders one card; every card past the
  *   first screen skips layout and paint until it scrolls near (`content-visibility: auto` with a remembered size,
  *   web-guidance performance/defer-rendering-heavy-content.md).
@@ -46,6 +57,7 @@ import type { RosterVariants } from './rosterVariants';
 export type GridDataState = 'loading' | 'failed' | 'ready';
 
 const NO_FILTERS: CharacterFilterSelection = { el: [], path: [], role: [], rarity: [], arch: [] };
+const NO_NAMES: ReadonlySet<string> = new Set();
 
 export type RosterCharacterGridProps = {
     account: GameAccount;
@@ -58,6 +70,10 @@ export type RosterCharacterGridProps = {
     now: () => number;
     onChange: (accountId: number, name: string, want: Want) => void;
     onChangeMany: (accountId: number, changes: readonly (readonly [string, Want])[]) => void;
+    /** The level a character added back gets (else E0). */
+    restoreLevelOf?: (accountId: number, name: string) => number;
+    /** "Try again" after a server failure. */
+    onRetrySave?: (accountId: number) => void;
     onRetry: () => void;
     variants: Pick<RosterVariants, 'card' | 'save'>;
 };
@@ -65,6 +81,7 @@ export type RosterCharacterGridProps = {
 export function RosterCharacterGrid(props: RosterCharacterGridProps) {
     const { account, characters, dataState, status, variants } = props;
     const titleId = useId();
+    const hintId = useId();
     const searchRef = useRef<HTMLInputElement>(null);
     const removeRef = useRef<HTMLButtonElement>(null);
     const [selected, setSelected] = useState<CharacterFilterSelection>(NO_FILTERS);
@@ -73,26 +90,50 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
     const [confirmRemove, setConfirmRemove] = useState(false);
     const [said, setSaid] = useState('');
 
+    // What the list is a view of: the cards kept after a click and a group action's hint last until it changes.
+    const viewKey = `${account.id}|${ownedFilter}|${query}|${JSON.stringify(selected)}`;
+    const [kept, setKept] = useState<{ key: string; names: ReadonlySet<string> }>({
+        key: viewKey,
+        names: NO_NAMES,
+    });
+    const [hint, setHint] = useState<{ key: string; text: string } | null>(null);
+    // A changed view starts clean (also when it changes back: All, then Not owned again).
+    if (kept.key !== viewKey) {
+        setKept({ key: viewKey, names: NO_NAMES });
+        if (hint) setHint(null);
+    }
+    const keptNames = kept.key === viewKey ? kept.names : NO_NAMES;
+    const hintText = hint?.key === viewKey ? hint.text : '';
+
     const filters = useMemo(() => ({ ...selected, q: query }), [selected, query]);
     const ownership = account.characters;
     const shown = useMemo(
-        () => shownCharacters(characters, filters, ownedFilter, ownership),
-        [characters, filters, ownedFilter, ownership],
+        () => shownCharacters(characters, filters, ownedFilter, ownership, keptNames),
+        [characters, filters, ownedFilter, ownership, keptNames],
     );
     const toAdd = useMemo(() => addAllChanges(shown, ownership), [shown, ownership]);
     const toRemove = useMemo(() => removeAllChanges(shown, ownership), [shown, ownership]);
     const filterCount = activeFilterCount(filters) + (ownedFilter === 'all' ? 0 : 1);
+    const displayNames = useMemo(
+        () => new Map(characters.map((c) => [c.name, c.displayName])),
+        [characters],
+    );
 
-    // Stable callbacks for the memoised cards: they read the latest account through a ref.
-    const latest = useRef({ account, onChange: props.onChange });
-    latest.current = { account, onChange: props.onChange };
+    // Stable callbacks for the memoised cards: they read the latest props through a ref.
+    const latest = useRef({ account, props, viewKey, displayNames });
+    latest.current = { account, props, viewKey, displayNames };
     const onToggle = useCallback((name: string) => {
-        const { account: a, onChange } = latest.current;
-        onChange(a.id, name, toggleWant(a.characters, name));
+        const { account: a, props: p, viewKey: key } = latest.current;
+        setKept((k) => ({
+            key,
+            names: new Set([...(k.key === key ? k.names : NO_NAMES), name]),
+        }));
+        p.onChange(a.id, name, toggleWant(a.characters, name, p.restoreLevelOf?.(a.id, name)));
     }, []);
     const onEidolon = useCallback((name: string, level: number) => {
-        const { account: a, onChange } = latest.current;
-        onChange(a.id, name, level);
+        const { account: a, props: p, displayNames: names } = latest.current;
+        p.onChange(a.id, name, level);
+        setSaid(TEXT.eidolonSaid(names.get(name) ?? name, level));
     }, []);
 
     // A dialog opened for one account closes if another is shown.
@@ -110,7 +151,11 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
     };
 
     const addAll = () => {
-        if (toAdd.length === 0) return;
+        if (toAdd.length === 0) {
+            setHint({ key: viewKey, text: TEXT.addAllNone });
+            return;
+        }
+        setHint(null);
         props.onChangeMany(account.id, toAdd);
         setSaid(TEXT.addedMany(toAdd.length, account.label));
     };
@@ -130,7 +175,13 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
                 {variants.save === 'ring' ? (
                     <RingStatus status={status} accountId={account.id} />
                 ) : (
-                    <SaveStateLine state={status} now={props.now} />
+                    <SaveStateLine
+                        state={status}
+                        now={props.now}
+                        onRetry={
+                            props.onRetrySave ? () => props.onRetrySave?.(account.id) : undefined
+                        }
+                    />
                 )}
             </div>
 
@@ -198,6 +249,7 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
                                 type="button"
                                 className={styles.groupButton}
                                 aria-disabled={toAdd.length === 0 || undefined}
+                                aria-describedby={toAdd.length === 0 ? `${hintId}-add` : undefined}
                                 title={toAdd.length === 0 ? TEXT.addAllNone : undefined}
                                 onClick={addAll}
                             >
@@ -209,14 +261,27 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
                                 className={`${styles.groupButton} ${styles.groupRemove}`}
                                 aria-haspopup="dialog"
                                 aria-disabled={toRemove.length === 0 || undefined}
+                                aria-describedby={
+                                    toRemove.length === 0 ? `${hintId}-remove` : undefined
+                                }
                                 title={toRemove.length === 0 ? TEXT.removeAllNone : undefined}
                                 onClick={() => {
-                                    if (toRemove.length > 0) setConfirmRemove(true);
+                                    if (toRemove.length > 0) {
+                                        setHint(null);
+                                        setConfirmRemove(true);
+                                    } else setHint({ key: viewKey, text: TEXT.removeAllNone });
                                 }}
                             >
                                 {TEXT.removeAllShown(toRemove.length)}
                             </button>
+                            <span hidden id={`${hintId}-add`}>
+                                {TEXT.addAllNone}
+                            </span>
+                            <span hidden id={`${hintId}-remove`}>
+                                {TEXT.removeAllNone}
+                            </span>
                         </div>
+                        {hintText && <p className={styles.hint}>{hintText}</p>}
                     </div>
                     {shown.length === 0 ? (
                         <div className={styles.state} role="status">
@@ -234,21 +299,34 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
                         </div>
                     ) : (
                         <ul className={styles.list} aria-label={TEXT.gridListLabel(account.label)}>
-                            {shown.map((c, i) => (
-                                <li
-                                    key={c.name}
-                                    className={styles.item}
-                                    data-deferred={i >= FIRST_SCREEN || undefined}
-                                >
-                                    <OwnedCharacterCard
-                                        character={c}
-                                        eidolon={ownership.get(c.name)}
-                                        onToggle={onToggle}
-                                        onEidolon={onEidolon}
-                                        look={variants.card}
-                                    />
-                                </li>
-                            ))}
+                            {shown.map((c, i) => {
+                                const owned = ownership.has(c.name);
+                                const off =
+                                    ownedFilter !== 'all' && (ownedFilter === 'owned') !== owned;
+                                return (
+                                    <li
+                                        key={c.name}
+                                        className={styles.item}
+                                        data-deferred={i >= FIRST_SCREEN || undefined}
+                                        data-owned={owned || undefined}
+                                    >
+                                        <OwnedCharacterCard
+                                            character={c}
+                                            eidolon={ownership.get(c.name)}
+                                            onToggle={onToggle}
+                                            onEidolon={onEidolon}
+                                            look={variants.card}
+                                            changeNote={
+                                                off
+                                                    ? owned
+                                                        ? TEXT.keptAdded
+                                                        : TEXT.keptRemoved
+                                                    : undefined
+                                            }
+                                        />
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
                 </div>
@@ -312,9 +390,11 @@ function RingStatus({ status, accountId }: { status: RosterSaveStatus; accountId
                 ? { kind: 'blocked', reason: 'too-fast', message: null }
                 : status.kind === 'offline'
                   ? { kind: 'blocked', reason: 'offline', message: null }
-                  : status.kind === 'refused'
-                    ? { kind: 'blocked', reason: 'refused', message: status.message }
-                    : { kind: 'saved', everSaved: status.kind === 'saved' },
+                  : status.kind === 'failed'
+                    ? { kind: 'blocked', reason: 'server-stopped', message: null }
+                    : status.kind === 'refused'
+                      ? { kind: 'blocked', reason: 'refused', message: status.message }
+                      : { kind: 'saved', everSaved: status.kind === 'saved' },
         `${id}-reason`,
     );
     return (

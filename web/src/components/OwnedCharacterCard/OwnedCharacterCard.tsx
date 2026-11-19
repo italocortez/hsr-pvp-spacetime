@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import { EidolonStepper } from '@/components/EidolonStepper/EidolonStepper';
 import { RarityBadge } from '@/components/RarityBadge/RarityBadge';
 import { RemoteImage } from '@/components/RemoteImage/RemoteImage';
@@ -16,8 +16,16 @@ import styles from './OwnedCharacterCard.module.css';
  *   the button and the stepper.
  *
  * The button is one control that changes its words with the state ("Add", "Owned"); its name always begins with
- * those words (label in name) and says what a press does: "Add Kafka", "Owned Kafka, remove". A removed character
- * added again starts at E0 (the caller's rule). Not owned: dimmed, as the mockup.
+ * those words (label in name) and says what a press does: "Add Kafka", "Owned Kafka, remove". What level a character
+ * added back gets is the caller's rule. Not owned: the portrait is dimmed, as the mockup; the text keeps at least
+ * 4.5:1 (review low 9). The element and path marks carry their names as image text (review low 5).
+ *
+ * - `changeNote`: a short visible mark ("Added", "Removed") for a card the caller keeps in a list it no longer fits
+ *   (the roster grid's Owned switch, fix pass S2).
+ * - The stepper's value is not a live region here (`liveValue={false}`): the caller reads a change out once, so a
+ *   rollback or rows from elsewhere do not read out every card (review low 8).
+ * - When the stepper goes while it has focus (a rollback of an Add, rows from elsewhere), focus moves to the button
+ *   instead of dropping to the page.
  */
 
 export const OWNED_CARD_TEXT = {
@@ -43,6 +51,7 @@ export type OwnedCharacterCardProps = {
     onToggle: (name: string) => void;
     onEidolon: (name: string, level: number) => void;
     look?: 'row' | 'tile';
+    changeNote?: string;
 };
 
 export const OwnedCharacterCard = memo(function OwnedCharacterCard({
@@ -51,11 +60,55 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
     onToggle,
     onEidolon,
     look = 'row',
+    changeNote,
 }: OwnedCharacterCardProps) {
     const owned = eidolon !== undefined;
     const tile = look === 'tile';
+    const cardRef = useRef<HTMLDivElement>(null);
+    const toggleRef = useRef<HTMLButtonElement>(null);
+    const stepperFocused = useRef(false);
+    // Where focus is inside the card (native listeners: the card itself is not a control).
+    useEffect(() => {
+        const node = cardRef.current;
+        if (!node) return;
+        const onIn = (e: FocusEvent) => {
+            stepperFocused.current = (e.target as Element).closest('[data-stepper]') !== null;
+        };
+        const onOut = (e: FocusEvent) => {
+            if (!node.contains(e.relatedTarget as Node | null)) stepperFocused.current = false;
+        };
+        node.addEventListener('focusin', onIn);
+        node.addEventListener('focusout', onOut);
+        return () => {
+            node.removeEventListener('focusin', onIn);
+            node.removeEventListener('focusout', onOut);
+        };
+    }, []);
+    useLayoutEffect(() => {
+        if (owned || !stepperFocused.current) return;
+        stepperFocused.current = false;
+        const active = document.activeElement;
+        if (active === null || active === document.body) toggleRef.current?.focus();
+    }, [owned]);
+
+    const stepper = owned && (
+        <span className={tile ? styles.tileSteps : styles.steps} data-stepper="">
+            <EidolonStepper
+                name={c.displayName}
+                value={eidolon}
+                onChange={(level) => onEidolon(c.name, level)}
+                liveValue={false}
+            />
+        </span>
+    );
     return (
-        <div className={styles.card} data-look={look} data-owned={owned || undefined}>
+        <div
+            ref={cardRef}
+            className={styles.card}
+            data-look={look}
+            data-owned={owned || undefined}
+            data-changed={changeNote ? '' : undefined}
+        >
             <div className={styles.portrait}>
                 <RemoteImage
                     src={c.imageUrl}
@@ -68,10 +121,20 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
                     className={`${styles.mark} ${styles.element}`}
                     title={ELEMENT_LABEL[c.element]}
                 >
-                    <img src={`/elements/${c.element}.webp`} alt="" width={14} height={14} />
+                    <img
+                        src={`/elements/${c.element}.webp`}
+                        alt={ELEMENT_LABEL[c.element]}
+                        width={14}
+                        height={14}
+                    />
                 </span>
                 <span className={`${styles.mark} ${styles.path}`} title={PATH_LABEL[c.path]}>
-                    <img src={`/paths/${c.path}.webp`} alt="" width={14} height={14} />
+                    <img
+                        src={`/paths/${c.path}.webp`}
+                        alt={PATH_LABEL[c.path]}
+                        width={14}
+                        height={14}
+                    />
                 </span>
             </div>
             <div className={styles.body}>
@@ -81,6 +144,7 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
                 </span>
                 <span className={styles.controls}>
                     <button
+                        ref={toggleRef}
                         type="button"
                         className={styles.toggle}
                         aria-label={
@@ -92,24 +156,11 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
                     >
                         {owned ? OWNED_CARD_TEXT.owned : OWNED_CARD_TEXT.add}
                     </button>
-                    {tile && owned && (
-                        <EidolonStepper
-                            name={c.displayName}
-                            value={eidolon}
-                            onChange={(level) => onEidolon(c.name, level)}
-                        />
-                    )}
+                    {changeNote && <span className={styles.note}>{changeNote}</span>}
+                    {tile && stepper}
                 </span>
             </div>
-            {!tile && owned && (
-                <span className={styles.steps}>
-                    <EidolonStepper
-                        name={c.displayName}
-                        value={eidolon}
-                        onChange={(level) => onEidolon(c.name, level)}
-                    />
-                </span>
-            )}
+            {!tile && stepper}
         </div>
     );
 });

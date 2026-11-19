@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { GameAccount } from '@/lib/gameAccounts';
 import type { RosterEditStore } from '@/lib/rosterEditStore';
 import {
     effectiveCharacters,
     hasPending,
     type RosterSaveStatus,
+    restoreLevel,
     statusOf,
     type Want,
 } from '@/lib/rosterEdits';
@@ -12,8 +13,10 @@ import {
 /*
  * The roster view's side of the save queue (S14.5b3), for the route (`RosterView`, the real queue) and the dev
  * fixture (its own queue with a fake transport):
- * - feeds the queue the server rows of every account once they are known (`ready`), which also forgets the queue of
- *   an account that is gone;
+ * - feeds the queue the server rows of every account while they are fresh (`fresh`: every query has answered since
+ *   the connection was last open, so rows that are not replayed yet after a reconnect are never fed; fix pass S4, M3),
+ *   which also forgets the queue of an account that is gone. The first rows after the view mounts or after `fresh`
+ *   came back are a fresh read for the queue (`setServer`'s `fresh`, review M1);
  * - gives the accounts as the person sees them (the server's characters with the unsent edits on top: the grid, the
  *   owned counts and the copy dialog's numbers all read these), which accounts have edits on their way (their rating
  *   is marked as pending: the stored value is shown until the batch lands; no client copy of the formula), and each
@@ -24,23 +27,35 @@ export type RosterEditing = {
     accounts: readonly GameAccount[];
     pendingIds: ReadonlySet<number>;
     statusOf: (accountId: number) => RosterSaveStatus;
+    /** The level a character added back gets (review M4). */
+    restoreLevelOf: (accountId: number, name: string) => number;
     set: (accountId: number, name: string, want: Want) => void;
     setMany: (accountId: number, changes: readonly (readonly [string, Want])[]) => void;
     flush: (accountId?: number) => void;
-    flushAndWait: (accountIds?: readonly number[]) => Promise<void>;
+    flushAndWait: (accountIds?: readonly number[], timeoutMs?: number) => Promise<boolean>;
+    retry: (accountId: number) => void;
+    dismissRefusal: (accountId?: number) => void;
 };
 
 export function useRosterEditing(
     store: RosterEditStore,
     accounts: readonly GameAccount[],
-    ready: boolean,
+    fresh: boolean,
 ): RosterEditing {
     const state = useSyncExternalStore(store.subscribe, store.getState);
 
+    const fedSinceFresh = useRef(false);
     useEffect(() => {
-        if (!ready) return;
-        store.syncServer(accounts.map((a) => ({ id: a.id, server: a.characters })));
-    }, [store, accounts, ready]);
+        if (!fresh) {
+            fedSinceFresh.current = false;
+            return;
+        }
+        store.syncServer(
+            accounts.map((a) => ({ id: a.id, server: a.characters })),
+            !fedSinceFresh.current,
+        );
+        fedSinceFresh.current = true;
+    }, [store, accounts, fresh]);
 
     const shown = useMemo(
         () =>
@@ -56,13 +71,20 @@ export function useRosterEditing(
     );
 
     const status = useCallback((id: number) => statusOf(state, id, store.now()), [state, store]);
+    const restoreLevelOf = useCallback(
+        (id: number, name: string) => restoreLevel(store.getState(), id, name),
+        [store],
+    );
     return {
         accounts: shown,
         pendingIds,
         statusOf: status,
+        restoreLevelOf,
         set: store.edit,
         setMany: store.editMany,
         flush: store.flush,
         flushAndWait: store.flushAndWait,
+        retry: store.retry,
+        dismissRefusal: store.dismissRefusal,
     };
 }

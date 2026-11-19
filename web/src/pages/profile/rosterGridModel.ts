@@ -7,7 +7,8 @@ import type { ElementParam, PathParam, RoleParam } from '@/lib/rosterSearch';
 /*
  * The roster grid's rules (S14.5b3; pure): the characters of the reference set as the grid shows them, the filters
  * with the Owned switch (A231 item 16), and what a click and the two group actions change (A231 item 11). A removed
- * character added again starts at E0 (the brief); the group add adds at E0 too.
+ * character added again starts at E0 once the removal was saved (the brief); an unsent removal undone gets back the
+ * level the account holds (review M4, the orchestrator's choice); the group add adds at E0.
  */
 
 export type GridCharacter = OwnedCardCharacter & {
@@ -42,23 +43,32 @@ export function gridCharacters(
         }));
 }
 
-/** The characters the filters and the Owned switch let through, in the list's order. */
+/**
+ * The characters the filters and the Owned switch let through, in the list's order. `kept`: characters toggled since
+ * the view last changed, which stay whatever the Owned switch says (fix pass S2).
+ */
 export function shownCharacters(
     all: readonly GridCharacter[],
     filters: RosterFilters,
     owned: OwnedFilter,
     ownership: Characters,
+    kept?: ReadonlySet<string>,
 ): GridCharacter[] {
     return all.filter(
         (c) =>
-            (owned === 'all' || (owned === 'owned') === ownership.has(c.name)) &&
+            (owned === 'all' ||
+                (owned === 'owned') === ownership.has(c.name) ||
+                kept?.has(c.name) === true) &&
             matchesCharacterFilters(c, filters, c.aliases),
     );
 }
 
-/** A click on the Add / Owned button: an owned character goes; one not owned comes at E0. */
-export function toggleWant(ownership: Characters, name: string): Want {
-    return ownership.has(name) ? 'removed' : 0;
+/**
+ * A click on the Add / Owned button: an owned character goes; one not owned comes at `restore` (the level the account
+ * still holds when an unsent removal is undone, review M4), else E0.
+ */
+export function toggleWant(ownership: Characters, name: string, restore = 0): Want {
+    return ownership.has(name) ? 'removed' : restore;
 }
 
 /** "Add all shown": every shown character not owned, at E0. */

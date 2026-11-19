@@ -8,7 +8,9 @@ import styles from './EidolonStepper.module.css';
  * - The two buttons are named for the character ("Lower Kafka's eidolon"), since a grid holds many steppers.
  * - At the ends a button is shown but not offered (`aria-disabled`, not `disabled`): pressing + up to E6 keeps focus
  *   on the button instead of dropping it to the page.
- * - The value is an `output` (a polite live region), so a press reads the new level out.
+ * - The value is an `output` (a polite live region), so a press reads the new level out. A caller that reads changes
+ *   out itself (the roster grid, where a rollback would make every changed stepper speak) passes `liveValue={false}`.
+ * - Touch: 32px buttons with a 44px hit area around each (review low 6).
  */
 
 export const EIDOLON_STEPPER_TEXT = {
@@ -26,6 +28,8 @@ export type EidolonStepperProps = {
     max?: number;
     /** The tile form (a little larger targets, centred). */
     size?: 'small' | 'medium';
+    /** The value reads itself out on a change (default); false when the caller announces. */
+    liveValue?: boolean;
 };
 
 export const EidolonStepper = memo(function EidolonStepper({
@@ -35,6 +39,7 @@ export const EidolonStepper = memo(function EidolonStepper({
     min = 0,
     max = 6,
     size = 'small',
+    liveValue = true,
 }: EidolonStepperProps) {
     const atMin = value <= min;
     const atMax = value >= max;
@@ -57,7 +62,9 @@ export const EidolonStepper = memo(function EidolonStepper({
             >
                 <span aria-hidden="true">−</span>
             </button>
-            <output className={styles.value}>{EIDOLON_STEPPER_TEXT.value(value)}</output>
+            <output className={styles.value} aria-live={liveValue ? undefined : 'off'}>
+                {EIDOLON_STEPPER_TEXT.value(value)}
+            </output>
             <button
                 type="button"
                 className={styles.button}

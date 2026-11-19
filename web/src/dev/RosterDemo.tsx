@@ -15,6 +15,7 @@ import {
     type RosterPanelState,
 } from '@/pages/profile/RosterAccountsPanel';
 import { RosterCharacterGrid } from '@/pages/profile/RosterCharacterGrid';
+import { ROSTER_TEXT } from '@/pages/profile/rosterText';
 import { rosterVariantsOf } from '@/pages/profile/rosterVariants';
 import { useRosterEditing } from '@/pages/profile/useRosterEditing';
 import { NotConnectedError } from '@/stdb/useReducerCall';
@@ -36,9 +37,12 @@ import { DEMO_ARCHETYPES, DEMO_CHARACTERS } from './rosterDemoData';
  *
  * Address parameters: `state` = three (default) | many (60 owned) | waiting | saved | saving (a call that never
  * returns) | paused (every call refused as too quick) | offline (no connection) | refused (a lobby lock refusal, no
- * notice) | locked (the same in a lobby, with the notice) | empty | full | long | lobby | lobbyEmpty | guest | loading |
- * failed; `chars` = loading | failed (the characters); `delete`, `chips`, `rename`, `card`, `save` = A (default) | B
- * (rosterVariants.ts). Example: `/dev/roster?state=paused&card=B&save=B`.
+ * notice) | locked (the same in a lobby, with the notice) | servererror (every call fails with an `InternalError`,
+ * fix pass M2) | empty | full | long | lobby | lobbyEmpty | guest | loading | failed; `chars` = loading | failed (the
+ * characters); `delay` = the fake call's time in ms (default 450; e.g. 4000 to make edits during a flight, fix pass
+ * S1, or to watch the sticky save line while scrolled, S5); `delete`, `chips`, `rename`, `card`, `save` = A (default)
+ * | B (rosterVariants.ts). Example: `/dev/roster?state=paused&card=B&save=B`, `/dev/roster?state=many&delay=4000`.
+ * The rows of a landed call reach the queue one render later, as in the app.
  */
 
 const DEMO_MARK = 'hsr-dev-roster-demo';
@@ -53,6 +57,7 @@ const STATES = [
     'offline',
     'refused',
     'locked',
+    'servererror',
     'empty',
     'full',
     'long',
@@ -73,19 +78,28 @@ const STARTS_WITH_EDIT: readonly DemoState[] = [
     'offline',
     'refused',
     'locked',
+    'servererror',
 ];
 
 /** 32 characters with no space (the longest name, A231 item 17; review M4). */
 const LONG_NAME = 'TrailblazerMainAccountEuropeNo01';
 
 const WAIT_MS = 450;
-const wait = () => new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+const wait = (ms = WAIT_MS) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The module's refusal shape: the app reads refusals by the error's name. */
 class DemoSenderError extends Error {
     constructor(message: string) {
         super(message);
         this.name = 'SenderError';
+    }
+}
+
+/** The SDK's server failure shape (read by name, as the app does). */
+class DemoInternalError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'InternalError';
     }
 }
 
@@ -179,8 +193,10 @@ function readParams() {
     const state = (STATES as readonly string[]).includes(raw) ? (raw as DemoState) : 'three';
     const b = (key: string) => params.get(key) === 'B';
     const chars = params.get('chars');
+    const delay = Number(params.get('delay'));
     return {
         state,
+        delay: Number.isFinite(delay) && delay > 0 ? Math.min(delay, 60_000) : WAIT_MS,
         chars: chars === 'loading' || chars === 'failed' ? chars : ('ready' as const),
         variants: rosterVariantsOf({
             delete: b('delete'),
@@ -193,7 +209,7 @@ function readParams() {
 }
 
 function DemoBody() {
-    const { state, chars, variants } = useMemo(readParams, []);
+    const { state, chars, variants, delay } = useMemo(readParams, []);
     const [accounts, setAccounts] = useState<GameAccount[]>(() => fixture(state));
     const inLobby = state === 'lobby' || state === 'lobbyEmpty' || state === 'locked';
     const lobby: RosterLobby | undefined = inLobby ? { id: 42, code: 'K7QX2' } : undefined;
@@ -211,11 +227,12 @@ function DemoBody() {
             );
         const answer = async (): Promise<void> => {
             if (state === 'saving') return new Promise<void>(() => {});
-            await wait();
+            await wait(delay);
             if (state === 'paused') throw new DemoSenderError(ROSTER_REFUSAL.tooFast);
             if (state === 'offline') throw new NotConnectedError();
             if (state === 'refused' || state === 'locked')
                 throw new DemoSenderError(LOBBY_REFUSALS.edit);
+            if (state === 'servererror') throw new DemoInternalError('out of energy');
         };
         const transport: RosterTransport = {
             upsert: async (id, items: readonly UpsertItem[]) => {
@@ -291,7 +308,8 @@ function DemoBody() {
             return null;
         },
         copy: async (source, target) => {
-            await editing.flushAndWait([source.id, target.id]);
+            if (!(await editing.flushAndWait([source.id, target.id], 10_000)))
+                return ROSTER_TEXT.copyUnsaved;
             await wait();
             if (inLobby) return LOBBY_REFUSALS.copy;
             setAccounts((list) =>
@@ -339,7 +357,10 @@ function DemoBody() {
                     variants={variants}
                     onLinkDiscord={() => {}}
                     pendingIds={editing.pendingIds}
-                    onSwitchAccount={(from) => editing.flush(from.id)}
+                    onSwitchAccount={(from) => {
+                        editing.flush(from.id);
+                        editing.dismissRefusal(from.id);
+                    }}
                     grid={(shown) => (
                         <RosterCharacterGrid
                             account={shown}
@@ -351,6 +372,8 @@ function DemoBody() {
                             now={store.now}
                             onChange={editing.set}
                             onChangeMany={editing.setMany}
+                            restoreLevelOf={editing.restoreLevelOf}
+                            onRetrySave={editing.retry}
                             onRetry={() => {}}
                             variants={variants}
                         />

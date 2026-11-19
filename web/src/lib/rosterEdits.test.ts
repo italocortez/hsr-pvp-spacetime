@@ -13,6 +13,7 @@ import {
     ROSTER_CALL_WINDOW_MS,
     ROSTER_CEILING_MS,
     ROSTER_IDLE_MS,
+    ROSTER_ROWS_WAIT_MS,
     type RosterEdits,
     requestFlush,
     retain,
@@ -194,14 +195,19 @@ describe('outcomes', () => {
         }
     });
 
-    it('no connection: kept, marked offline, sent at once when the connection is back', () => {
+    // Changed by the fix pass (S4): back online, the resend waits for the replayed rows (or ROSTER_ROWS_WAIT_MS).
+    it('no connection: kept, marked offline, sent once the connection is back and the rows are replayed', () => {
         let s = start();
         s = requestFlush(edit(s, A, 'kafka', 3, 0), A);
         s = setOnline(s, false);
         s = step(s, 0).state;
         expect(statusOf(s, A, 0)).toEqual({ kind: 'offline' });
         s = setOnline(s, true);
-        expect(step(s, 1).send).toHaveLength(1);
+        const held = step(s, 1);
+        expect(held.send).toEqual([]);
+        expect(held.wakeAt).toBe(1 + ROSTER_ROWS_WAIT_MS);
+        s = setServer(held.state, A, server({ kafka: 2, robin: 0 }), true);
+        expect(step(s, 2).send).toHaveLength(1);
     });
 
     it('a result not known (dropped in flight): kept and resent; the resend is diffed against the latest rows', () => {
@@ -216,7 +222,8 @@ describe('outcomes', () => {
         expect(step(s, 60_000).send).toEqual([]);
     });
 
-    it('a stale name (removed elsewhere, or no longer in the game list): dropped, the rest goes again at once', () => {
+    // Changed by the fix pass (S4): the rest goes once against the next rows, not at once (one call per name).
+    it('a stale name (removed elsewhere, or no longer in the game list): dropped, the rest goes again with the next rows', () => {
         let s = start();
         s = requestFlush(
             editMany(
@@ -233,6 +240,8 @@ describe('outcomes', () => {
         const sent = sendOne(s, 0);
         const stale = failureOfRefusal('Character "robin" not found on this account');
         s = failedWith(sent.state, sent.batch, stale, 0);
+        expect(step(s, 1).send).toEqual([]);
+        s = setServer(s, A, server({ kafka: 2 }));
         const again = sendOne(s, 1);
         expect(again.batch.removes).toEqual(['kafka']);
     });

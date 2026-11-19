@@ -8,6 +8,7 @@
 }
 
 .button {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -52,11 +53,18 @@
     text-align: center;
 }
 
-/* Touch screens: 32px targets (the mockup's 24px stays for a mouse). */
+/* Touch screens: 32px buttons (the mockup's 24px stays for a mouse) with a 44px hit area: 6px more on every side,
+   which reaches over the gap and the value but not the other button (review low 6). */
 @media (pointer: coarse) {
     .button {
         inline-size: 32px;
         block-size: 32px;
+
+        &::before {
+            position: absolute;
+            inset: -6px;
+            content: "";
+        }
     }
 }
 

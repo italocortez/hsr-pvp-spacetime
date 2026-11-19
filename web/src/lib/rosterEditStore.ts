@@ -4,15 +4,18 @@ import {
     type Batch,
     type Characters,
     createRosterEdits,
+    dismissRefusal,
     edit,
     editMany,
     type Failure,
     failureOfRefusal,
     forget,
-    isQuiet,
+    hasPending,
+    isAllSent,
     type RosterEdits,
     requestFlush,
     retain,
+    retry,
     setOnline,
     setServer,
     settled,
@@ -42,18 +45,26 @@ export type RosterEditStore = {
     subscribe: (listener: () => void) => () => void;
     /** The current time on the store's clock (for statuses). */
     now: () => number;
-    /** The server rows of every account the person has (others are forgotten). */
-    syncServer: (accounts: readonly { id: number; server: Characters }[]) => void;
+    /**
+     * The server rows of every account the person has (others are forgotten). `fresh`: read fresh (the view mounting,
+     * the rows replayed after a reconnect; see `setServer`).
+     */
+    syncServer: (accounts: readonly { id: number; server: Characters }[], fresh?: boolean) => void;
     edit: (accountId: number, name: string, want: Want) => void;
     /** A group action: one edit, sent at once. */
     editMany: (accountId: number, changes: readonly (readonly [string, Want])[]) => void;
     /** Sends what is unsent now (one account, or all). */
     flush: (accountId?: number) => void;
     /**
-     * Sends what is unsent now and resolves when nothing is on its way for those accounts (or after `timeoutMs`).
-     * Never rejects.
+     * Sends what is unsent now and waits (fix pass S3). Resolves true once nothing of those accounts is unsent or on
+     * its way; false when something is held back (call budget, too quick, no connection, waiting for the rows, a
+     * server failure) or after `timeoutMs`. Never rejects.
      */
-    flushAndWait: (accountIds?: readonly number[], timeoutMs?: number) => Promise<void>;
+    flushAndWait: (accountIds?: readonly number[], timeoutMs?: number) => Promise<boolean>;
+    /** "Try again" after a server failure. */
+    retry: (accountId: number) => void;
+    /** Stops showing a refusal (one account, or all). */
+    dismissRefusal: (accountId?: number) => void;
     setOnline: (online: boolean) => void;
     forget: (accountId: number) => void;
     dispose: () => void;
@@ -62,6 +73,8 @@ export type RosterEditStore = {
 /** An error of a roster call as the queue reads it. */
 export function rosterFailureOf(error: unknown): Failure {
     if (error instanceof NotConnectedError) return { kind: 'offline' };
+    // The SDK's `InternalError`, checked by name as `refusalOf` checks `SenderError` (review M2).
+    if (error instanceof Error && error.name === 'InternalError') return { kind: 'internal' };
     const refusal = refusalOf(error);
     return refusal === undefined ? { kind: 'unknown' } : failureOfRefusal(refusal);
 }
@@ -79,6 +92,9 @@ export function createRosterEditStore({
 }): RosterEditStore {
     let state = createRosterEdits(online);
     const listeners = new Set<() => void>();
+    /** `flushAndWait` checks, run after each pump (not on each publish: a settled batch is published before the
+     * pump sends the next one, review S3). */
+    const waiters = new Set<(final?: boolean) => void>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
 
@@ -98,6 +114,7 @@ export function createRosterEditStore({
         if (result.wakeAt !== null) {
             timer = setTimeout(pump, Math.max(0, result.wakeAt - now()));
         }
+        for (const check of [...waiters]) check();
     };
 
     const run = async (batch: Batch) => {
@@ -133,6 +150,14 @@ export function createRosterEditStore({
         document.addEventListener('visibilitychange', onHidden);
     }
 
+    /** true: all sent; false: held back (nothing on its way, something unsent); undefined: still sending. */
+    const verdict = (ids: readonly number[] | undefined): boolean | undefined => {
+        if (isAllSent(state, ids)) return true;
+        const list = ids ?? Object.keys(state.accounts).map(Number);
+        const flying = list.some((id) => state.accounts[id]?.inFlight);
+        return flying ? undefined : false;
+    };
+
     return {
         getState: () => state,
         subscribe: (listener) => {
@@ -142,9 +167,14 @@ export function createRosterEditStore({
             };
         },
         now,
-        syncServer: (accounts) => {
+        syncServer: (accounts, fresh = false) => {
+            // An empty list for one render (a connection swap) must not drop queues with unsent edits (review M3).
+            if (accounts.length === 0) {
+                const ids = Object.keys(state.accounts).map(Number);
+                if (ids.some((id) => hasPending(state, id))) return;
+            }
             let next = state;
-            for (const a of accounts) next = setServer(next, a.id, a.server);
+            for (const a of accounts) next = setServer(next, a.id, a.server, fresh);
             next = retain(next, new Set(accounts.map((a) => a.id)));
             publish(next);
             pump();
@@ -165,30 +195,41 @@ export function createRosterEditStore({
             if (accountIds === undefined) publish(requestFlush(state));
             else for (const id of accountIds) publish(requestFlush(state, id));
             pump();
-            if (isQuiet(state, accountIds)) return Promise.resolve();
-            return new Promise<void>((resolve) => {
-                const done = () => {
+            const first = verdict(accountIds);
+            if (first !== undefined || disposed) return Promise.resolve(first ?? false);
+            return new Promise<boolean>((resolve) => {
+                const done = (ok: boolean) => {
                     clearTimeout(limit);
-                    unsubscribe();
-                    resolve();
+                    waiters.delete(check);
+                    resolve(ok);
                 };
-                const limit = setTimeout(done, timeoutMs);
-                const listener = () => {
-                    if (isQuiet(state, accountIds)) done();
+                const check = (final?: boolean) => {
+                    const v = verdict(accountIds);
+                    if (v !== undefined || final) done(v ?? false);
                 };
-                listeners.add(listener);
-                const unsubscribe = () => listeners.delete(listener);
+                const limit = setTimeout(() => done(false), timeoutMs);
+                waiters.add(check);
             });
         },
+        retry: (accountId) => {
+            publish(retry(state, accountId));
+            pump();
+        },
+        dismissRefusal: (accountId) => publish(dismissRefusal(state, accountId)),
         setOnline: (value) => {
             publish(setOnline(state, value));
             pump();
         },
-        forget: (accountId) => publish(forget(state, accountId)),
+        forget: (accountId) => {
+            publish(forget(state, accountId));
+            pump();
+        },
         dispose: () => {
             disposed = true;
             clearTimeout(timer);
             listeners.clear();
+            for (const check of [...waiters]) check(true);
+            waiters.clear();
             if (lifecycle && typeof window !== 'undefined') {
                 window.removeEventListener('pagehide', flushNow);
                 document.removeEventListener('visibilitychange', onHidden);

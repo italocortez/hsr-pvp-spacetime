@@ -40,4 +40,28 @@ describe('SaveStateLine', () => {
         rerender(<SaveStateLine state={{ kind: 'refused', message: 'Cannot edit characters.' }} />);
         expect(region).toHaveTextContent('Cannot edit characters. Your change was undone.');
     });
+
+    // T-S14.5b3 fix pass: M2 (a server failure with Try again), low 8 ("Saved" said once, not after every batch).
+    it('a server failure shows Try again; "Saved" is kept through the next saves instead of said again', () => {
+        const onRetry = vi.fn();
+        const { rerender, container } = render(
+            <SaveStateLine state={{ kind: 'failed' }} onRetry={onRetry} />,
+        );
+        const region = screen.getByRole('status');
+        expect(container).toHaveTextContent('Not saved: the server could not save your changes.');
+        expect(region).toHaveTextContent('Not saved: the server could not save your changes.');
+        act(() => screen.getByRole('button', { name: 'Try again' }).click());
+        expect(onRetry).toHaveBeenCalledTimes(1);
+
+        rerender(<SaveStateLine state={{ kind: 'saved' }} />);
+        expect(region).toHaveTextContent('Saved');
+        const node = region.firstChild;
+        rerender(<SaveStateLine state={{ kind: 'waiting' }} />);
+        rerender(<SaveStateLine state={{ kind: 'saving' }} />);
+        expect(region).toHaveTextContent('Saved');
+        rerender(<SaveStateLine state={{ kind: 'saved' }} />);
+        // The same text node: nothing new for a screen reader to say.
+        expect(region.firstChild).toBe(node);
+        expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
 });

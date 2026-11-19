@@ -15,6 +15,9 @@ export type ProfileFrame = {
     seasonReady: boolean;
     seasonFailed: boolean;
     rosterState: 'loading' | 'ready' | 'failed';
+    /** S14.5b3 fix S4: the roster rows have answered since the connection was last open (the save queue reads them
+     * only then: after a reconnect the old rows stay until the replay lands). */
+    rosterFresh: boolean;
     ratingConfig: AccountRatingConfig | undefined;
 };
 
@@ -23,6 +26,7 @@ export const ProfileFrameContext = createContext<ProfileFrame>({
     seasonReady: false,
     seasonFailed: false,
     rosterState: 'loading',
+    rosterFresh: false,
     ratingConfig: undefined,
 });
 

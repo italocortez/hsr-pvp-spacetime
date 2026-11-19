@@ -83,6 +83,11 @@ export const ROSTER_TEXT = {
         `Added ${plural(n, 'character', 'characters')} to ${name} at E0.`,
     removedMany: (n: number, name: string) =>
         `Removed ${plural(n, 'character', 'characters')} from ${name}.`,
+    // S14.5b3 fix S2: a card kept in the list after a click that took it out of the Owned / Not owned view
+    keptAdded: 'Added',
+    keptRemoved: 'Removed',
+    // S14.5b3 fix (review low 8): a stepper press, read out once by the grid
+    eidolonSaid: (name: string, level: number) => `${name} E${level}`,
     noMatch: 'No characters match the current filters.',
     clearFilters: 'Clear filters',
     charactersLoading: 'Loading characters…',
@@ -125,6 +130,9 @@ export const ROSTER_TEXT = {
     copyConfirm: 'Copy roster',
     copying: 'Copying…',
     copied: (source: string, target: string) => `Copied ${source}’s roster into ${target}.`,
+    // S14.5b3 fix S3: the unsent character edits of the two accounts could not be saved first.
+    copyUnsaved:
+        'Your latest character changes are not saved yet, so nothing was copied. Try again once the line above the characters says “Saved”.',
 
     // Delete dialog
     deleteTitle: 'Delete this game account?',

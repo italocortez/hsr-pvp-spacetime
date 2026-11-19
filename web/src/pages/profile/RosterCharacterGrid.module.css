@@ -24,13 +24,23 @@
     container: rostergrid / inline-size;
 }
 
+/* The head with the save state stays under the app bar while the cards scroll (fix pass S5): a refusal, its rollback
+   or a pause shows wherever the person is in the list. `--shell-offset` is the app bar's height (56px on every width;
+   0 in the dev fixture, which has no bar). The page shows through a little at the edges of the band. */
 .head {
+    position: sticky;
+    inset-block-start: var(--shell-offset, 0px);
+    z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 6px 16px;
     min-block-size: 24px;
+    margin-block: -8px;
+    padding-block: 8px;
+    background: color-mix(in srgb, var(--bg-page) 94%, transparent);
+    backdrop-filter: blur(6px);
 }
 
 /* The All / Owned / Not owned switch at the end of the filter row: as wide as its words, not the whole line. */
@@ -65,6 +75,15 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+}
+
+/* Why a group action did nothing (review low 7): shown after a press, until the view changes. */
+.hint {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--text-body);
+    font-size: 12.5px;
+    text-align: end;
 }
 
 .groupButton {
@@ -130,6 +149,12 @@
     .list {
         grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
     }
+
+    /* Columns here are mostly under 260px, where an owned card puts its stepper under the name: 98px tall (measured
+       at 768 and 560; review low 10). `auto` keeps the real size once a card has rendered. */
+    .item[data-deferred][data-owned] {
+        contain-intrinsic-size: auto 98px;
+    }
 }
 
 @container rostergrid (max-width: 520px) {
@@ -142,6 +167,11 @@
 @container rostergrid (max-width: 360px) {
     .list {
         grid-template-columns: 1fr;
+    }
+
+    /* One wide column: every card is the 72px row again. */
+    .item[data-deferred][data-owned] {
+        contain-intrinsic-size: auto 72px;
     }
 }
 

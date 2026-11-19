@@ -45,6 +45,9 @@ import { useRosterEditing } from './useRosterEditing';
  * hidden or closed.
  */
 
+/** How long a copy waits for the unsent edits of its two accounts to be saved (a batch in flight is one round trip). */
+const COPY_WAIT_MS = 10_000;
+
 export function RosterView() {
     const auth = useAuth();
     const profile = useMyProfile();
@@ -54,7 +57,11 @@ export function RosterView() {
     const rows = useRows<MyRosterAccountRow>((c) => c.db.viewMyRoster, frame.rosterState);
     const stored = useMemo(() => gameAccountsFromRows(rows), [rows]);
     const queue = getRosterEditQueue();
-    const editing = useRosterEditing(queue, stored, frame.rosterState === 'ready');
+    const editing = useRosterEditing(
+        queue,
+        stored,
+        frame.rosterState === 'ready' && frame.rosterFresh,
+    );
     const lobbies = useMyLobbies();
     const current = noticeLobbyOf(lobbies);
     const lobby = useMemo(
@@ -71,7 +78,14 @@ export function RosterView() {
         return true;
     };
     useSaveBeforeLeaving([renameFlush, rosterFlush]);
-    useEffect(() => () => queue.flush(), [queue]);
+    // Leaving: what is unsent goes, and a refusal's sentence is not shown again on return (review low 3).
+    useEffect(
+        () => () => {
+            queue.flush();
+            queue.dismissRefusal();
+        },
+        [queue],
+    );
 
     const create = useReducerCall((r, uid: string, displayLabel: string) => {
         if (!r.createHsrAccount) throw new NotConnectedError();
@@ -118,12 +132,13 @@ export function RosterView() {
             rename: (account, name) => run(() => update(account, name)),
             setActive: (account) => run(() => setActive(account)),
             remove: (account) => run(() => remove(account)),
-            // Both accounts' unsent edits go first, so the copy works on what the person sees.
-            copy: (source, target) =>
-                run(async () => {
-                    await queue.flushAndWait([source.id, target.id]);
-                    await copy(source, target);
-                }),
+            // Both accounts' unsent edits go first, so the copy works on what the person sees; when they cannot be
+            // sent now (no connection, too quick, a server failure), nothing is copied and the dialog says so (fix S3).
+            copy: async (source, target) => {
+                const sent = await queue.flushAndWait([source.id, target.id], COPY_WAIT_MS);
+                if (!sent) return TEXT.copyUnsaved;
+                return run(() => copy(source, target));
+            },
         };
     }, [create, update, setActive, remove, copy, queue]);
 
@@ -146,7 +161,10 @@ export function RosterView() {
                 onLinkDiscord={(trigger) => openSignInDialog(trigger)}
                 renameFlushRef={renameFlush}
                 pendingIds={editing.pendingIds}
-                onSwitchAccount={(from) => editing.flush(from.id)}
+                onSwitchAccount={(from) => {
+                    editing.flush(from.id);
+                    editing.dismissRefusal(from.id);
+                }}
                 grid={(account) => (
                     <LiveGrid
                         account={account}
@@ -154,6 +172,8 @@ export function RosterView() {
                         now={queue.now}
                         onChange={editing.set}
                         onChangeMany={editing.setMany}
+                        restoreLevelOf={editing.restoreLevelOf}
+                        onRetrySave={editing.retry}
                         variants={variants}
                     />
                 )}
@@ -169,6 +189,8 @@ function LiveGrid({
     now,
     onChange,
     onChangeMany,
+    restoreLevelOf,
+    onRetrySave,
     variants,
 }: {
     account: GameAccount;
@@ -176,6 +198,8 @@ function LiveGrid({
     now: () => number;
     onChange: (accountId: number, name: string, want: Want) => void;
     onChangeMany: (accountId: number, changes: readonly (readonly [string, Want])[]) => void;
+    restoreLevelOf: (accountId: number, name: string) => number;
+    onRetrySave: (accountId: number) => void;
     variants: RosterVariants;
 }) {
     const ref = useReferenceSet();
@@ -199,6 +223,8 @@ function LiveGrid({
             now={now}
             onChange={onChange}
             onChangeMany={onChangeMany}
+            restoreLevelOf={restoreLevelOf}
+            onRetrySave={onRetrySave}
             onRetry={retryReferenceSet}
             variants={variants}
         />

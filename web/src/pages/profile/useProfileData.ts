@@ -12,7 +12,11 @@ import type {
 import { useMemo, useRef } from 'react';
 import { useAvatarCharacter } from '@/stdb/avatarCharacter';
 import { useStdbConnection } from '@/stdb/connectionContext';
-import { type RouteSubscriptionState, useRouteSubscriptions } from '@/stdb/useRouteSubscriptions';
+import {
+    type RouteSubscriptionState,
+    useFreshRouteSubscriptions,
+    useRouteSubscriptions,
+} from '@/stdb/useRouteSubscriptions';
 import { useRows } from '@/stdb/useRows';
 import type { ProfileFrame } from './profileFrameContext';
 import {
@@ -89,7 +93,8 @@ export function useProfileFrame(profile: MyProfileRow | undefined) {
     const accountQueries: string[] = [];
     if (verified && db?.viewMyRoster) accountQueries.push(MY_ROSTER_QUERY);
     if (verified && db?.accountRatingConfig) accountQueries.push(RATING_CONFIG_QUERY);
-    const accountSub = useRouteSubscriptions(accountQueries);
+    // With `fresh`: the roster's save queue reads rows only once they are replayed after a reconnect (S14.5b3 fix S4).
+    const accountSub = useFreshRouteSubscriptions(accountQueries);
 
     const seasons = useRows<Season>((c) => c.db.season, season.ready);
     const elo = useRows<EloConfig>((c) => c.db.eloConfigTable, mmrSub.ready);
@@ -121,6 +126,8 @@ export function useProfileFrame(profile: MyProfileRow | undefined) {
         mmr,
         /** The account card's rows (the roster view, the rating weights). */
         accountState: loadState(accountSub, profile !== undefined, undefined),
+        /** The account rows have answered since the connection was last open (not stale after a reconnect). */
+        accountFresh: profile !== undefined && accountSub.fresh,
         account,
         ratingConfig: ratingConfig[0],
     };

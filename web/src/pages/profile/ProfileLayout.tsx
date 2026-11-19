@@ -31,6 +31,7 @@ export function ProfileLayout() {
             seasonReady: frame.seasonReady,
             seasonFailed: frame.seasonFailed,
             rosterState: frame.accountState,
+            rosterFresh: frame.accountFresh,
             ratingConfig: frame.ratingConfig,
         }),
         [
@@ -38,6 +39,7 @@ export function ProfileLayout() {
             frame.seasonReady,
             frame.seasonFailed,
             frame.accountState,
+            frame.accountFresh,
             frame.ratingConfig,
         ],
     );

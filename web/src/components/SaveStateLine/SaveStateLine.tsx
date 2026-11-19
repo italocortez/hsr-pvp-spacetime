@@ -4,12 +4,14 @@ import styles from './SaveStateLine.module.css';
 
 /*
  * A one-line save state for automatic saving (S14.5b3, look A of research L4): "Saving soon", "Saving…", "Saved",
- * "Saving paused, retrying in 10 s", "Not saved yet: reconnecting", or a refusal. For every page that saves on its own
- * in batches: the profile's roster grid now (the team builder keeps its ring, `AutosaveRing`).
+ * "Saving paused, retrying in 10 s", "Not saved yet: reconnecting", a server failure with "Try again", or a refusal.
+ * For every page that saves on its own in batches: the profile's roster grid now (the team builder keeps its ring,
+ * `AutosaveRing`). Where the line sits (sticky in the roster grid, fix pass S5) is the caller's: `className`.
  *
  * The visible line is not a live region (its countdown would be read every second). A visually hidden polite region
- * says the states that matter once each: saved, paused, reconnecting, refused. "Saving soon" and "Saving…" are not
- * read out: they follow every click.
+ * says the states that matter: saved, paused, reconnecting, failed, refused. "Saving soon" and "Saving…" are not
+ * read out: they follow every click, and the region keeps its last words through them, so "Saved" is said once and
+ * not after every batch that follows (review low 8); it is said again after a problem.
  */
 
 export type SaveLineState =
@@ -19,6 +21,7 @@ export type SaveLineState =
     | { kind: 'saved' }
     | { kind: 'paused'; retryAt: number }
     | { kind: 'offline' }
+    | { kind: 'failed' }
     | { kind: 'refused'; message: string };
 
 export type SaveLineTexts = {
@@ -27,6 +30,9 @@ export type SaveLineTexts = {
     saved: string;
     paused: (seconds: number) => string;
     offline: string;
+    /** A server failure that is not a refusal: kept, sent again on "Try again". */
+    failed: string;
+    retry: string;
     /** Added after the module's sentence on a refusal. */
     refusedTail: string;
 };
@@ -37,6 +43,8 @@ export const SAVE_LINE_TEXT: SaveLineTexts = {
     saved: 'Saved',
     paused: (s) => `Saving paused, retrying in ${s} s`,
     offline: 'Not saved yet: reconnecting',
+    failed: 'Not saved: the server could not save your changes. They are kept here.',
+    retry: 'Try again',
     refusedTail: 'Your change was undone.',
 };
 
@@ -48,12 +56,15 @@ export function SaveStateLine({
     now = Date.now,
     texts: overrides,
     className,
+    onRetry,
 }: {
     state: SaveLineState;
     /** The clock the retry time is on (the queue's). */
     now?: () => number;
     texts?: Partial<SaveLineTexts>;
     className?: string;
+    /** "Try again" after a server failure (no button without it). */
+    onRetry?: () => void;
 }) {
     const texts = { ...SAVE_LINE_TEXT, ...overrides };
     const retryAt = state.kind === 'paused' ? state.retryAt : null;
@@ -92,13 +103,22 @@ export function SaveStateLine({
             line = texts.offline;
             said = texts.offline;
             break;
+        case 'failed':
+            line = texts.failed;
+            said = texts.failed;
+            break;
         case 'refused':
             line = `${state.message} ${texts.refusedTail}`;
             said = line;
             break;
     }
+    // The region's words: kept through the quiet states, cleared when there is nothing to say at all.
+    const [spoken, setSpoken] = useState('');
+    const nextSpoken = state.kind === 'idle' ? '' : said || spoken;
+    if (nextSpoken !== spoken) setSpoken(nextSpoken);
+
     const tone =
-        state.kind === 'refused'
+        state.kind === 'refused' || state.kind === 'failed'
             ? 'error'
             : state.kind === 'paused' || state.kind === 'offline'
               ? 'warning'
@@ -112,9 +132,19 @@ export function SaveStateLine({
             data-tone={tone}
         >
             <span className={styles.dot} aria-hidden="true" />
-            <span className={styles.text}>{line}</span>
+            <span className={styles.text}>
+                {line}
+                {state.kind === 'failed' && onRetry && (
+                    <>
+                        {' '}
+                        <button type="button" className={styles.retry} onClick={onRetry}>
+                            {texts.retry}
+                        </button>
+                    </>
+                )}
+            </span>
             <span className={hidden.visuallyHidden} role="status">
-                {said}
+                {nextSpoken}
             </span>
         </p>
     );

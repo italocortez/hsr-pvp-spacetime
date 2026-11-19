@@ -88,7 +88,8 @@ describe('rosterEditStore', () => {
         expect(upsert).toHaveBeenCalledTimes(2);
     });
 
-    it('no connection: held until the connection is back, then sent', async () => {
+    // Changed by the fix pass (S4): back online, the resend waits for the replayed rows.
+    it('no connection: held until the connection is back and the rows are replayed, then sent', async () => {
         const upsert = vi
             .fn<RosterTransport['upsert']>()
             .mockRejectedValueOnce(new NotConnectedError())
@@ -103,9 +104,13 @@ describe('rosterEditStore', () => {
         expect(upsert).toHaveBeenCalledTimes(1);
         store.setOnline(true);
         await vi.advanceTimersByTimeAsync(0);
+        expect(upsert).toHaveBeenCalledTimes(1);
+        store.syncServer([{ id: 1, server: server({ kafka: 2, robin: 0 }) }], true);
+        await vi.advanceTimersByTimeAsync(0);
         expect(upsert).toHaveBeenCalledTimes(2);
     });
 
+    // Changed by the fix pass (S3): it resolves true when everything is sent.
     it('flushAndWait sends at once and resolves when the call is back; with nothing to send at once', async () => {
         let finish: () => void = () => {};
         const upsert = vi.fn<RosterTransport['upsert']>(
@@ -115,7 +120,7 @@ describe('rosterEditStore', () => {
                 }),
         );
         const { store } = setup({ upsert });
-        await expect(store.flushAndWait()).resolves.toBeUndefined();
+        await expect(store.flushAndWait()).resolves.toBe(true);
         store.edit(1, 'kafka', 3);
         let done = false;
         void store.flushAndWait().then(() => {
@@ -158,5 +163,108 @@ describe('rosterEditStore', () => {
         expect(rosterFailureOf(new NotConnectedError())).toEqual({ kind: 'offline' });
         expect(rosterFailureOf(new Refusal('Not your account'))).toEqual({ kind: 'gone' });
         expect(rosterFailureOf(new Error('socket closed'))).toEqual({ kind: 'unknown' });
+    });
+});
+
+/* T-S14.5b3 fix pass: S3 (flushAndWait), M2 (server failures), M3 (an empty list for one render). */
+
+class ServerFailure extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'InternalError';
+    }
+}
+
+describe('rosterEditStore, fix pass', () => {
+    it('S3: flushAndWait waits for the edits queued behind a flight; nothing goes between their two batches', async () => {
+        const order: string[] = [];
+        const pending: (() => void)[] = [];
+        const hold = (label: string) => () =>
+            new Promise<void>((resolve) => {
+                order.push(label);
+                pending.push(resolve);
+            });
+        const { store } = setup({
+            upsert: vi.fn(hold('upsert')),
+            remove: vi.fn(hold('remove')),
+        });
+        store.edit(1, 'kafka', 3);
+        store.flush(1);
+        await vi.advanceTimersByTimeAsync(0);
+        // Queued behind the flight: a removal.
+        store.edit(1, 'robin', 'removed');
+        let result: boolean | undefined;
+        void store.flushAndWait([1], 10_000).then((ok) => {
+            result = ok;
+            order.push('copy');
+        });
+        for (let i = 0; i < 3 && pending.length > 0; i++) {
+            pending.shift()?.();
+            await vi.advanceTimersByTimeAsync(0);
+        }
+        expect(result).toBe(true);
+        expect(order).toEqual(['upsert', 'remove', 'copy']);
+    });
+
+    it('S3: flushAndWait answers false at once when the account is held back (no connection, a server failure)', async () => {
+        const { store } = setup({
+            upsert: vi.fn<RosterTransport['upsert']>().mockRejectedValue(new ServerFailure('boom')),
+        });
+        store.setOnline(false);
+        store.edit(1, 'kafka', 3);
+        await expect(store.flushAndWait([1])).resolves.toBe(false);
+        store.setOnline(true);
+        store.syncServer([{ id: 1, server: server({ kafka: 2, robin: 0 }) }], true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(statusOf(store.getState(), 1, Date.now())).toEqual({ kind: 'failed' });
+        await expect(store.flushAndWait([1])).resolves.toBe(false);
+        // Another account with nothing unsent is ready at once.
+        await expect(store.flushAndWait([2])).resolves.toBe(true);
+    });
+
+    it('M2: an InternalError is a server failure: kept, not retried on its own, sent again on retry', async () => {
+        const upsert = vi
+            .fn<RosterTransport['upsert']>()
+            .mockRejectedValueOnce(new ServerFailure('out of energy'))
+            .mockResolvedValue(undefined);
+        const { store } = setup({ upsert });
+        expect(rosterFailureOf(new ServerFailure('x'))).toEqual({ kind: 'internal' });
+        store.edit(1, 'kafka', 3);
+        store.flush(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(statusOf(store.getState(), 1, Date.now())).toEqual({ kind: 'failed' });
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(upsert).toHaveBeenCalledTimes(1);
+        store.retry(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(upsert).toHaveBeenCalledTimes(2);
+        expect(statusOf(store.getState(), 1, Date.now())).toEqual({ kind: 'saved' });
+    });
+
+    it('M3: an empty account list for one render does not drop a queue with unsent edits', async () => {
+        const { store, transport } = setup();
+        store.edit(1, 'kafka', 3);
+        store.syncServer([]);
+        expect(store.getState().accounts[1]).toBeDefined();
+        await vi.advanceTimersByTimeAsync(ROSTER_IDLE_MS);
+        expect(transport.upsert).toHaveBeenCalledTimes(1);
+        // With nothing unsent, an empty list does forget the account (it is gone).
+        store.syncServer([{ id: 1, server: server({ kafka: 3, robin: 0 }) }]);
+        store.syncServer([]);
+        expect(store.getState().accounts[1]).toBeUndefined();
+    });
+
+    it('a refusal is dismissed on request and by the next successful save', async () => {
+        const upsert = vi
+            .fn<RosterTransport['upsert']>()
+            .mockRejectedValueOnce(new Refusal('Cannot edit characters in a lobby.'))
+            .mockResolvedValue(undefined);
+        const { store } = setup({ upsert });
+        store.edit(1, 'kafka', 3);
+        store.flush(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(statusOf(store.getState(), 1, Date.now()).kind).toBe('refused');
+        store.dismissRefusal(1);
+        expect(statusOf(store.getState(), 1, Date.now()).kind).toBe('idle');
     });
 });

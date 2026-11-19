@@ -25,14 +25,20 @@
         border-color: rgba(126, 112, 224, 0.4);
     }
 
-    &:not([data-owned]) {
-        opacity: 0.55;
+    /* Kept in a list it no longer fits (the roster grid's Owned switch, fix pass S2): a dashed edge with the note. */
+    &[data-changed] {
+        border-style: dashed;
+        border-color: var(--border-strong);
     }
+}
 
-    &:not([data-owned]):hover,
-    &:not([data-owned]):focus-within {
-        opacity: 0.9;
-    }
+.note {
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
 }
 
 .portrait {
@@ -126,11 +132,15 @@
 }
 
 .toggle {
+    position: relative;
+    /* At least 24px tall for a mouse (review low 6). */
+    min-block-size: 24px;
     padding: 4px 10px;
     border: 1px solid var(--border-subtle);
     border-radius: 6px;
     background: var(--bg-elevated);
-    color: var(--text-muted);
+    /* Mist, not ash: ash on the elevated box is under 4.5:1 (review low 9). */
+    color: var(--text-body);
     font-family: var(--font-primary);
     font-size: 9.5px;
     font-weight: 600;
@@ -163,6 +173,10 @@
     display: flex;
 }
 
+.tileSteps {
+    display: contents;
+}
+
 /* The content box: a card under about 260px wide (the grid's 196px and 168px columns). */
 @container ownedcard (max-width: 239px) {
     .portrait {
@@ -179,9 +193,16 @@
     }
 }
 
+/* Touch: a 32px button with a 44px tall hit area around it (the card's 8px padding holds the extra). */
 @media (pointer: coarse) {
     .toggle {
         min-block-size: 32px;
+
+        &::before {
+            position: absolute;
+            inset: -6px -2px;
+            content: "";
+        }
     }
 }
 
@@ -229,6 +250,23 @@
         justify-content: space-between;
         flex-wrap: wrap;
         min-block-size: 26px;
+    }
+}
+
+/* Not owned: the portrait is dimmed as the mockup's 55% card, the text is not (at least 4.5:1, review low 9). */
+.card:not([data-owned]) {
+    & .portrait {
+        opacity: 0.55;
+        transition: opacity var(--duration-fast) var(--ease-out);
+    }
+
+    & .name {
+        color: var(--text-body);
+    }
+
+    &:hover .portrait,
+    &:focus-within .portrait {
+        opacity: 0.9;
     }
 }
 

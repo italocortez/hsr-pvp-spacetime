@@ -34,6 +34,29 @@ describe('OwnedCharacterCard', () => {
         expect(onToggle).toHaveBeenCalledWith('kafka');
     });
 
+    // T-S14.5b3 fix pass: review test gap 8, lows 5 and 8, S2's mark.
+    it.each(['row', 'tile'] as const)(
+        'look %s: when the stepper goes while it has focus (a rollback), focus moves to the button',
+        async (look) => {
+            const user = userEvent.setup();
+            const { props } = card(look, 0);
+            const { rerender } = render(<OwnedCharacterCard {...props} />);
+            await user.click(screen.getByRole('button', { name: 'Raise Kafka’s eidolon' }));
+            expect(screen.getByRole('button', { name: 'Raise Kafka’s eidolon' })).toHaveFocus();
+            rerender(<OwnedCharacterCard {...props} eidolon={undefined} />);
+            expect(screen.getByRole('button', { name: 'Add Kafka' })).toHaveFocus();
+        },
+    );
+
+    it('the marks carry their names; the value is not live (the caller reads changes out); a change note shows', () => {
+        const { props } = card('row', 2);
+        render(<OwnedCharacterCard {...props} changeNote="Added" />);
+        expect(screen.getByRole('img', { name: 'Lightning' })).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: 'Nihility' })).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'off');
+        expect(screen.getByText('Added')).toBeInTheDocument();
+    });
+
     it.each(['row', 'tile'] as const)('look %s: Owned, with the stepper', async (look) => {
         const user = userEvent.setup();
         const { props, onEidolon } = card(look, 2);

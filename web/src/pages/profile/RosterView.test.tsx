@@ -1,7 +1,7 @@
 import type { MyLobbyListRow, MyRosterAccountRow, Season } from '@bindings/types';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { SenderError } from 'spacetimedb';
+import { InternalError, SenderError } from 'spacetimedb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setConnectionStatus } from '@/stdb/connectionStatus';
 import { LAYER0_QUERIES } from '@/stdb/layer0';
@@ -897,11 +897,11 @@ describe('/profile/roster: the character grid', () => {
             ),
         );
         await waitFor(() => expect(reducers.batchRemoveCharacters).toHaveBeenCalledTimes(1));
-        // The mock's rows never change: the added Clara and Huohuo are not on its server, so only Acheron and Pela
-        // are left to remove, in one call.
+        // Changed by the fix pass (S1): the add of Clara and Huohuo landed (its call resolved) though the mock's rows
+        // never show it, so the removal carries them too, in one call.
         expect(reducers.batchRemoveCharacters).toHaveBeenCalledWith({
             hsrAccountId: 1,
-            characterNamesJson: JSON.stringify(['acheron', 'pela']),
+            characterNamesJson: JSON.stringify(['acheron', 'clara', 'huohuo', 'pela']),
         });
     });
 
@@ -977,5 +977,100 @@ describe('/profile/roster: the character grid', () => {
         expect(await screen.findAllByText(`${LOCK} Your change was undone.`)).not.toHaveLength(0);
         expect(screen.getByRole('button', { name: 'Add Clara' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Add Huohuo' })).toBeInTheDocument();
+    });
+});
+
+/*
+ * T-S14.5b3 fix pass: S2 (a toggled card stays under Owned / Not owned, focus kept), S3 (a copy waits for the unsent
+ * edits and does not run without them), M2 (a server failure with Try again), M4 (an unsent removal undone keeps the
+ * level), low 3 (the refusal is not shown after an account switch), low 7 (why a group action did nothing), low 8
+ * (a stepper press is read out once by the grid).
+ */
+describe('/profile/roster: the character grid, fix pass', () => {
+    it('S2: under Not owned an added card stays, marked, with its stepper and the focus; a filter change lets it go', async () => {
+        const user = userEvent.setup();
+        await gridSetup();
+        const ownership = screen.getByRole('group', { name: 'Ownership' });
+        await user.click(within(ownership).getByRole('button', { name: 'Not owned' }));
+        await user.click(screen.getByRole('button', { name: 'Add Clara' }));
+        const owned = screen.getByRole('button', { name: 'Owned Clara, remove' });
+        expect(owned).toHaveFocus();
+        expect(screen.getByText('Added')).toBeInTheDocument();
+        // The counts: three owned now, and the kept card is one of the two in the list.
+        expect(screen.getByText('3 / 4 owned · 2 shown')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Raise Clara’s eidolon' }));
+        expect(screen.getByRole('group', { name: 'Clara eidolon' })).toHaveTextContent('E1');
+        expect(screen.getByText('Clara E1')).toBeInTheDocument();
+        await user.click(within(ownership).getByRole('button', { name: 'All' }));
+        await user.click(within(ownership).getByRole('button', { name: 'Not owned' }));
+        expect(screen.queryByRole('button', { name: 'Owned Clara, remove' })).toBeNull();
+    });
+
+    it('S2: under Owned a removal by mistake stays in place and can be undone with its level (M4)', async () => {
+        const user = userEvent.setup();
+        await gridSetup();
+        const ownership = screen.getByRole('group', { name: 'Ownership' });
+        await user.click(within(ownership).getByRole('button', { name: 'Owned' }));
+        await user.click(screen.getByRole('button', { name: 'Owned Acheron, remove' }));
+        expect(screen.getByRole('button', { name: 'Add Acheron' })).toHaveFocus();
+        expect(screen.getByText('Removed')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Add Acheron' }));
+        // Acheron is E1 on the server: the undone removal keeps it, not E0.
+        expect(screen.getByRole('group', { name: 'Acheron eidolon' })).toHaveTextContent('E1');
+        expect(screen.queryByText('Removed')).toBeNull();
+    });
+
+    it('S3: a copy that cannot send the unsent edits first copies nothing and says why', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        reducers.batchUpsertCharacters.mockRejectedValue(new InternalError('out of energy'));
+        await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
+        await user.click(screen.getByRole('button', { name: 'Copy roster from…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        expect(
+            await within(dialog).findByText(/Your latest character changes are not saved yet/),
+        ).toBeInTheDocument();
+        expect(reducers.migrateRoster).not.toHaveBeenCalled();
+    });
+
+    it('M2: a server failure says so with Try again, which sends the edits again', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        reducers.batchUpsertCharacters.mockRejectedValueOnce(new InternalError('out of energy'));
+        await user.click(screen.getByRole('button', { name: 'Add all shown (2)' }));
+        const retry = await screen.findByRole('button', { name: 'Try again' });
+        expect(screen.queryByText('Not saved yet: reconnecting')).toBeNull();
+        // The edits stay on screen.
+        expect(screen.getByRole('button', { name: 'Owned Clara, remove' })).toBeInTheDocument();
+        await user.click(retry);
+        await waitFor(() => expect(reducers.batchUpsertCharacters).toHaveBeenCalledTimes(2));
+        expect(await screen.findAllByText('Saved')).not.toHaveLength(0);
+    });
+
+    it('low 3: a refusal is not shown again after another account is shown and this one comes back', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        reducers.batchUpsertCharacters.mockRejectedValueOnce(new SenderError(LOCK));
+        await user.click(screen.getByRole('button', { name: 'Add all shown (2)' }));
+        expect(await screen.findAllByText(`${LOCK} Your change was undone.`)).not.toHaveLength(0);
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        await screen.findByRole('list', { name: 'Characters of Alt' });
+        await user.click(screen.getByRole('radio', { name: /Main/ }));
+        await screen.findByRole('list', { name: 'Characters of Main' });
+        expect(screen.queryByText(`${LOCK} Your change was undone.`)).toBeNull();
+    });
+
+    it('low 7: a group action with nothing to do says why in view', async () => {
+        const user = userEvent.setup();
+        await gridSetup();
+        const ownership = screen.getByRole('group', { name: 'Ownership' });
+        await user.click(within(ownership).getByRole('button', { name: 'Owned' }));
+        const addAll = screen.getByRole('button', { name: 'Add all shown (0)' });
+        expect(addAll).toHaveAccessibleDescription('Every character shown is owned already.');
+        await user.click(addAll);
+        expect(
+            screen.getByText('Every character shown is owned already.', { selector: 'p' }),
+        ).toBeVisible();
     });
 });
