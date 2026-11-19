@@ -7,7 +7,8 @@ import styles from './ChartTooltip.module.css';
  *
  * Placement: absolutely placed in the nearest positioned ancestor (the chart's plot or frame), centred on `x` and
  * kept inside that ancestor's width; above the point at `top` (its bottom edge 10px over it) or below it; or beside
- * `x` on the left or right (a line chart, so the box never covers the dots on its crosshair).
+ * `x` on the left or right (a line chart, so the box never covers the dots on its crosshair). Beside placements move
+ * above the plot when the chart is 520px wide or less, where a box beside the crosshair would cover the plot.
  */
 
 export type ChartTipRow = {

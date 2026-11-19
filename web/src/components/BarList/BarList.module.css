@@ -8,6 +8,7 @@
  *   --chart-row-h      a row's height (34px)
  *   --chart-name-w     the name column (8.25rem; 6rem under 420px of chart width)
  *   --chart-value-w    room for the value past a bar (3.5rem)
+ * Set by the component: --zero (0's place on the scale, percent), --steps, --visible-rows, --placeholder-rows.
  */
 
 .chart {
@@ -65,7 +66,7 @@
 }
 
 .row[data-active] {
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--_active);
 }
 
 .name {
@@ -98,11 +99,11 @@
     background-size: calc((100% - 1px) / var(--steps)) 100%;
 }
 
-/* The centre line of a diverging list. */
+/* The centre line of a diverging list, at 0's place on the scale (`--zero`, percent; 50 for a symmetric range). */
 .chart[data-diverging] .track::before {
     position: absolute;
     inset-block: 0;
-    inset-inline-start: 50%;
+    inset-inline-start: calc(var(--zero) * 1%);
     border-inline-start: 1px solid var(--_axis);
     content: "";
 }
@@ -121,17 +122,14 @@
         filter var(--duration-fast) var(--ease-out);
 }
 
-.chart[data-diverging] .bar {
-    inline-size: calc(var(--share) * 50%);
-}
-
+/* Diverging: `--share` is the bar's part of the whole track, from the centre line. */
 .chart[data-diverging] .bar[data-sign="positive"] {
-    inset-inline-start: 50%;
+    inset-inline-start: calc(var(--zero) * 1%);
     background: var(--_positive);
 }
 
 .chart[data-diverging] .bar[data-sign="negative"] {
-    inset-inline: auto 50%;
+    inset-inline: auto calc((100 - var(--zero)) * 1%);
     border-radius: 4px 0 0 4px;
     background: var(--_negative);
 }
@@ -144,7 +142,7 @@
 .zero {
     position: absolute;
     inset-block-start: calc(50% - var(--bar-h) / 2);
-    inset-inline-start: calc(50% - 1px);
+    inset-inline-start: calc(var(--zero) * 1% - 1px);
     inline-size: 2px;
     block-size: var(--bar-h);
     background: var(--_neutral);
@@ -164,11 +162,11 @@
 }
 
 .chart[data-diverging] .value[data-sign="positive"] {
-    inset-inline-start: calc(50% + var(--share) * 50% + 6px);
+    inset-inline-start: calc(var(--zero) * 1% + var(--share) * 100% + 6px);
 }
 
 .chart[data-diverging] .value[data-sign="negative"] {
-    inset-inline: auto calc(50% + var(--share) * 50% + 6px);
+    inset-inline: auto calc((100 - var(--zero)) * 1% + var(--share) * 100% + 6px);
 }
 
 .axis {
@@ -196,7 +194,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-block-size: calc(4 * var(--row-h));
+    /* The placeholder rows, plus the axis row (its 6px gap and 1.1rem) when the list has ticks. */
+    block-size: calc(var(--placeholder-rows) * var(--row-h));
     margin: 0;
     color: var(--text-muted);
     font-family: var(--font-primary);
@@ -205,6 +204,10 @@
     letter-spacing: 0.1em;
     text-align: center;
     text-transform: uppercase;
+}
+
+.empty[data-ticks] {
+    block-size: calc(var(--placeholder-rows) * var(--row-h) + 6px + 1.1rem);
 }
 
 @container (max-width: 420px) {

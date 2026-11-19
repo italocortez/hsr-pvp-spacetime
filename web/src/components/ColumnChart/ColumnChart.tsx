@@ -7,6 +7,7 @@ import {
     toPercent,
     zeroRange,
 } from '@/lib/chartTicks';
+import { useChartMotion } from '@/lib/useChartMotion';
 import { useChartTip } from '@/lib/useChartTip';
 import theme from '@/styles/chartTheme.module.css';
 import styles from './ColumnChart.module.css';
@@ -19,6 +20,12 @@ import styles from './ColumnChart.module.css';
  * Markup: an ordered list of buttons, one per column, named by the column's sentence ("Match 12, MoC: +14 MMR");
  * the drawing is hidden from assistive technology. One Tab stop (a roving tabindex): Left, Right, Home and End move
  * between columns. Hover, focus or a tap shows the tooltip; Escape hides it.
+ *
+ * Supported count: up to about 30 columns (the research's recent form is 18). The slots share the plot's width with
+ * no minimum, so at 320px 30 columns are about 7px each; more need a page-side cut (the last N) first.
+ *
+ * No data yet (`loading`) and no data (`empty`) keep the drawn chart's frame with a line of text in the plot, so
+ * nothing below moves when the rows arrive. A value that is not a finite number draws as 0.
  */
 
 export type ColumnItem = {
@@ -34,6 +41,9 @@ export type ColumnChartProps = {
     label: string;
     columns: readonly ColumnItem[];
     empty: string;
+    /** The data has not arrived yet: the frame with `loadingText` in place of the columns. */
+    loading?: boolean;
+    loadingText?: string;
     /** The value axis; by default symmetric around 0 when a value is negative, else from 0. */
     range?: ChartRange;
     /** Tick labels ("+20", "−20"). */
@@ -44,8 +54,10 @@ export type ColumnChartProps = {
 
 export function ColumnChart({
     label,
-    columns,
+    columns: given,
     empty,
+    loading = false,
+    loadingText = 'Loading…',
     range,
     formatTick = formatNumber,
     motion = true,
@@ -55,6 +67,12 @@ export function ColumnChart({
     const buttons = useRef(new Map<string, HTMLButtonElement>());
     const tip = useChartTip<string>(rootRef);
     const [focusKey, setFocusKey] = useState<string | null>(null);
+    const columns = useMemo(
+        () =>
+            loading ? [] : given.map((c) => (Number.isFinite(c.value) ? c : { ...c, value: 0 })),
+        [given, loading],
+    );
+    const animate = useChartMotion(motion, columns.length > 0);
 
     const scale = useMemo(() => {
         if (range) return range;
@@ -102,10 +120,18 @@ export function ColumnChart({
         <div
             ref={rootRef}
             className={`${theme.chartTheme} ${styles.chart} ${className ?? ''}`}
-            data-motion={motion ? '' : undefined}
+            data-motion={animate ? '' : undefined}
+            aria-busy={loading || undefined}
         >
             {columns.length === 0 ? (
-                <p className={styles.empty}>{empty}</p>
+                <div className={styles.frame}>
+                    <div className={styles.yAxis} aria-hidden="true" />
+                    <div className={styles.plot}>
+                        <p className={styles.message} data-loading={loading ? '' : undefined}>
+                            {loading ? loadingText : empty}
+                        </p>
+                    </div>
+                </div>
             ) : (
                 <div className={styles.frame}>
                     <div className={styles.yAxis} aria-hidden="true">
@@ -158,10 +184,10 @@ export function ColumnChart({
                                             }}
                                             onFocus={() => {
                                                 setFocusKey(c.key);
-                                                tip.show(c.key);
+                                                tip.show(c.key, true);
                                             }}
                                             onBlur={() => tip.clear(c.key)}
-                                            onClick={() => tip.show(c.key)}
+                                            onClick={() => tip.show(c.key, true)}
                                             onKeyDown={(e) => onKeyDown(e, index)}
                                         >
                                             <span

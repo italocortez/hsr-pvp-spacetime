@@ -13,6 +13,9 @@
  *   --chart-positive  gains, favourable sides
  *   --chart-negative  losses, unfavourable sides
  *   --chart-neutral   a value of 0 in a signed chart
+ *   --chart-active    the background of the hovered or focused row or column
+ *   --chart-tip-edge  the tooltip's border
+ *   --chart-tip-shadow the tooltip's shadow
  *   --chart-plot-h    the plot's height (each chart has its own default)
  */
 
@@ -26,6 +29,9 @@
     --_positive: var(--chart-positive, var(--color-success));
     --_negative: var(--chart-negative, var(--color-error));
     --_neutral: var(--chart-neutral, var(--color-ash));
+    --_active: var(--chart-active, rgba(255, 255, 255, 0.03));
+    --_tip-edge: var(--chart-tip-edge, rgba(255, 255, 255, 0.1));
+    --_tip-shadow: var(--chart-tip-shadow, 0 18px 40px -18px rgba(0, 0, 0, 0.85));
 }
 
 @media (forced-colors: active) {

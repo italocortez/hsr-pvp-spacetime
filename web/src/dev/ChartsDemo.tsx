@@ -23,7 +23,8 @@ import {
 /*
  * Dev only (S14.5d1): the six profile charts on the shared chart parts with made-up data, and the switches for the
  * user's look questions (tmp/profile/research-charts.md section 6): L3 mode colours, L5 bar colours, L6 line shape,
- * L7 motion. Opened at `/dev/charts` on the dev server: main.tsx renders it in place of the app behind
+ * L7 motion. The defaults are the user's rulings (A232: L3 A, L5 A, L6 A, L7 A); the other options stay for
+ * comparison. "Loading" shows every chart's loading state over the heavy data. Opened at `/dev/charts` on the dev server: main.tsx renders it in place of the app behind
  * `import.meta.env.DEV`, so a production build drops it (its marker `hsr-dev-chart-demo` must not appear in
  * web/dist, check:patterns gate 3). No connection, no subscription. The switches live in the address
  * (`?data=heavy&l3=B&l5=B&l6=A&l7=A`), so a screenshot can be taken of any combination.
@@ -31,12 +32,19 @@ import {
 
 const DEMO_MARK = 'hsr-dev-chart-demo';
 
-type Choice = { data: DemoData; l3: 'A' | 'B' | 'C'; l5: 'A' | 'B'; l6: 'A' | 'B'; l7: 'A' | 'B' };
+type Choice = {
+    data: DemoData | 'loading';
+    l3: 'A' | 'B' | 'C';
+    l5: 'A' | 'B';
+    l6: 'A' | 'B';
+    l7: 'A' | 'B';
+};
 
-const DEFAULTS: Choice = { data: 'heavy', l3: 'B', l5: 'B', l6: 'A', l7: 'A' };
+/** The user's rulings are the defaults (A232: mockup colours for lines and bars, smooth lines, motion on). */
+const DEFAULTS: Choice = { data: 'heavy', l3: 'A', l5: 'A', l6: 'A', l7: 'A' };
 
 const OPTIONS = {
-    data: ['light', 'heavy', 'edge', 'empty'],
+    data: ['light', 'heavy', 'edge', 'empty', 'loading'],
     l3: ['A', 'B', 'C'],
     l5: ['A', 'B'],
     l6: ['A', 'B'],
@@ -125,7 +133,9 @@ export default function ChartsDemo() {
             if (key === 'l7' || key === 'l6' || key === 'data') setRun((r) => r + 1);
         };
 
-    const { data } = choice;
+    // "Loading": the heavy data behind each chart's `loading` state (the frame must match the drawn one).
+    const loading = choice.data === 'loading';
+    const data: DemoData = loading ? 'heavy' : (choice.data as DemoData);
     const motion = choice.l7 === 'A';
     const shape = choice.l6 === 'A' ? 'smooth' : 'straight';
     const points = ratingPoints(data);
@@ -152,6 +162,7 @@ export default function ChartsDemo() {
                             ['heavy', 'Heavy'],
                             ['edge', 'Edge'],
                             ['empty', 'Empty'],
+                            ['loading', 'Loading'],
                         ])}
                     />
                     <SegmentedControl
@@ -216,6 +227,7 @@ export default function ChartsDemo() {
                         tipTitle={(p) => (p.key === 'start' ? 'Start' : `Match ${p.label}`)}
                         shape={shape}
                         motion={motion}
+                        loading={loading}
                     />
                 </ChartCard>
                 {data === 'edge' && (
@@ -228,6 +240,7 @@ export default function ChartsDemo() {
                             empty="No ranked matches this season yet."
                             shape={shape}
                             motion={motion}
+                            loading={loading}
                         />
                     </ChartCard>
                 )}
@@ -242,6 +255,7 @@ export default function ChartsDemo() {
                         empty="No ranked matches this season yet."
                         formatTick={signed}
                         motion={motion}
+                        loading={loading}
                     />
                 </ChartCard>
                 <ChartCard
@@ -263,6 +277,7 @@ export default function ChartsDemo() {
                         color="var(--demo-bar-top)"
                         maxVisibleRows={8}
                         motion={motion}
+                        loading={loading}
                     />
                 </ChartCard>
                 <ChartCard
@@ -285,6 +300,7 @@ export default function ChartsDemo() {
                         formatTick={(v) => `${50 + v}%`}
                         maxVisibleRows={8}
                         motion={motion}
+                        loading={loading}
                     />
                 </ChartCard>
                 <ChartCard
@@ -306,6 +322,7 @@ export default function ChartsDemo() {
                         color="var(--demo-bar-banned)"
                         maxVisibleRows={8}
                         motion={motion}
+                        loading={loading}
                     />
                 </ChartCard>
                 <ChartCard
@@ -327,6 +344,7 @@ export default function ChartsDemo() {
                         color="var(--demo-bar-faced)"
                         maxVisibleRows={8}
                         motion={motion}
+                        loading={loading}
                     />
                 </ChartCard>
             </div>

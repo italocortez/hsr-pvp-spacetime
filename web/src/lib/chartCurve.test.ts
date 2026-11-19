@@ -61,6 +61,44 @@ describe('monotoneSegments', () => {
         expect(flat).toMatchObject({ c1y: 40, c2y: 40 });
     });
 
+    it("matches d3-shape's curveMonotoneX control points, the ends included", () => {
+        /*
+         * Reference worked by hand from d3-shape src/curve/monotone.js (v3): slope3 (inner tangent)
+         * `(sign(s0) + sign(s1)) * min(|s0|, |s1|, 0.5 * |p|)` with `p = (s0 * h1 + s1 * h0) / (h0 + h1)`;
+         * slope2 (end tangent) `h ? (3 * (y1 - y0) / h - t) / 2 : t`; point() puts the control points at
+         * `x0 + dx, y0 + dx * t0` and `x1 - dx, y1 - dx * t1` with `dx = (x1 - x0) / 3`.
+         * Points (0,0) (1,10) (2,30) (3,35): t1 = min(10, 20, 7.5) * 2 = 15, t2 = min(20, 5, 6.25) * 2 = 10,
+         * t0 = (3 * 10 - 15) / 2 = 7.5, t3 = (3 * 5 - 10) / 2 = 2.5.
+         */
+        const segments = monotoneSegments([
+            { x: 0, y: 0 },
+            { x: 1, y: 10 },
+            { x: 2, y: 30 },
+            { x: 3, y: 35 },
+        ]);
+        const expected = [
+            [2.5, 5],
+            [15, 80 / 3],
+            [100 / 3, 35 - 2.5 / 3],
+        ];
+        segments.forEach((s, i) => {
+            expect(s.c1x).toBeCloseTo(i + 1 / 3, 9);
+            expect(s.c2x).toBeCloseTo(i + 2 / 3, 9);
+            expect(s.c1y).toBeCloseTo(expected[i]?.[0] as number, 9);
+            expect(s.c2y).toBeCloseTo(expected[i]?.[1] as number, 9);
+        });
+        // The review's case: 80, 40, 40, 40 has a flat inner tangent, so the first tangent is
+        // 3 * (-40) / 2 = -60 (not -120): the first control point sits a third of the way down, at 60.
+        const [first] = monotoneSegments([
+            { x: 0, y: 80 },
+            { x: 1, y: 40 },
+            { x: 2, y: 40 },
+            { x: 3, y: 40 },
+        ]);
+        expect(first?.c1y).toBeCloseTo(60, 9);
+        expect(first?.c2y).toBeCloseTo(40, 9);
+    });
+
     it('two points make a straight segment; fewer make none', () => {
         const [s] = monotoneSegments(pts([10, 30]));
         expect(sample(s as CubicSegment, 0.5)).toBeCloseTo(20);

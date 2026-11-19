@@ -1,9 +1,12 @@
+import { memo } from 'react';
 import hidden from '@/styles/visuallyHidden.module.css';
 
 /*
  * A chart's text alternative (S14.5d1, from the reverted S14.5c wrapper): every value as a visually hidden table,
  * built from the same model as the drawing. `columns[0]` heads the row header column; each row's `cells[0]` is its
  * row header. The caller's root must be positioned (the hidden box is placed against it, visuallyHidden.module.css).
+ * Memoised: a chart re-renders on every hover step, the table only when its model changes (keep the model in a
+ * `useMemo`).
  */
 
 export type ChartTableModel = {
@@ -11,15 +14,23 @@ export type ChartTableModel = {
     rows: readonly { key: string; cells: readonly string[] }[];
 };
 
-export function ChartTable({ caption, table }: { caption: string; table: ChartTableModel }) {
+export const ChartTable = memo(function ChartTable({
+    caption,
+    table,
+}: {
+    caption: string;
+    table: ChartTableModel;
+}) {
     if (table.rows.length === 0) return null;
     return (
         <table className={hidden.visuallyHidden}>
             <caption>{caption}</caption>
             <thead>
                 <tr>
-                    {table.columns.map((c) => (
-                        <th key={c} scope="col">
+                    {table.columns.map((c, i) => (
+                        // Columns are fixed per table and two series may share a label: keys by place.
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the column order is the identity
+                        <th key={i} scope="col">
                             {c}
                         </th>
                     ))}
@@ -28,13 +39,14 @@ export function ChartTable({ caption, table }: { caption: string; table: ChartTa
             <tbody>
                 {table.rows.map((row) => (
                     <tr key={row.key}>
-                        {table.columns.map((column, i) =>
+                        {table.columns.map((_, i) =>
                             i === 0 ? (
-                                <th key={column} scope="row">
+                                <th key="head" scope="row">
                                     {row.cells[i]}
                                 </th>
                             ) : (
-                                <td key={column}>{row.cells[i]}</td>
+                                // biome-ignore lint/suspicious/noArrayIndexKey: the column order is the identity
+                                <td key={i}>{row.cells[i]}</td>
                             ),
                         )}
                     </tr>
@@ -42,4 +54,4 @@ export function ChartTable({ caption, table }: { caption: string; table: ChartTa
             </tbody>
         </table>
     );
-}
+});

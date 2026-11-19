@@ -60,7 +60,8 @@
 .plot {
     position: relative;
     block-size: var(--plot-h);
-    touch-action: pan-y;
+    /* A sideways drag scrubs the points; a vertical drag scrolls the page and a pinch zooms it. */
+    touch-action: pan-y pinch-zoom;
 
     &:focus-visible {
         outline: 2px solid var(--border-focus);
@@ -195,11 +196,22 @@
     }
 }
 
-.empty {
+/* Without end labels nothing sits right of the plot: the last label ends at the plot's edge instead of overhanging. */
+.chart:not([data-end-labels]) .xTick[data-last] {
+    translate: -100% 0;
+}
+
+/* Empty and loading: the drawn chart's frame (legend row, plot height, x axis row) with a line of text in the plot. */
+.placeholder {
+    visibility: hidden;
+}
+
+.message {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    block-size: var(--chart-plot-h, 210px);
     margin: 0;
     color: var(--text-muted);
     font-family: var(--font-primary);

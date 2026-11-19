@@ -47,9 +47,10 @@ function ticksOf(min: number, max: number, step: number): number[] {
 /**
  * A range around [min, max] with at most `maxTicks` grid lines (counting both bounds): the bounds are the multiples
  * of the step just outside the data. Equal min and max (one value, a flat line) get a step of air on each side, so
- * the line sits in the middle. Swapped or missing bounds are tolerated.
+ * the line sits in the middle. Swapped or missing bounds are tolerated. `minStep` is the smallest step allowed: 1 for
+ * whole-number data, so ratings 1,000 and 1,002 never get a "1,000.5" grid line.
  */
-export function niceRange(min: number, max: number, maxTicks = 5): ChartRange {
+export function niceRange(min: number, max: number, maxTicks = 5, minStep = 0): ChartRange {
     let lo = Math.min(min, max);
     let hi = Math.max(min, max);
     if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
@@ -62,7 +63,7 @@ export function niceRange(min: number, max: number, maxTicks = 5): ChartRange {
         lo -= pad;
         hi += pad;
     }
-    let step = niceStep((hi - lo) / intervals);
+    let step = Math.max(niceStep((hi - lo) / intervals), minStep);
     let start = Math.floor(lo / step + 1e-9) * step;
     let end = Math.ceil(hi / step - 1e-9) * step;
     // Snapping both bounds outward can add an interval; take the next step up until it fits.
@@ -132,10 +133,10 @@ export function pickTickIndices(count: number, maxLabels: number): number[] {
 
 const grouped = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
-/** "1,412"; "−7" with a real minus sign. */
+/** "1,412"; "−7" with a real minus sign; a negative that rounds to zero is "0", never "−0". */
 export function formatNumber(n: number): string {
     const text = grouped.format(Math.abs(n));
-    return n < 0 ? `−${text}` : text;
+    return n < 0 && /[1-9]/.test(text) ? `−${text}` : text;
 }
 
 /** "+12", "−7", "0". */

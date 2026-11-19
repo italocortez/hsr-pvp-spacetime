@@ -19,10 +19,10 @@
     box-sizing: border-box;
     inline-size: var(--tip-w);
     padding: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--_tip-edge);
     border-radius: 8px;
     background: var(--color-graphite);
-    box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+    box-shadow: var(--_tip-shadow);
     translate: 0 calc(-100% - 10px);
     pointer-events: none;
 }
@@ -44,6 +44,25 @@
         calc(100% - var(--tip-w))
     );
     translate: 0 0;
+}
+
+/*
+ * A narrow line chart (520px of chart width or less, the line chart's own narrow step): beside the crosshair the box
+ * would cover most of the plot, so it sits above the plot instead (over the legend row and, when tall, the card's
+ * head), centred on the crosshair and kept inside the plot's width. The plot stays in view under the finger.
+ */
+@container (max-width: 520px) {
+    .tip:is([data-placement="left"], [data-placement="right"]) {
+        --tip-w: min(10.5rem, 100%);
+
+        inset-block: auto calc(100% + 8px);
+        inset-inline-start: clamp(
+            0px,
+            calc(var(--tip-x) - var(--tip-w) / 2),
+            calc(100% - var(--tip-w))
+        );
+        translate: 0 0;
+    }
 }
 
 .title {

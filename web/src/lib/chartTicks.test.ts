@@ -75,6 +75,29 @@ describe('niceRange', () => {
         const r = niceRange(Math.min(), Math.max(), 5);
         expect(Number.isFinite(r.min) && Number.isFinite(r.max)).toBe(true);
     });
+
+    it('a minimum step keeps whole-number data on whole grid lines', () => {
+        expect(niceRange(1000, 1002, 5).ticks).toContain(1000.5);
+        const r = niceRange(1000, 1002, 5, 1);
+        expect(r.step).toBe(1);
+        expect(r.ticks).toEqual([1000, 1001, 1002]);
+        expect(niceRange(5, 5, 5, 1).ticks.every(Number.isInteger)).toBe(true);
+    });
+
+    it('float spans give clean ticks (no 0.30000000000000004)', () => {
+        const r = niceRange(0.1, 0.3, 5);
+        expect(r.ticks).toEqual([0.1, 0.15, 0.2, 0.25, 0.3]);
+    });
+
+    it('very large and very small spans stay round and bounded', () => {
+        const big = niceRange(1e9, 3.4e9, 5);
+        expect(big.ticks.length).toBeLessThanOrEqual(5);
+        expect(big.min).toBeLessThanOrEqual(1e9);
+        expect(big.max).toBeGreaterThanOrEqual(3.4e9);
+        const small = niceRange(0.0001, 0.00042, 5);
+        expect(small.ticks.length).toBeLessThanOrEqual(5);
+        expect(small.ticks.every((t) => String(t).length < 12)).toBe(true);
+    });
 });
 
 describe('zeroRange', () => {
@@ -149,6 +172,13 @@ describe('formats', () => {
         expect(signed(0)).toBe('0');
         expect(formatNumber(1412)).toBe('1,412');
         expect(formatNumber(-1412)).toBe('−1,412');
+    });
+
+    it('a negative that rounds to zero is "0", never "−0"', () => {
+        expect(formatNumber(-0.001)).toBe('0');
+        expect(signed(-0.001)).toBe('0');
+        expect(formatNumber(-0.01)).toBe('−0.01');
+        expect(formatNumber(0.004)).toBe('0');
     });
 
     it('a rate is rounded, and a dash when nothing was played', () => {

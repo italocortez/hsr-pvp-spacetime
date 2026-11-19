@@ -6,6 +6,9 @@ import { type BarItem, BarList } from './BarList';
 /*
  * T-S14.5d1: the shared bar list: one button per item named by its sentence, one Tab stop with arrow keys inside
  * (research risk 5), the tooltip on focus with Escape, the diverging form keeps the sign in the names, the empty text.
+ * Fix pass (review-d1): whole-count steps, a diverging 0, a non-symmetric diverging range, non-finite values, a press
+ * outside, the scroll flag, the loading box. The scroll case (a key move that scrolls the box keeps its tooltip) needs
+ * layout: checked in a browser, not here.
  */
 
 const item = (key: string, value: number, description = `${key}: ${value}`): BarItem => ({
@@ -102,6 +105,92 @@ describe('BarList', () => {
         ).toBeInTheDocument();
         expect(screen.getByText('25%').closest('[aria-hidden="true"]')).not.toBeNull();
         expect(screen.getByText('75%')).toBeInTheDocument();
+    });
+
+    it('whole counts never get a step under 1', () => {
+        render(<BarList label="Top" items={[item('Firefly', 2), item('Kafka', 1)]} empty="None" />);
+        expect(screen.getByText('2', { selector: 'span[class*="tick"]' })).toBeInTheDocument();
+        expect(screen.queryByText('0.5')).not.toBeInTheDocument();
+        expect(screen.queryByText('1.5')).not.toBeInTheDocument();
+    });
+
+    it('a diverging 0 draws the neutral tick, no bar', () => {
+        const { container } = render(
+            <BarList
+                label="Matchups"
+                diverging
+                items={[item('Robin', 0), item('Kafka', 10)]}
+                empty="None"
+            />,
+        );
+        expect(container.querySelectorAll('[class*="zero"]')).toHaveLength(1);
+        expect(container.querySelectorAll('[class*="bar"][data-sign]')).toHaveLength(1);
+    });
+
+    it('a diverging range that is not symmetric puts the centre line at 0 and sizes both sides from it', () => {
+        const { container } = render(
+            <BarList
+                label="Matchups"
+                diverging
+                range={{ min: -25, max: 75, step: 25, ticks: [-25, 0, 25, 50, 75] }}
+                items={[item('Gallagher', 50), item('Acheron', -25)]}
+                empty="None"
+            />,
+        );
+        const root = container.firstElementChild as HTMLElement;
+        expect(root.style.getPropertyValue('--zero')).toBe('25');
+        const shares = [...container.querySelectorAll<HTMLElement>('[data-bar][data-sign]')].map(
+            (b) => b.style.getPropertyValue('--share'),
+        );
+        // 50 of a 100-wide scale is half the track; -25 fills the whole left side (a quarter).
+        expect(shares).toEqual(['0.5', '0.25']);
+    });
+
+    it('a value that is not a finite number draws as 0', () => {
+        const { container } = render(
+            <BarList
+                label="Top"
+                items={[item('Firefly', 4), item('Kafka', Number.NaN)]}
+                empty="None"
+            />,
+        );
+        const bars = container.querySelectorAll<HTMLElement>('[data-bar]');
+        expect(bars).toHaveLength(1);
+        expect(bars[0]?.style.getPropertyValue('--share')).not.toContain('NaN');
+    });
+
+    it('a press outside the chart closes the tooltip', async () => {
+        const user = userEvent.setup();
+        render(
+            <>
+                <BarList label="Top" items={ITEMS} empty="None" />
+                <button type="button">Elsewhere</button>
+            </>,
+        );
+        await user.click(screen.getByRole('button', { name: 'Firefly: 88' }));
+        expect(tooltipTitle('Firefly')).toBeInTheDocument();
+        await user.pointer({ keys: '[MouseLeft]', target: screen.getByText('Elsewhere') });
+        expect(tooltipTitle('Firefly')).not.toBeInTheDocument();
+    });
+
+    it('rows beyond maxVisibleRows scroll in a box; fewer rows do not', () => {
+        const { container, rerender } = render(
+            <BarList label="Top" items={ITEMS} empty="None" maxVisibleRows={3} />,
+        );
+        expect(container.querySelector('[data-scrolls]')).not.toBeNull();
+        rerender(<BarList label="Top" items={ITEMS} empty="None" maxVisibleRows={4} />);
+        expect(container.querySelector('[data-scrolls]')).toBeNull();
+    });
+
+    it('loading: the placeholder box with the loading text, busy, no list', () => {
+        const { container } = render(
+            <BarList label="Top" items={ITEMS} empty="None" loading maxVisibleRows={8} />,
+        );
+        expect(screen.getByText('Loading…')).toBeInTheDocument();
+        expect(screen.queryByRole('list')).not.toBeInTheDocument();
+        const root = container.firstElementChild as HTMLElement;
+        expect(root).toHaveAttribute('aria-busy', 'true');
+        expect(root.style.getPropertyValue('--placeholder-rows')).toBe('8');
     });
 
     it('no item: the empty text and no list', () => {

@@ -2,8 +2,9 @@
  * Line geometry for the shared line chart (S14.5d1; component-hygiene.md Rule 6e). Pure: no DOM.
  *
  * Points live in the chart's 0..100 drawing space (x to the right, y down, as the SVG `viewBox="0 0 100 100"`). The
- * smooth shape is a monotone cubic (the same tangents as d3's `curveMonotoneX`, after Steffen 1990): each segment
- * stays between its two points' values, so the drawn line never overshoots a real value (Chart.js's `tension` can).
+ * smooth shape is a monotone cubic with d3-shape's `curveMonotoneX` tangents (Steffen 1990; `slope3` inside, `slope2`
+ * at the two ends; chartCurve.test.ts pins reference control points): each segment stays between its two points'
+ * values, so the drawn line never overshoots a real value (Chart.js's `tension` can).
  * The straight shape joins the points with segments.
  */
 
@@ -35,10 +36,14 @@ function innerTangent(p0: ChartPoint, p1: ChartPoint, p2: ChartPoint): number {
     return (sign(s0) + sign(s1)) * Math.min(Math.abs(s0), Math.abs(s1), 0.5 * Math.abs(p)) || 0;
 }
 
-/** The tangent at an end point, from its one neighbour and that neighbour's tangent (d3 `slope2`). */
+/**
+ * The tangent at an end point, from its one neighbour and that neighbour's tangent (d3 `slope2`:
+ * `(3 * secant - t) / 2`, the one-sided three-point estimate; without the halving the line leaves its first and last
+ * point at twice the slope).
+ */
 function endTangent(a: ChartPoint, b: ChartPoint, tangentAtB: number): number {
     const h = b.x - a.x;
-    return h ? (3 * (b.y - a.y)) / h - tangentAtB : tangentAtB;
+    return h ? ((3 * (b.y - a.y)) / h - tangentAtB) / 2 : tangentAtB;
 }
 
 /** The monotone cubic segments through the points (sorted by x). Fewer than two points: none. */
