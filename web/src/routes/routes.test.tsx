@@ -33,9 +33,14 @@ async function expectHeadline(text: string) {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(text);
 }
 
-/** S14.5a: the profile page (was the standby block): its kicker "Profile" and one h1. */
+/**
+ * S14.5a: the profile page (was the standby block) and one h1. S14.5a2 (A231 item 4): the kicker "Profile" is gone;
+ * the page is known by its rail ("Profile summary").
+ */
 async function expectProfilePage() {
-    expect(await screen.findByText('Profile')).toBeInTheDocument();
+    expect(
+        await screen.findByRole('complementary', { name: 'Profile summary' }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 }
 
@@ -57,7 +62,7 @@ describe('guards: visitors are sent to sign in', () => {
     it('visitor on /profile is redirected to sign in with next=/profile', async () => {
         const r = renderWithRouter('/profile', AUTH.visitor);
         await expectResolved(r, '/?login=1&next=%2Fprofile');
-        expect(screen.queryByText('Profile')).toBeNull();
+        expect(screen.queryByRole('complementary', { name: 'Profile summary' })).toBeNull();
     });
 
     it('visitor on /admin is redirected to sign in with next=/admin', async () => {
@@ -103,7 +108,9 @@ describe('guards: live auth changes', () => {
         await expectProfilePage();
         act(() => setAuthSnapshot(AUTH.visitor));
         await expectResolved(r, '/?login=1&next=%2Fprofile');
-        await waitFor(() => expect(screen.queryByText('Profile')).toBeNull());
+        await waitFor(() =>
+            expect(screen.queryByRole('complementary', { name: 'Profile summary' })).toBeNull(),
+        );
     });
 
     it('member to moderator and back on /admin switches the view in place, path unchanged', async () => {

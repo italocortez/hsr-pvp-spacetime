@@ -2,9 +2,7 @@
 
 /*
  * The profile's dashboard grid (design/mockups/profile.html `.dash`): the 296px rail and the main column; one column
- * from --bp-lg (1040px, the mockup's 1080px). Look question L2: in variant A (the mockup's) the rail stays above every
- * sub-view in one column; in variant B (`data-rail-subview="below"`, dev demo only) a sub-view comes first and the
- * rail follows it. The home keeps the rail first in both.
+ * from --bp-lg (1040px, the mockup's 1080px), the rail first above every view (L2 option A, A231 item 6).
  */
 
 .page {
@@ -45,10 +43,4 @@
     flex-direction: column;
     gap: clamp(22px, 3vh, 32px);
     min-inline-size: 0;
-}
-
-@media (--bp-lg) {
-    [data-rail-subview="below"] .dash:not([data-home]) .rail {
-        order: 2;
-    }
 }

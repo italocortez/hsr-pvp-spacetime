@@ -3,18 +3,17 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InlineEditField, type InlineEditFieldProps } from './InlineEditField';
 
-/* T-S14.5a: the shared in-place edit field, both forms (the profile's look question L1). */
+/*
+ * T-S14.5a: the shared in-place edit field. S14.5a2 (A231 item 3): one form, the mockup's in-place field; the boxed
+ * "panel" form (L1 option B) and its two cases went with it.
+ */
 
-function setup(
-    form: 'inline' | 'panel',
-    onSave = vi.fn(async (_: string) => null as string | null),
-) {
+function setup(onSave = vi.fn(async (_: string) => null as string | null)) {
     render(
         <InlineEditField
             label="Name"
             editLabel="Edit name"
             value="Kafka"
-            form={form}
             maxLength={32}
             validate={(v) => (v.trim() === '' ? 'Name cannot be empty' : null)}
             onSave={onSave}
@@ -28,7 +27,7 @@ function setup(
 describe('InlineEditField', () => {
     it('inline: leaving the field saves a changed value', async () => {
         const user = userEvent.setup();
-        const { onSave } = setup('inline');
+        const { onSave } = setup();
         await user.click(screen.getByRole('button', { name: 'Edit name' }));
         await user.type(screen.getByRole('textbox', { name: 'Name' }), '2');
         await user.tab();
@@ -37,34 +36,30 @@ describe('InlineEditField', () => {
 
     it('inline: an unchanged value closes without a call; the pencil gets focus back', async () => {
         const user = userEvent.setup();
-        const { onSave } = setup('inline');
+        const { onSave } = setup();
         await user.click(screen.getByRole('button', { name: 'Edit name' }));
         await user.keyboard('{Enter}');
         expect(onSave).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Edit name' })).toHaveFocus();
     });
 
-    it('panel: a counter and Save / Cancel; leaving the field keeps it open; Cancel restores', async () => {
+    it('S14.5a2: Escape puts the old value back without a call', async () => {
         const user = userEvent.setup();
-        const { onSave } = setup('panel');
+        const { onSave } = setup();
         await user.click(screen.getByRole('button', { name: 'Edit name' }));
-        expect(screen.getByText('5 / 32')).toBeInTheDocument();
         await user.type(screen.getByRole('textbox', { name: 'Name' }), '!');
-        await user.tab();
-        expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument();
-        expect(onSave).not.toHaveBeenCalled();
-        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await user.keyboard('{Escape}');
         expect(screen.getByRole('heading', { name: 'Kafka' })).toBeInTheDocument();
+        expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
         expect(onSave).not.toHaveBeenCalled();
     });
 
-    it('panel: Save shows the sentence onSave returns and keeps the field', async () => {
+    it('S14.5a2: Enter shows the sentence onSave returns and keeps the field', async () => {
         const user = userEvent.setup();
         const onSave = vi.fn(async () => 'Refused.');
-        setup('panel', onSave);
+        setup(onSave);
         await user.click(screen.getByRole('button', { name: 'Edit name' }));
-        await user.type(screen.getByRole('textbox', { name: 'Name' }), '!');
-        await user.click(screen.getByRole('button', { name: 'Save' }));
+        await user.type(screen.getByRole('textbox', { name: 'Name' }), '!{Enter}');
         await waitFor(() => expect(screen.getAllByText('Refused.').length).toBeGreaterThan(0));
         expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute(
             'aria-invalid',
@@ -74,7 +69,7 @@ describe('InlineEditField', () => {
 
     it('shows the rule’s sentence after a pause in typing', async () => {
         const user = userEvent.setup();
-        setup('panel');
+        setup();
         await user.click(screen.getByRole('button', { name: 'Edit name' }));
         await user.clear(screen.getByRole('textbox', { name: 'Name' }));
         expect(
@@ -161,17 +156,31 @@ describe('InlineEditField, leaving the field', () => {
         expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('kafka2');
     });
 
-    it('S2: saveOnBlur false keeps a changed draft open on leaving; Enter saves it', async () => {
+    it('S14.5a2: a blur while the browser tab is hidden does nothing (another tab is not a click elsewhere)', async () => {
         const user = userEvent.setup();
-        const { onSave } = setupWith({ saveOnBlur: false });
+        const { onSave } = setupWith();
         await user.click(screen.getByRole('button', { name: 'Edit name' }));
         await user.type(screen.getByRole('textbox', { name: 'Name' }), '2');
-        await user.tab();
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        act(() => screen.getByRole('textbox', { name: 'Name' }).blur());
         expect(onSave).not.toHaveBeenCalled();
         expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('kafka2');
+    });
+
+    it('S14.5a2: a click elsewhere with a taken draft sends nothing; the field stays open with the note', async () => {
+        const user = userEvent.setup();
+        const { onSave } = setupWith({ note: { text: 'Taken.', tone: 'error' } });
+        await user.click(screen.getByRole('button', { name: 'Edit name' }));
+        await user.type(screen.getByRole('textbox', { name: 'Name' }), '2');
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        expect(onSave).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+        expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('kafka2');
+        expect(screen.getAllByText('Taken.').length).toBeGreaterThan(0);
+        // The old value stays saved: Escape brings it back.
         await user.click(screen.getByRole('textbox', { name: 'Name' }));
-        await user.keyboard('{Enter}');
-        expect(onSave).toHaveBeenCalledWith('kafka2');
+        await user.keyboard('{Escape}');
+        expect(screen.getByRole('heading', { name: 'kafka' })).toBeInTheDocument();
     });
 
     it('S5: an error note marks the field invalid and is read out; Enter blocked by it reads it again', async () => {

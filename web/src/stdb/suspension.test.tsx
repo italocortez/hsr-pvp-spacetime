@@ -251,7 +251,9 @@ describe('the suspended page on a guarded route, over failures and across connec
             conn.db.viewMyProfile.rows = [MEMBER];
             conn.db.viewMySuspension.delete(SUSPENDED_ROW);
         });
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'Account suspended' })).toBeNull();
         expect(router.state.location.href).toBe('/profile');
     });
@@ -314,7 +316,9 @@ describe('the suspended page on a guarded route, over failures and across connec
 
         // The first result has no suspension row: the app comes back on the same address.
         await act(async () => next.applyAll());
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
         expect(suspensionStore.getSnapshot()).toBe(false);
         expect(screen.queryByRole('heading', { name: 'Account suspended' })).toBeNull();
         expect(router.state.location.href).toBe('/profile');
@@ -339,7 +343,7 @@ describe('the suspended page on a guarded route, over failures and across connec
         });
         expect(authStore.getSnapshot()).toEqual({ ready: false });
         expect(suspensionStore.getSnapshot()).toBe(false);
-        expect(screen.queryByText('Profile')).toBeNull();
+        expect(screen.queryByRole('complementary', { name: 'Profile summary' })).toBeNull();
         await act(async () => new Promise((r) => setTimeout(r, 50)));
         expect(router.state.location.href).toBe('/profile');
         expect(conn.disconnects).toBe(1);

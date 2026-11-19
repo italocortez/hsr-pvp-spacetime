@@ -1,0 +1,30 @@
+/*
+ * The round avatar (S14.5a2): the initial centred on the disc, the portrait laid over it at the disc's full size. A
+ * portrait still loading is transparent, so the initial shows through until it paints.
+ */
+
+.disc {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    inline-size: var(--avatar-size);
+    block-size: var(--avatar-size);
+    overflow: hidden;
+    border-radius: 50%;
+}
+
+.initial {
+    line-height: 1;
+}
+
+.image {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: top center;
+}

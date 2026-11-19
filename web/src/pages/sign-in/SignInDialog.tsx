@@ -1,5 +1,5 @@
 import { useRouterState } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/auth/authStore';
 import { type EnsureSignedInResult, useEnsureSignedIn } from '@/auth/useEnsureSignedIn';
 import { useConnectionStatus } from '@/stdb/connectionStatus';
@@ -73,6 +73,7 @@ export function SignInDialog({ onClose, trigger, io = defaultSignInIo }: SignInD
     else if (last === 'discord') message = discordFailure(phase);
 
     const created = guest.kind === 'created' && user?.isGuest === true;
+    const returnTo = useMemo(() => returnTarget(trigger), [trigger]);
     return (
         <SignInDialogView
             view={created ? 'created' : 'choose'}
@@ -83,9 +84,25 @@ export function SignInDialog({ onClose, trigger, io = defaultSignInIo }: SignInD
             onDiscord={onDiscord}
             onGuest={() => void onGuest()}
             onClose={onClose}
-            returnFocus={trigger}
+            returnFocus={returnTo}
         />
     );
+}
+
+/**
+ * Where focus goes back, read when the dialog closes: the opener while it is on the page, else the bar's account
+ * control as it is then (S14.5a2: a visitor who just became a guest had "Sign in" and now has the account chip,
+ * A231 item 8), so focus does not fall to `main`.
+ */
+function returnTarget(trigger: HTMLElement | null) {
+    return {
+        get current(): HTMLElement | null {
+            if (trigger?.isConnected) return trigger;
+            return document.querySelector<HTMLElement>(
+                '[data-account-slot] button, [data-account-slot] a',
+            );
+        },
+    };
 }
 
 function guestFailure(result: Exclude<EnsureSignedInResult, { kind: 'ready' }>): string {

@@ -2,7 +2,6 @@ import type {
     AccountRatingConfig,
     Achievement,
     EloConfig,
-    HsrCharacter,
     MyMmrRatingRow,
     MyPlayerStatRow,
     MyProfileRow,
@@ -11,6 +10,7 @@ import type {
     Season,
 } from '@bindings/types';
 import { useMemo, useRef } from 'react';
+import { useAvatarCharacter } from '@/stdb/avatarCharacter';
 import { useStdbConnection } from '@/stdb/connectionContext';
 import { type RouteSubscriptionState, useRouteSubscriptions } from '@/stdb/useRouteSubscriptions';
 import { useRows } from '@/stdb/useRows';
@@ -20,7 +20,6 @@ import {
     achievementQuery,
     activeAccount,
     activeSeasonId,
-    avatarQuery,
     cardOf,
     ELO_CONFIG_QUERY,
     MY_CARDS_QUERY,
@@ -38,7 +37,8 @@ import {
  * alone, and a view the live database lacks (the player cards before the S14.5s publish) fails alone. Everything is
  * dropped when the route that subscribed it unmounts (`useRouteSubscriptions`).
  *
- * - The frame (every `/profile` route: header and rail): the avatar's one character row; the active season; the Elo
+ * - The frame (every `/profile` route: header and rail): the avatar's one character row (subscribed by the shell,
+ *   `@/stdb/avatarCharacter`, shared with the bar's chip since S14.5a2); the active season; the Elo
  *   settings with `view_my_mmr_ratings`; for a verified user `view_my_roster` (the active account) with the account
  *   rating weights (four groups, so one failure stalls only its own card). The profile row itself is Layer 0's
  *   (`view_my_profile`), read from the cache.
@@ -76,11 +76,8 @@ export function useProfileFrame(profile: MyProfileRow | undefined) {
     const conn = useStdbConnection();
     const db = conn?.db;
     const verified = profile !== undefined && !profile.isGuest;
-    const avatarName = profile?.avatarCharacterName ?? '';
-
-    const avatar = useRouteSubscriptions(avatarName ? [avatarQuery(avatarName)] : NONE);
-    const characters = useRows<HsrCharacter>((c) => c.db.hsrCharacter, avatar.ready);
-    const avatarCharacter = characters.find((c) => c.name === avatarName);
+    // The avatar's character row is the shell's (S14.5a2): the bar's chip reads it too, so it is subscribed once.
+    const avatar = useAvatarCharacter();
 
     // Three groups (review S4), so one failure stalls only its own cards: the season (the stats bar and the MMR card
     // read it), the MMR card's rows, the account card's rows.
@@ -114,8 +111,8 @@ export function useProfileFrame(profile: MyProfileRow | undefined) {
     const account = useMemo(() => activeAccount(rosterRows), [rosterRows]);
 
     return {
-        avatarCharacter,
-        avatarLoading: avatarName !== '' && !avatar.ready && !avatarCharacter,
+        avatarCharacter: avatar.character,
+        avatarLoading: avatar.loading,
         seasonId,
         seasonReady,
         seasonFailed: season.error !== undefined,

@@ -1,5 +1,5 @@
 import type { HsrCharacter } from '@bindings/types';
-import { Outlet, useRouterState } from '@tanstack/react-router';
+import { Outlet } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/auth/authStore';
 import { CharacterPickerDialog } from '@/components/CharacterPickerDialog/CharacterPickerDialog';
@@ -11,12 +11,12 @@ import styles from './ProfileLayout.module.css';
 import { ProfileRail } from './ProfileRail';
 import { ProfileFrameContext } from './profileFrameContext';
 import { PROFILE_TEXT as TEXT } from './profileText';
-import { profileVariants } from './profileVariants';
 import { useMyProfile, useProfileFrame } from './useProfileData';
 
 /*
  * The profile's frame (S14.5a), the layout of every `/profile` route: the header band, then the dashboard grid of the
- * rail and the main column, where the route's view renders (`Outlet`: the home, or a sub-view). The avatar picker
+ * rail and the main column, where the route's view renders (`Outlet`: the home, or a sub-view). In one column the rail
+ * comes first on every view, without its portrait card (A231 item 6). The avatar picker
  * lives here (the header's avatar button opens it). Owner-only: the page always shows the viewer's own profile
  * (A226 R5, no public profiles). Guests count as signed in (the `_authed` guard), so a guest sees it too.
  */
@@ -25,7 +25,6 @@ export function ProfileLayout() {
     const auth = useAuth();
     const profile = useMyProfile();
     const frame = useProfileFrame(profile);
-    const variants = profileVariants();
     const frameValue = useMemo(
         () => ({
             seasonId: frame.seasonId,
@@ -34,9 +33,6 @@ export function ProfileLayout() {
         }),
         [frame.seasonId, frame.seasonReady, frame.seasonFailed],
     );
-    const onHome = useRouterState({
-        select: (s) => s.location.pathname.replace(/\/+$/, '') === '/profile',
-    });
 
     const [pickerOpen, setPickerOpen] = useState(false);
     const [picking, setPicking] = useState(false);
@@ -78,12 +74,11 @@ export function ProfileLayout() {
     };
 
     return (
-        <div className={styles.page} data-rail-subview={variants.railOnSubview}>
+        <div className={styles.page}>
             <ProfileHeader
                 profile={profile}
                 fallbackName={auth.user?.displayName}
                 avatar={frame.avatarCharacter}
-                nameForm={variants.nameForm}
                 onOpenPicker={(button) => {
                     trigger.current = button;
                     setPickError(null);
@@ -91,7 +86,7 @@ export function ProfileLayout() {
                     setPickerOpen(true);
                 }}
             />
-            <div className={styles.dash} data-home={onHome || undefined}>
+            <div className={styles.dash}>
                 <div className={styles.rail}>
                     <ProfileRail
                         avatar={frame.avatarCharacter}

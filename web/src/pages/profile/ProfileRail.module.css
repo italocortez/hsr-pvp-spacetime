@@ -1,9 +1,10 @@
 @import "@/styles/media.css";
 
 /*
- * The rail (design/mockups/profile.html `.rail`, `.showcase`, `.mmrCard`, `.acctCard`). Snaps: the mockup's 1080px
- * (one column, the rail a row: showcase 3:2 beside the MMR card, the account card under them) to --bp-lg (1040px);
- * 620px (the rail stacks, showcase 4:3) to --bp-sm (560px).
+ * The rail (design/mockups/profile.html `.rail`, `.showcase`, `.mmrCard`, `.acctCard`). In one column (the mockup's
+ * 1080px, snapped to --bp-lg, 1040px) the portrait card is hidden (A231 item 6; the header's avatar shows the
+ * character) and the MMR and account cards sit side by side; at the mockup's 620px (snapped to --bp-sm, 560px) they
+ * stack.
  */
 
 .rail {
@@ -13,7 +14,7 @@
 
     @media (--bp-lg) {
         display: grid;
-        grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: stretch;
     }
 
@@ -28,6 +29,10 @@
     aspect-ratio: 3 / 4;
     margin: 0;
     overflow: hidden;
+
+    @media (--bp-lg) {
+        display: none;
+    }
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-panel);
     background: var(--bg-card);
@@ -44,15 +49,6 @@
         );
         pointer-events: none;
     }
-
-    @media (--bp-lg) {
-        grid-row: span 1;
-        aspect-ratio: 3 / 2;
-    }
-
-    @media (--bp-sm) {
-        aspect-ratio: 4 / 3;
-    }
 }
 
 .showcaseImage {
@@ -61,14 +57,6 @@
     block-size: 100%;
     object-fit: cover;
     object-position: top center;
-
-    @media (--bp-lg) {
-        object-position: 50% 25%;
-    }
-
-    @media (--bp-sm) {
-        object-position: 50% 22%;
-    }
 }
 
 .showcaseTag {
@@ -113,13 +101,9 @@
         justify-content: center;
     }
 
-    /* The account card under the showcase and the MMR card. */
+    /* The account card, under the MMR card (beside it in one column). */
     &:last-child {
         gap: 6px;
-
-        @media (--bp-lg) {
-            grid-column: 1 / -1;
-        }
     }
 }
 

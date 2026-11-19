@@ -9,7 +9,6 @@ import { USERNAME_MAX_LENGTH } from '@shared/identity/username';
 export const PROFILE_TEXT = {
     title: 'Profile — IPC Battlegrounds',
     subTitle: (name: string) => `${name} — Profile — IPC Battlegrounds`,
-    kicker: 'Profile',
     nameFallback: 'Your profile',
 
     // Header
@@ -19,7 +18,7 @@ export const PROFILE_TEXT = {
     editDisplayName: 'Edit display name',
     username: 'Username',
     editUsername: 'Edit username',
-    uidLabel: 'IPC Battleground UID',
+    uidLabel: 'Username',
     verified: 'Verified account (Discord linked)',
     guestBadge: 'Guest',
     roleBadge: {
@@ -36,6 +35,9 @@ export const PROFILE_TEXT = {
     usernameFree: 'Available',
     usernameTaken: 'Taken',
     usernameUnknown: 'Availability is checked when you save.',
+    // The username's rule, in the info popover beside the label (A231 item 4).
+    usernameInfo: 'About usernames',
+    guestUsernameInfo: 'About your username',
     usernameHint: 'Lowercase letters, digits, _ and . (2 to 32). One change per hour.',
     guestUsernameHint: 'Link Discord to choose a username.',
 
@@ -66,7 +68,7 @@ export const PROFILE_TEXT = {
     noAvatar: 'No avatar',
     globalMmr: 'Global MMR',
     modeTitle: { moc: 'Memory of Chaos', as: 'Apocalyptic Shadow', aa: 'Anomaly Arbitration' },
-    mmrNote: 'Active season. A mode you have not played counts at the starting rating.',
+    mmrNote: 'A mode you have not played counts at the starting rating.',
     loadFailed: 'Could not be loaded. Reload the page to try again.',
     activeAccount: 'Active Account',
     noAccountGuest: 'Guests cannot add game accounts. Link Discord to add yours.',

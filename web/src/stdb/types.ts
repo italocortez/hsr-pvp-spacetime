@@ -23,7 +23,7 @@ import type {
     PartnerServer,
     PlayerCardRow,
     Season,
-    UserByUsernameRow,
+    UsernameTakenRow,
 } from '@bindings/types';
 import type { CreateLobbyParams } from '@bindings/types/reducers';
 
@@ -169,14 +169,14 @@ export interface StdbConnectionLike {
         /*
          * S14.5a: the profile page. Per-caller views (no primary key in the bindings, so typed keyless; the player
          * cards carry a key, `relation`), the public rows it filters (season, the Elo and account rating settings,
-         * one achievement), and the exact username lookup (an argument view). Optional as `reducers`, so the test
-         * doubles of the earlier steps still fit.
+         * one achievement), and the "taken" check (`view_username_taken`, a per-caller argument view, S14.5a2).
+         * Optional as `reducers`, so the test doubles of the earlier steps still fit.
          */
         viewMyMmrRatings?: KeylessTableLike<MyMmrRatingRow>;
         viewMyPlayerStats?: KeylessTableLike<MyPlayerStatRow>;
         viewMyRoster?: KeylessTableLike<MyRosterAccountRow>;
         viewMyPlayerCards?: KeylessTableLike<PlayerCardRow>;
-        viewUserByUsername?: KeylessTableLike<UserByUsernameRow>;
+        viewUsernameTaken?: KeylessTableLike<UsernameTakenRow>;
         season?: TableLike<Season>;
         eloConfigTable?: TableLike<EloConfig>;
         accountRatingConfig?: TableLike<AccountRatingConfig>;

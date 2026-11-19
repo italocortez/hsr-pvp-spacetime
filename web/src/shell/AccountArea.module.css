@@ -179,13 +179,11 @@
     }
 }
 
-/* The avatar's fallback: the first letter on an iris disc (no image before the reference set). */
+/*
+ * The avatar disc (`AvatarImage`, S14.5a2): the avatar character's picture over the first letter on an iris disc; the
+ * letter shows while the picture loads, when there is none and when it fails.
+ */
 .avatar {
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    inline-size: 32px;
-    block-size: 32px;
     border: 1px solid rgba(126, 112, 224, 0.6);
     border-radius: 50%;
     background: rgba(126, 112, 224, 0.22);
@@ -219,6 +217,21 @@
         clip-path: inset(50%);
         white-space: nowrap;
     }
+}
+
+/* A guest's chip (S14.5a2, A231 item 8): a small outlined "Guest" mark after the name; on phones after the disc. */
+.guestMark {
+    flex-shrink: 0;
+    padding: 2px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 0.5625rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    line-height: 1.2;
+    text-transform: uppercase;
 }
 
 /* The menu: a popover panel (DESIGN.md 11.3, 12px) under the chip. */

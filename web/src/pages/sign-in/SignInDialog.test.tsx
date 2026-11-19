@@ -57,9 +57,17 @@ function renderAt(path: string, profile?: MyProfileRow) {
 
 const signInLink = () => screen.findByRole('link', { name: 'Sign in' });
 const theDialog = () => screen.getByRole('dialog');
-/** Opens the dialog and waits for its chunk: the buttons act once it is in. */
-async function open(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await signInLink());
+/**
+ * Opens the dialog and waits for its chunk: the buttons act once it is in. A visitor opens it from "Sign in"; a guest
+ * (S14.5a2, A231 item 8: the account chip, no "Sign in") from the chip's menu, "Link Discord".
+ */
+async function open(user: ReturnType<typeof userEvent.setup>, asGuest = false) {
+    if (asGuest) {
+        await user.click(await screen.findByRole('button', { name: /Guest$/ }));
+        await user.click(screen.getByRole('menuitem', { name: 'Link Discord' }));
+    } else {
+        await user.click(await signInLink());
+    }
     // A cold chunk: nothing shows until it is in, then the dialog opens once (S14.4b-fix).
     await waitFor(
         () =>
@@ -154,8 +162,9 @@ describe('Continue as Guest', () => {
         await user.click(enter);
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(router.state.location.href).toBe('/lobbies');
-        // A guest still sees "Sign in" (to link Discord), and it has focus back.
-        expect(await signInLink()).toHaveFocus();
+        // S14.5a2 (A231 item 8): the new guest has the account chip in place of "Sign in", and it has focus.
+        expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+        expect(screen.getByRole('button', { name: `${GUEST_NAME} Guest` })).toHaveFocus();
     });
 
     it('while the guest is being created: the line says so, and the person can still close it (S14.4b-fix S2)', async () => {
@@ -223,7 +232,7 @@ describe('Continue as Guest', () => {
     it('a guest who opens it: their name, and "Continue as Guest" just closes it', async () => {
         const user = userEvent.setup();
         const { conn } = renderAt('/lobbies', guestRow());
-        const d = await open(user);
+        const d = await open(user, true);
         expect(within(d).getByText(`You are playing as ${GUEST_NAME}.`)).toBeVisible();
         await user.click(within(d).getByRole('button', { name: 'Continue as Guest' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -253,7 +262,7 @@ describe('Sign in with Discord', () => {
         conn.reducers.requestLinkCode.mockRejectedValueOnce(
             new SenderError('The site is in maintenance. Please try again later.'),
         );
-        const d = await open(user);
+        const d = await open(user, true);
         await user.click(within(d).getByRole('button', { name: 'Sign in with Discord' }));
         await waitFor(() =>
             expect(within(d).getByRole('status')).toHaveTextContent(
@@ -268,7 +277,7 @@ describe('the profile turns into a member while it is open', () => {
     it('the dialog closes, and nothing navigates', async () => {
         const user = userEvent.setup();
         const { conn, router } = renderAt('/lobbies', guestRow());
-        await open(user);
+        await open(user, true);
         const row = [...conn.db.viewMyProfile.iter()][0] as MyProfileRow;
         act(() =>
             conn.db.viewMyProfile.update(row, { ...row, isGuest: false, displayName: 'kafka' }),

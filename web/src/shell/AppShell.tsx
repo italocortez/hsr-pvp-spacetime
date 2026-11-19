@@ -1,6 +1,7 @@
 import { useRouterState } from '@tanstack/react-router';
 import { type MouseEvent, type ReactNode, useState } from 'react';
 import { useAuth } from '@/auth/authStore';
+import { AvatarCharacterProvider } from '@/stdb/avatarCharacter';
 import styles from './AppShell.module.css';
 import { ConnectionBanner } from './ConnectionBanner';
 import { NavBar } from './NavBar';
@@ -16,7 +17,8 @@ export const MAIN_ID = 'main';
  * navigation bar, the reconnecting banner and the one `main`. Splash screens (standby, sign-in,
  * not found, no access: `splash.ts`) render bare instead, with their own `main`; the offline and
  * maintenance splashes replace the whole tree one level up (`ConnectionGate`). The route
- * announcer stays mounted in both forms.
+ * announcer stays mounted in both forms, and so does the avatar row's subscription for a signed-in
+ * viewer (`AvatarCharacterProvider`, S14.5a2), so a splash in between does not drop and retake it.
  */
 export function AppShell({ children }: { children?: ReactNode }) {
     const auth = useAuth();
@@ -25,7 +27,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
     const [menuInset, setMenuInset] = useState(0);
 
     return (
-        <>
+        // The viewer's avatar row for the bar's chip and the profile frame, once for the session (S14.5a2).
+        <AvatarCharacterProvider>
             {splash ? (
                 children
             ) : (
@@ -42,7 +45,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
                 </InShellContext.Provider>
             )}
             <RouteAnnouncer />
-        </>
+        </AvatarCharacterProvider>
     );
 }
 

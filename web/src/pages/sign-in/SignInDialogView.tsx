@@ -1,5 +1,5 @@
 import { type MouseEvent, useId } from 'react';
-import { Dialog } from '@/components/Dialog/Dialog';
+import { Dialog, type FocusTarget } from '@/components/Dialog/Dialog';
 import { DiscordIcon } from '@/components/DiscordIcon/DiscordIcon';
 import { PersonIcon } from '@/components/PersonIcon/PersonIcon';
 import slanted from '@/styles/slantedFocus.module.css';
@@ -21,7 +21,8 @@ export type SignInDialogViewProps = {
     /** A visitor's "Continue as Guest" (a guest's closes the dialog instead). */
     onGuest: () => void;
     onClose: (value: string) => void;
-    returnFocus: HTMLElement | null;
+    /** The opener, or a ref that finds where focus goes when the opener has left the page (S14.5a2). */
+    returnFocus: FocusTarget;
 };
 
 const cta = `${styles.cta} ${slanted.slanted}`;

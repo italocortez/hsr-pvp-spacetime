@@ -5,7 +5,7 @@ import type {
     MyRosterAccountRow,
     PlayerCardRow,
     Season,
-    UserByUsernameRow,
+    UsernameTakenRow,
 } from '@bindings/types';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -73,7 +73,7 @@ function setup(path = '/profile', over: Parameters<typeof profileRow>[0] = {}) {
         viewMyPlayerStats: new MockTable<MyPlayerStatRow>(),
         viewMyRoster: new MockTable<MyRosterAccountRow>(),
         viewMyPlayerCards: new MockTable<PlayerCardRow>(),
-        viewUserByUsername: new MockTable<UserByUsernameRow>(),
+        viewUsernameTaken: new MockTable<UsernameTakenRow>(),
         season: new MockTable<Season>(),
     };
     Object.assign(conn.db, tables);
@@ -102,10 +102,10 @@ function setup(path = '/profile', over: Parameters<typeof profileRow>[0] = {}) {
 const h1 = () => screen.getByRole('heading', { level: 1 });
 
 describe('/profile home', () => {
-    it('shows the name as h1, the kicker, the username, and subscribes views and filtered rows only', async () => {
+    // S14.5a2 (A231 item 4): the small "Profile" label above the name is gone, so the case no longer looks for it.
+    it('shows the name as h1, the username, and subscribes views and filtered rows only', async () => {
         const { conn } = setup();
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
-        expect(h1()).toHaveTextContent('Kafka');
+        expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Kafka');
         expect(screen.getByText('kafka')).toBeInTheDocument();
         await waitFor(() => expect(conn.liveQueries()).toContain(MY_STATS_QUERY));
         const live = conn.liveQueries();
@@ -242,13 +242,8 @@ describe('username (verified)', () => {
         await user.clear(field);
         await user.type(field, 'acheron');
         await waitFor(() => expect(conn.liveQueries()).toContain(usernameLookupQuery('acheron')));
-        tables.viewUserByUsername.seed({
-            userId: 99,
-            username: 'acheron',
-            displayName: 'Acheron',
-            avatarCharacterName: 'acheron',
-            displayedAchievementId: undefined,
-        });
+        // S14.5a2 (A231 item 5): the lookup is `view_username_taken`; one row means taken.
+        tables.viewUsernameTaken.seed({ username: 'acheron', taken: true });
         act(() => conn.apply(usernameLookupQuery('acheron')));
         // S14.5a-fix (S5): the note is also in the field's status region, so it shows twice in the tree.
         expect(
@@ -259,7 +254,9 @@ describe('username (verified)', () => {
         expect(reducers.updateUsername).not.toHaveBeenCalled();
     });
 
-    it('S2: leaving the field never sends a username; the draft stays open; typed letters become lowercase', async () => {
+    // S14.5a2 (A231 item 3): leaving the field within the page now saves the username as it does the display name
+    // (was S2: leaving never sent a username). A switch of window or tab still sends nothing (InlineEditField tests).
+    it('leaving the field saves a valid username; typed letters become lowercase', async () => {
         const user = userEvent.setup();
         const { reducers } = setup();
         await user.click(await screen.findByRole('button', { name: 'Edit username' }));
@@ -267,12 +264,23 @@ describe('username (verified)', () => {
         await user.clear(field);
         await user.type(field, 'Kafka.V2');
         expect(field).toHaveValue('kafka.v2');
+        await user.click(h1());
+        expect(reducers.updateUsername).toHaveBeenCalledWith({ newUsername: 'kafka.v2' });
+    });
+
+    it('S14.5a2: leaving with a name the rule refuses sends nothing; the field stays open with the rule', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit username' }));
+        const field = screen.getByRole('textbox', { name: 'Username' });
+        await user.clear(field);
+        await user.type(field, 'a');
         await user.tab();
         expect(reducers.updateUsername).not.toHaveBeenCalled();
-        expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('kafka.v2');
-        await user.click(screen.getByRole('textbox', { name: 'Username' }));
-        await user.keyboard('{Enter}');
-        expect(reducers.updateUsername).toHaveBeenCalledWith({ newUsername: 'kafka.v2' });
+        expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('a');
+        expect(
+            screen.getAllByText('Username must be at least 2 characters').length,
+        ).toBeGreaterThan(0);
     });
 
     it('no lookup for the own name or a name the rule refuses; the lookup ends with editing', async () => {
@@ -284,7 +292,7 @@ describe('username (verified)', () => {
         await user.clear(field);
         await user.type(field, 'kafka');
         await act(async () => new Promise((r) => setTimeout(r, 700)));
-        expect(conn.liveQueries().some((q) => q.includes('view_user_by_username'))).toBe(false);
+        expect(conn.liveQueries().some((q) => q.includes('view_username_taken'))).toBe(false);
         await user.clear(field);
         await user.type(field, 'acheron');
         await waitFor(() => expect(conn.liveQueries()).toContain(usernameLookupQuery('acheron')));
@@ -312,6 +320,106 @@ describe('username (verified)', () => {
                 )
             ).length,
         ).toBeGreaterThan(0);
+    });
+});
+
+/* T-S14.5a2: the user's rulings on the home view (A231 items 2 to 6, 9). */
+describe('S14.5a2 rulings', () => {
+    it('item 2: the display name’s once-per-hour refusal is shown as the module sends it', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        reducers.updateDisplayName.mockRejectedValueOnce(
+            new SenderError('You can change your display name once per hour. Try again later.'),
+        );
+        await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+        await user.type(screen.getByRole('textbox', { name: 'Display name' }), 'x{Enter}');
+        expect(
+            (
+                await screen.findAllByText(
+                    'You can change your display name once per hour. Try again later.',
+                )
+            ).length,
+        ).toBeGreaterThan(0);
+        expect(screen.getByRole('textbox', { name: 'Display name' })).toBeInTheDocument();
+    });
+
+    it('item 3: a click elsewhere saves the display name; unchanged text never calls the reducer', async () => {
+        const user = userEvent.setup();
+        const { reducers } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit display name' }));
+        await user.click(screen.getByText('kafka'));
+        expect(reducers.updateDisplayName).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Edit display name' }));
+        await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II');
+        await user.click(screen.getByText('kafka'));
+        expect(reducers.updateDisplayName).toHaveBeenCalledWith({ newDisplayName: 'Kafka II' });
+    });
+
+    it('item 4: the label is "Username"; the rule is in the info popover, not under the box', async () => {
+        const user = userEvent.setup();
+        setup();
+        expect(await screen.findByText('Username')).toBeInTheDocument();
+        expect(screen.queryByText(/IPC Battleground UID/i)).toBeNull();
+        expect(screen.queryByText(/One change per hour/)).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'About usernames' }));
+        expect(
+            await screen.findByText(
+                'Lowercase letters, digits, _ and . (2 to 32). One change per hour.',
+            ),
+        ).toBeInTheDocument();
+    });
+
+    it('item 4: a guest’s info popover says to link Discord', async () => {
+        const user = userEvent.setup();
+        setup('/profile', { isGuest: true, hasDiscordLinked: false, username: 'guest_0a1b2c3d' });
+        await user.click(await screen.findByRole('button', { name: 'About your username' }));
+        expect(await screen.findByText('Link Discord to choose a username.')).toBeInTheDocument();
+    });
+
+    it('item 5: the lookup failing (view not published yet) falls back to the check on Save', async () => {
+        const user = userEvent.setup();
+        const { conn } = setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit username' }));
+        const field = screen.getByRole('textbox', { name: 'Username' });
+        await user.clear(field);
+        await user.type(field, 'acheron');
+        await waitFor(() => expect(conn.liveQueries()).toContain(usernameLookupQuery('acheron')));
+        act(() => {
+            conn.live()
+                .find((s) => s.query === usernameLookupQuery('acheron'))
+                ?.fail('no such view');
+        });
+        expect(
+            (await screen.findAllByText('Availability is checked when you save.')).length,
+        ).toBeGreaterThan(0);
+        expect(field).toHaveAttribute('aria-invalid', 'false');
+    });
+
+    it('item 6: the ratings note has no "Active season."', async () => {
+        setup();
+        expect(
+            await screen.findByText('A mode you have not played counts at the starting rating.'),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/Active season\./)).toBeNull();
+    });
+
+    it('item 9: the avatar row is subscribed once, shared by the bar’s chip and the header', async () => {
+        const { conn } = setup();
+        await waitFor(() => expect(conn.liveQueries()).toContain(MY_STATS_QUERY));
+        act(() => conn.applyAll());
+        expect(conn.liveQueries().filter((q) => q === avatarQuery('kafka'))).toHaveLength(1);
+        const chip = screen.getByRole('button', { name: 'Kafka' });
+        await waitFor(() =>
+            expect(chip.querySelector('img')).toHaveAttribute(
+                'src',
+                'https://example.ufs.sh/f/kafka',
+            ),
+        );
+        const avatar = screen.getByRole('button', { name: 'Change your avatar character' });
+        expect(avatar.querySelector('img')).toHaveAttribute(
+            'src',
+            'https://example.ufs.sh/f/kafka',
+        );
     });
 });
 

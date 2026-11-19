@@ -101,16 +101,20 @@ describe('the sign-in dialog host', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    it('a guest: the dialog closes from its close button, focus back on "Sign in"', async () => {
+    // S14.5a2 (A231 item 8): a guest has the account chip, not "Sign in"; the menu's Link Discord opens the dialog.
+    it('a guest: Link Discord opens the dialog; it closes from its close button, focus back on the chip', async () => {
         const user = userEvent.setup();
         chunk.load = () => Promise.resolve(Loaded);
         renderWithRouter('/lobbies', AUTH.guest);
-        const link = await screen.findByRole('link', { name: 'Sign in' });
-        await user.click(link);
+        await screen.findByRole('heading', { level: 1 });
+        expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+        const chip = screen.getByRole('button', { name: /Guest/ });
+        await user.click(chip);
+        await user.click(screen.getByRole('menuitem', { name: 'Link Discord' }));
         const d = await screen.findByRole('dialog', { name: 'Enter the Battlegrounds' });
         await user.click(within(d).getByRole('button', { name: 'Close sign-in' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(link).toHaveFocus();
+        expect(chip).toHaveFocus();
     });
 
     it('a member has no "Sign in" and no dialog', async () => {

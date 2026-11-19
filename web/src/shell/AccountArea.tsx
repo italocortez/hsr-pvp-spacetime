@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import {
+    type ComponentType,
     type KeyboardEvent,
     type MouseEvent,
     type ReactNode,
@@ -11,17 +12,45 @@ import {
 import type { AuthSnapshot } from '@/auth/authStore';
 import { loginSearchFor } from '@/auth/loginSearch';
 import { signOut } from '@/auth/signOut';
+import { AvatarImage } from '@/components/AvatarImage/AvatarImage';
+import type { GuestSignOutDialogProps } from '@/components/GuestSignOutDialog/GuestSignOutDialog';
+import { GUEST_SIGN_OUT_TEXT } from '@/components/GuestSignOutDialog/guestSignOutText';
 import {
     openSignInDialog,
     preloadSignInDialog,
     preloadSignInDialogWhenIdle,
 } from '@/pages/sign-in/signInDialogState';
+import { useAvatarCharacter } from '@/stdb/avatarCharacter';
 import styles from './AccountArea.module.css';
+
+export { initialOf } from '@/components/AvatarImage/AvatarImage';
 
 /** The menu's actions, an object so tests can spy on them. `signOut` is SDK-free (entry chunk). */
 export const accountActions = {
     signOut: (): void => signOut(),
 };
+
+// --- the guest's sign-out warning: its own chunk (the shared Dialog stays out of the entry chunk) ------------------
+
+type GuestDialogType = ComponentType<GuestSignOutDialogProps>;
+let guestDialog: GuestDialogType | undefined;
+let guestDialogLoading: Promise<GuestDialogType> | undefined;
+
+/** Loads the guest sign-out dialog's chunk once; a failed load can be retried by the next call. */
+export function loadGuestSignOutDialog(): Promise<GuestDialogType> {
+    if (guestDialog) return Promise.resolve(guestDialog);
+    guestDialogLoading ??= import('@/components/GuestSignOutDialog/GuestSignOutDialog').then(
+        (m) => {
+            guestDialog = m.GuestSignOutDialog;
+            return guestDialog;
+        },
+        (error: unknown) => {
+            guestDialogLoading = undefined;
+            throw error;
+        },
+    );
+    return guestDialogLoading;
+}
 
 /**
  * A plain click on "Sign in" opens the sign-in dialog over the page (S14.4b, A221 R1) instead of following the link.
@@ -37,24 +66,30 @@ function openDialogInstead(event: MouseEvent<HTMLAnchorElement>): void {
 
 /**
  * The bar's account area (S14.1), one fixed-size slot in every auth state so nothing moves when
- * the profile arrives: a neutral placeholder while auth is not ready; "Sign in" for a visitor or
- * a guest (a link to `/?login=1&next=<this page>` whose plain click opens the sign-in dialog,
- * S14.4b); for a member the account chip (the mockups' `.accountChip`, initials in place of the
- * avatar) opening a menu with Profile and Sign out.
+ * the profile arrives: a neutral placeholder while auth is not ready; "Sign in" for a visitor (a
+ * link to `/?login=1&next=<this page>` whose plain click opens the sign-in dialog, S14.4b); for a
+ * member or a guest (S14.5a2, A231 item 8: a guest is signed in) the account chip (the mockups'
+ * `.accountChip`: the avatar character's picture over the initial, A231 item 9) opening a menu
+ * with Profile and Sign out; a guest's chip carries a "Guest" mark and its menu adds Link Discord,
+ * and a guest's Sign out asks first (`GuestSignOutDialog`).
  */
 export function AccountArea({ auth }: { auth: AuthSnapshot }) {
     const href = useRouterState({ select: (s) => s.location.href });
-    const member = auth.user && !auth.user.isGuest ? auth.user : undefined;
-    const showsSignIn = auth.ready && !member;
+    const user = auth.user;
+    const member = user && !user.isGuest ? user : undefined;
+    // A visitor's "Sign in" or a guest's "Link Discord" can open the sign-in dialog.
+    const mayOpenSignIn = auth.ready && !member;
 
-    // "Sign in" is on screen: load the dialog's chunk once the browser is idle, so the first click finds it in.
-    useEffect(() => (showsSignIn ? preloadSignInDialogWhenIdle() : undefined), [showsSignIn]);
+    // Load the dialog's chunk once the browser is idle, so the first click finds it in.
+    useEffect(() => (mayOpenSignIn ? preloadSignInDialogWhenIdle() : undefined), [mayOpenSignIn]);
 
     let content: ReactNode;
     if (!auth.ready) {
         content = <span className={styles.placeholder} aria-hidden="true" data-account="pending" />;
-    } else if (member) {
-        content = <AccountMenu name={member.displayName?.trim() || 'Account'} />;
+    } else if (user) {
+        content = (
+            <AccountMenu name={user.displayName?.trim() || 'Account'} isGuest={user.isGuest} />
+        );
     } else {
         content = (
             <Link
@@ -80,28 +115,6 @@ export function AccountArea({ auth }: { auth: AuthSnapshot }) {
 }
 
 /**
- * The first character of `name` as the reader sees it (a grapheme: an emoji sequence, a letter
- * with its combining marks), upper-cased unless that would make it more than one character
- * (`ß` upper-cases to "SS"); `?` for a blank name. The avatar fallback.
- */
-export function initialOf(name: string): string {
-    const first = firstGrapheme(name.trim());
-    if (!first) return '?';
-    const upper = first.toLocaleUpperCase();
-    return Array.from(upper).length === Array.from(first).length ? upper : first;
-}
-
-function firstGrapheme(text: string): string | undefined {
-    if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-        const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text);
-        for (const { segment } of segments) return segment;
-        return undefined;
-    }
-    // No Segmenter: one whole code point (never half of a surrogate pair).
-    return Array.from(text)[0];
-}
-
-/**
  * A menu button (web-guidance `menu`: one Tab stop on the trigger; arrow keys, Home and End
  * inside; Escape closes and returns focus to the trigger; Tab leaves and closes; a keyboard open
  * focuses the first item, a pointer open leaves focus on the trigger). Built on React state and
@@ -109,8 +122,11 @@ function firstGrapheme(text: string): string | undefined {
  * the Popover API: the menu is positioned absolutely under the chip, so it needs no anchor
  * positioning (which the guide lists as missing in Chromium and Firefox) and no script placement.
  */
-function AccountMenu({ name }: { name: string }) {
+function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
+    const avatar = useAvatarCharacter();
     const [open, setOpen] = useState(false);
+    const [Warning, setWarning] = useState<GuestDialogType | null>(() => guestDialog ?? null);
+    const [warnOpen, setWarnOpen] = useState(false);
     const enterOnOpen = useRef(false);
     const wrapRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -165,6 +181,33 @@ function AccountMenu({ name }: { name: string }) {
         // `detail` is 0 for a click made with Enter or Space.
         enterOnOpen.current = event.detail === 0;
         setOpen(true);
+        if (isGuest) void loadGuestSignOutDialog().catch(() => {});
+    };
+
+    const linkDiscord = () => {
+        setOpen(false);
+        openSignInDialog(triggerRef.current);
+    };
+
+    const signOutNow = () => {
+        setOpen(false);
+        accountActions.signOut();
+    };
+
+    // A guest's Sign out asks first: the account cannot be reached again once its token is gone.
+    const askGuest = () => {
+        setOpen(false);
+        loadGuestSignOutDialog().then(
+            (Dialog) => {
+                setWarning(() => Dialog);
+                setWarnOpen(true);
+            },
+            () => {
+                // The dialog's chunk did not load: the browser's own confirmation, so the warning is never skipped.
+                if (window.confirm(`${GUEST_SIGN_OUT_TEXT.title}\n\n${GUEST_SIGN_OUT_TEXT.body}`))
+                    accountActions.signOut();
+            },
+        );
     };
 
     const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -223,10 +266,16 @@ function AccountMenu({ name }: { name: string }) {
                 onKeyDown={onTriggerKeyDown}
             >
                 <span className={styles.chipInner}>
-                    <span className={styles.avatar} aria-hidden="true">
-                        {initialOf(name)}
-                    </span>
+                    <AvatarImage
+                        name={name}
+                        imageUrl={avatar.character?.imageUrl}
+                        size={32}
+                        className={styles.avatar}
+                    />
                     <span className={styles.chipName}>{name}</span>
+                    {/* The space keeps the button's name two words ("Kafka Guest"). */}
+                    {isGuest && ' '}
+                    {isGuest && <span className={styles.guestMark}>Guest</span>}
                 </span>
             </button>
             <div
@@ -239,36 +288,60 @@ function AccountMenu({ name }: { name: string }) {
                 onKeyDown={onMenuKeyDown}
             >
                 {/* Items exist only while open: a closed menu holds nothing to find or focus. */}
-                {open && <MenuItems onClose={() => setOpen(false)} />}
+                {open && (
+                    <>
+                        <Link
+                            to="/profile"
+                            role="menuitem"
+                            tabIndex={-1}
+                            className={styles.menuItem}
+                            onClick={() => setOpen(false)}
+                        >
+                            Profile
+                        </Link>
+                        {isGuest && (
+                            <button
+                                type="button"
+                                role="menuitem"
+                                tabIndex={-1}
+                                className={styles.menuItem}
+                                aria-haspopup="dialog"
+                                onClick={linkDiscord}
+                                onPointerEnter={preloadSignInDialog}
+                                onFocus={preloadSignInDialog}
+                            >
+                                Link Discord
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            role="menuitem"
+                            tabIndex={-1}
+                            className={styles.menuItem}
+                            aria-haspopup={isGuest ? 'dialog' : undefined}
+                            onClick={isGuest ? askGuest : signOutNow}
+                        >
+                            Sign out
+                        </button>
+                    </>
+                )}
             </div>
+            {/* A portal into the body: the dialog is not inside the menu, whatever its place here. */}
+            {Warning && (
+                <Warning
+                    open={warnOpen}
+                    onCancel={() => setWarnOpen(false)}
+                    returnFocus={triggerRef}
+                    onLinkDiscord={() => {
+                        setWarnOpen(false);
+                        openSignInDialog(triggerRef.current);
+                    }}
+                    onSignOut={() => {
+                        setWarnOpen(false);
+                        accountActions.signOut();
+                    }}
+                />
+            )}
         </div>
-    );
-}
-
-function MenuItems({ onClose }: { onClose: () => void }) {
-    return (
-        <>
-            <Link
-                to="/profile"
-                role="menuitem"
-                tabIndex={-1}
-                className={styles.menuItem}
-                onClick={onClose}
-            >
-                Profile
-            </Link>
-            <button
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className={styles.menuItem}
-                onClick={() => {
-                    onClose();
-                    accountActions.signOut();
-                }}
-            >
-                Sign out
-            </button>
-        </>
     );
 }

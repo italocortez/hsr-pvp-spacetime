@@ -5,26 +5,25 @@ import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './InlineEditField.module.css';
 
 /*
- * A value shown as text with a pencil button that turns it into a field (S14.5a: the profile's display name and
- * username; any page that renames something in place). Two forms, the profile's look question L1:
- *
- * - `inline` (the mockup's): the field takes the text's place and look (the caller's `inputClassName`); Enter or
- *   leaving the field saves (unless `saveOnBlur` is false), Escape puts the old value back.
- * - `panel`: the field in a box with a character counter and Save / Cancel; Enter saves, Escape cancels, leaving the
- *   field keeps it open.
+ * A value shown as text with a pencil button that turns it into a field in its place (S14.5a: the profile's display
+ * name and username; any page that renames something in place). The mockup's edit-in-place field (A231 item 3): the
+ * field takes the text's place and look (the caller's `inputClassName`). Enter saves, leaving the field (a click or
+ * Tab elsewhere on the page) saves, Escape puts the old value back.
  *
  * Not a contenteditable heading (the mockup's): a real `input` keeps IME, paste and screen readers plain. The caller
  * owns the rules: `validate` returns the sentence for a draft the rule refuses (shown once the person pauses, leaves
  * the field or tries to save), `note` is a line the caller computes while typing (a "taken" check), and `onSave`
  * returns null when saved or the sentence to show (the module's refusal). A draft equal to the value closes without a
- * call. After a save from Enter or Save, focus goes back to the pencil button and "Saved." is read out.
+ * call. After a save from Enter, focus goes back to the pencil button and "Saved." is read out.
  *
- * Leaving the field (S14.5a-fix, review S1 to S3):
- * - A blur while the window itself lost focus (Alt+Tab, another app) is ignored: nothing saves, nothing closes.
- * - `saveOnBlur` false (a rate-limited value such as the username): leaving with a changed draft keeps the field open
- *   with its draft and shows the rule's sentence if any; only Enter or Save sends it.
+ * Leaving the field (S14.5a-fix, review S1 to S3; A231 item 3):
+ * - A blur while the window or the tab itself lost focus (Alt+Tab, another app, another browser tab) is ignored:
+ *   nothing saves, nothing closes, the draft stays.
+ * - Leaving with a draft the rule refuses, or one the caller's `error` note blocks ("taken"), sends nothing: the field
+ *   stays open with its draft and the sentence, so the person sees why nothing was saved; the old value stays saved.
+ *   Escape closes it with the old value.
  * - A save started by leaving never moves focus: the person is somewhere else by the time it resolves.
- * - A refused draft never pulls focus back on leaving (Tab always leaves); Enter or Save refocus the field.
+ * - A refused draft never pulls focus back on leaving (Tab always leaves); Enter refocuses the field.
  */
 
 export type InlineEditNote = { text: string; tone: 'quiet' | 'ok' | 'error' };
@@ -38,22 +37,19 @@ export type InlineEditFieldProps = {
     value: string;
     /** The value as text (an `h1`, a pill); shown while not editing, beside the pencil. */
     children: ReactNode;
-    form?: 'inline' | 'panel';
     maxLength: number;
     /** The rule's sentence for a draft, or null when the rule accepts it. */
     validate?: (draft: string) => string | null;
     /** Called with every change of the draft while editing, and with null when editing ends. */
     onDraftChange?: (draft: string | null) => void;
-    /** A line under the field the caller computes (checking, available, taken). An `error` note blocks Save. */
+    /** A line under the field the caller computes (checking, available, taken). An `error` note blocks a save. */
     note?: InlineEditNote | null;
     /** Saves the draft: null when done, else the sentence to show. Never rejects. */
     onSave: (draft: string) => Promise<string | null>;
-    /** The input's class in the `inline` form (the text's look). */
+    /** The input's class (the text's look). */
     inputClassName?: string;
     /** A class on the root, for the caller's layout. */
     className?: string;
-    /** `inline` form: leaving the field with a changed draft saves it (default). False keeps the draft open instead. */
-    saveOnBlur?: boolean;
     /** Rewrites the text as it is typed (lowercase for a username); the draft is the rewritten text. */
     transform?: (raw: string) => string;
     /** Shown only while editing, before the field (a visually hidden heading that keeps the page's `h1`). */
@@ -63,22 +59,23 @@ export type InlineEditFieldProps = {
 };
 
 export const DEFAULT_TEXTS = {
-    save: 'Save',
-    cancel: 'Cancel',
     saving: 'Saving…',
     saved: 'Saved.',
-    counter: (n: number, max: number) => `${n} / ${max}`,
 };
 
 /** How long the rule waits after the last keystroke before it shows its sentence. */
 export const RULE_PAUSE_MS = 600;
+
+/** The page itself lost focus (another window, app or browser tab): not a click elsewhere on the page. */
+function pageLostFocus(): boolean {
+    return !document.hasFocus() || document.visibilityState === 'hidden';
+}
 
 export function InlineEditField({
     label,
     editLabel,
     value,
     children,
-    form = 'inline',
     maxLength,
     validate,
     onDraftChange,
@@ -86,7 +83,6 @@ export function InlineEditField({
     onSave,
     inputClassName,
     className,
-    saveOnBlur = true,
     transform,
     whileEditing,
     texts: textOverrides,
@@ -108,7 +104,6 @@ export function InlineEditField({
     const id = useId();
     const errorId = `${id}-error`;
     const noteId = `${id}-note`;
-    const counterId = `${id}-counter`;
 
     useEffect(() => {
         alive.current = true;
@@ -185,6 +180,7 @@ export function InlineEditField({
     /** `fromBlur`: started by leaving the field, so it never moves focus (S1, S3). */
     const save = async (fromBlur: boolean) => {
         if (saving) return;
+        // Unchanged text never calls `onSave`.
         if (draft.trim() === value.trim()) {
             stop(!fromBlur);
             return;
@@ -234,85 +230,46 @@ export function InlineEditField({
     };
 
     const blur = () => {
-        if (form !== 'inline' || saving || closing.current) return;
-        // The window lost focus (Alt+Tab, another app): the person has not left the field (S2).
-        if (!document.hasFocus()) return;
-        // An unchanged draft just closes.
-        if (draft.trim() === value.trim()) stop(false);
-        // Leaving saves (the mockup's), unless the caller turned it off: then the draft stays open, its rule shown.
-        else if (saveOnBlur) void save(true);
-        else if (ruleError !== null) setShowRule(true);
+        if (saving || closing.current) return;
+        // The window or tab lost focus (Alt+Tab, another app or tab): the person has not left the field (S2).
+        if (pageLostFocus()) return;
+        void save(true);
     };
 
-    const described = [
-        form === 'panel' ? counterId : null,
-        shownError !== null ? errorId : null,
-        noteShown ? noteId : null,
-    ]
+    const described = [shownError !== null ? errorId : null, noteShown ? noteId : null]
         .filter(Boolean)
         .join(' ');
 
     return (
-        <div className={className ? `${styles.root} ${className}` : styles.root} data-form={form}>
+        <div className={className ? `${styles.root} ${className}` : styles.root}>
             {editing && whileEditing}
             {editing ? (
                 <div className={styles.editor}>
-                    <div className={styles.row}>
-                        <label className={hidden.visuallyHidden} htmlFor={`${id}-input`}>
-                            {label}
-                        </label>
-                        <input
-                            ref={inputRef}
-                            id={`${id}-input`}
-                            type="text"
-                            className={
-                                form === 'inline' && inputClassName
-                                    ? `${styles.input} ${inputClassName}`
-                                    : styles.input
-                            }
-                            value={draft}
-                            maxLength={maxLength}
-                            readOnly={saving}
-                            aria-busy={saving || undefined}
-                            aria-invalid={invalid}
-                            aria-describedby={described || undefined}
-                            {...NO_AUTOFILL}
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            onChange={(e) => change(e.currentTarget)}
-                            onKeyDown={keyDown}
-                            onBlur={blur}
-                        />
-                        {form === 'panel' && (
-                            <div className={styles.actions}>
-                                <button
-                                    type="button"
-                                    className={`${styles.button} ${styles.primary}`}
-                                    aria-disabled={saving || undefined}
-                                    onClick={() => void save(false)}
-                                >
-                                    {saving ? texts.saving : texts.save}
-                                </button>
-                                <button
-                                    type="button"
-                                    className={styles.button}
-                                    aria-disabled={saving || undefined}
-                                    onClick={() => {
-                                        if (!saving) stop(true);
-                                    }}
-                                >
-                                    {texts.cancel}
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    <label className={hidden.visuallyHidden} htmlFor={`${id}-input`}>
+                        {label}
+                    </label>
+                    <input
+                        ref={inputRef}
+                        id={`${id}-input`}
+                        type="text"
+                        className={
+                            inputClassName ? `${styles.input} ${inputClassName}` : styles.input
+                        }
+                        value={draft}
+                        maxLength={maxLength}
+                        readOnly={saving}
+                        aria-busy={saving || undefined}
+                        aria-invalid={invalid}
+                        aria-describedby={described || undefined}
+                        {...NO_AUTOFILL}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        onChange={(e) => change(e.currentTarget)}
+                        onKeyDown={keyDown}
+                        onBlur={blur}
+                    />
                     <div className={styles.lines}>
-                        {form === 'panel' && (
-                            <span id={counterId} className={styles.counter}>
-                                {texts.counter(draft.trim().length, maxLength)}
-                            </span>
-                        )}
                         {shownError !== null && (
                             <span id={errorId} className={styles.error}>
                                 {shownError}
@@ -323,7 +280,7 @@ export function InlineEditField({
                                 {noteShown.text}
                             </span>
                         )}
-                        {form === 'inline' && saving && (
+                        {saving && (
                             <span className={styles.note} data-tone="quiet">
                                 {texts.saving}
                             </span>
@@ -346,7 +303,7 @@ export function InlineEditField({
                 </div>
             )}
             <p className={hidden.visuallyHidden} role="status">
-                {announce || (editing && spoken ? `${spoken}${repeat ? ' ' : ''}` : '')}
+                {announce || (editing && spoken ? `${spoken}${repeat ? ' ' : ''}` : '')}
             </p>
         </div>
     );

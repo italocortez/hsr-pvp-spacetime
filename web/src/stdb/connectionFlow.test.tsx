@@ -30,8 +30,11 @@ describe('guarded routes and view_my_profile', () => {
 
         conn.db.viewMyProfile.seed(profileRow({ isGuest: true }));
         act(() => conn.apply(LAYER0_QUERIES.profile));
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
-        // S14.5a: the profile page (its kicker "Profile", the display name as h1), was the standby block.
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
+        // S14.5a: the profile page (its rail, the display name as h1), was the standby block. S14.5a2 (A231 item 4):
+        // the kicker "Profile" this file looked for is gone; the rail ("Profile summary") marks the page.
         expect(h1()).toHaveTextContent('Kafka');
         expect(router.state.location.pathname).toBe('/profile');
     });
@@ -61,12 +64,14 @@ describe('guarded routes and view_my_profile', () => {
         conn.db.viewMyProfile.seed(member);
         const { router } = renderWithConnection('/profile', conn);
         act(() => conn.apply(LAYER0_QUERIES.profile));
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
 
         // The row goes: auth is a ready visitor; the redirect (async, through invalidate) has not
         // landed yet, and the guarded layout already shows nothing.
         act(() => conn.db.viewMyProfile.delete(member));
-        expect(screen.queryByText('Profile')).toBeNull();
+        expect(screen.queryByRole('complementary', { name: 'Profile summary' })).toBeNull();
         expect(h1()).toBeNull();
         await waitFor(() => expect(router.state.location.href).toBe('/?login=1&next=%2Fprofile'));
     });
@@ -122,7 +127,9 @@ describe('failure splashes in place of the routes', () => {
         conn.db.viewMyProfile.seed(member);
         renderWithConnection('/profile', conn);
         act(() => conn.apply(LAYER0_QUERIES.profile));
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
 
         // An error on view_my_profile: the user must not stay signed in on a dead view. (The
         // replay order, with the row delete after the error, is the next test.)
@@ -155,7 +162,9 @@ describe('failure splashes in place of the routes', () => {
         conn.db.viewMyProfile.seed(member);
         const { router, rerenderWithConnection } = renderWithConnection('/profile', conn);
         act(() => conn.applyAll());
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
 
         // The SDK's order for a failed replay: the error callback, then the delete of the row
         // the failed subscription had cached.
@@ -177,7 +186,9 @@ describe('failure splashes in place of the routes', () => {
         next.db.viewMyProfile.seed(profileRow());
         rerenderWithConnection(next);
         act(() => next.applyAll());
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
         expect(router.state.location.href).toBe('/profile');
     });
 
@@ -196,7 +207,9 @@ describe('failure splashes in place of the routes', () => {
         expect(next.liveQueries()).toEqual([LAYER0_QUERIES.profile, LAYER0_QUERIES.lobbies]);
         expect(conn.live()).toHaveLength(0);
         act(() => next.apply(LAYER0_QUERIES.profile));
-        expect(await screen.findByText('Profile')).toBeInTheDocument();
+        expect(
+            await screen.findByRole('complementary', { name: 'Profile summary' }),
+        ).toBeInTheDocument();
     });
 
     it('reconnecting blocks nothing', async () => {

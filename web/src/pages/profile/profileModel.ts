@@ -16,15 +16,11 @@ import { PROFILE_TEXT as TEXT } from './profileText';
 
 // --- queries -----------------------------------------------------------------------------------------------------
 
-/** SQL text with a quoted string (a quote doubled). */
-function quoted(value: string): string {
-    return `'${value.replaceAll("'", "''")}'`;
-}
-
-/** The one character row of the avatar (A226 R1: the profile's home never starts the reference set). */
-export function avatarQuery(characterName: string): string {
-    return `SELECT * FROM "hsr_character" WHERE "hsr_character"."name" = ${quoted(characterName)}`;
-}
+/**
+ * The one character row of the avatar (A226 R1: the profile's home never starts the reference set). Subscribed by the
+ * shell for the bar and the profile alike (S14.5a2, `@/stdb/avatarCharacter`).
+ */
+export { avatarCharacterQuery as avatarQuery } from '@/stdb/avatarCharacter';
 
 /** The active season (at most one row; none means pre-season, id 0, as the module reads it). */
 export const ACTIVE_SEASON_QUERY = 'SELECT * FROM "season" WHERE "season"."is_active" = true';

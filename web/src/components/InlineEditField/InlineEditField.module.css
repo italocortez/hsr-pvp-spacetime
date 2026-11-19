@@ -1,7 +1,7 @@
 /*
- * The in-place edit field (S14.5a). The pencil is the mockup's `.editName` (profile.html); the inline form's field
- * takes the caller's text look through `inputClassName`, with the mockup's iris underline while editing; the panel
- * form is a boxed field with the counter and Save / Cancel under the look of the site's other fields.
+ * The in-place edit field (S14.5a; one form since S14.5a2, A231 item 3). The pencil is the mockup's `.editName`
+ * (profile.html); the field takes the caller's text look through `inputClassName`, with the mockup's iris underline
+ * while editing.
  */
 
 .root {
@@ -54,42 +54,10 @@
     min-inline-size: 0;
 }
 
-.row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    min-inline-size: 0;
-}
-
-/* The panel form's field (the site's boxed input). */
+/* The caller's class gives the text's font; no box, the mockup's underline. */
 .input {
-    flex: 1 1 14rem;
-    min-inline-size: 0;
-    max-inline-size: 26rem;
-    padding: 10px 12px;
-    border: 1px solid var(--border-strong);
-    border-radius: 8px;
-    background: var(--bg-elevated);
-    color: var(--text-heading);
-    font-family: var(--font-secondary);
-    font-size: 1rem;
-
-    &:focus-visible {
-        border-color: var(--color-iris);
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(126, 112, 224, 0.16);
-    }
-
-    &[aria-invalid="true"] {
-        border-color: var(--color-error);
-    }
-}
-
-/* The inline form: the caller's class gives the text's font; the box goes, the mockup's underline comes. */
-[data-form="inline"] .input {
-    flex: 0 1 auto;
     inline-size: min(100%, 18ch);
+    min-inline-size: 0;
     max-inline-size: 100%;
     padding: 0 0 2px;
     border: 0;
@@ -97,59 +65,17 @@
     border-radius: 0;
     background: transparent;
     box-shadow: 0 8px 16px -14px rgba(126, 112, 224, 0.9);
+    color: var(--text-heading);
     caret-color: var(--color-iris);
 
     &:focus-visible {
         border-block-end-color: var(--color-iris-hover);
+        outline: none;
         box-shadow: 0 8px 16px -14px rgba(126, 112, 224, 0.9);
     }
 
     &[aria-invalid="true"] {
         border-block-end-color: var(--color-error);
-    }
-}
-
-.actions {
-    display: flex;
-    gap: 8px;
-}
-
-.button {
-    min-block-size: 40px;
-    padding: 8px 16px;
-    border: 1px solid var(--border-strong);
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text-body);
-    font-family: var(--font-secondary);
-    font-size: 0.875rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-        background var(--duration-fast) var(--ease-out),
-        border-color var(--duration-fast) var(--ease-out),
-        color var(--duration-fast) var(--ease-out);
-
-    &:hover {
-        border-color: rgba(126, 112, 224, 0.5);
-        color: var(--text-heading);
-    }
-
-    &[aria-disabled="true"] {
-        opacity: 0.6;
-        cursor: default;
-    }
-}
-
-.primary {
-    border-color: var(--color-iris);
-    background: var(--color-iris);
-    color: var(--color-snow);
-
-    &:hover {
-        border-color: var(--color-iris-hover);
-        background: var(--color-iris-hover);
-        color: var(--color-snow);
     }
 }
 
@@ -164,11 +90,6 @@
     &:empty {
         display: none;
     }
-}
-
-.counter {
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
 }
 
 .error {
@@ -189,8 +110,7 @@
 
 /* Forced colours drop the box shadow and the underline colour change: an outline marks focus instead (review M12). */
 @media (forced-colors: active) {
-    .input:focus-visible,
-    [data-form="inline"] .input:focus-visible {
+    .input:focus-visible {
         outline: 2px solid CanvasText;
         outline-offset: 2px;
     }

@@ -2,7 +2,7 @@
 
 /*
  * The profile's header band (design/mockups/profile.html `.profileTop`, `.identity`, `.uidCluster`). The mockup's
- * 620px step (the UID cluster takes the full width) snaps to --bp-sm (560px).
+ * 620px step (the username block takes the full width) snaps to --bp-sm (560px).
  */
 
 .band {
@@ -72,21 +72,10 @@
     }
 }
 
-.avatarImage,
-.avatarInitial {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 100%;
-    block-size: 100%;
+/* The disc inside the ring (`AvatarImage`): the initial under the portrait. */
+.avatarDisc {
     border: 2px solid var(--bg-nav);
-    border-radius: 50%;
-    object-fit: cover;
-    object-position: top center;
     background: var(--bg-card);
-}
-
-.avatarInitial {
     color: var(--text-heading);
     font-family: var(--font-secondary);
     font-size: 24px;
@@ -128,15 +117,6 @@
     min-inline-size: 0;
 }
 
-.kicker {
-    color: var(--color-prestige);
-    font-family: var(--font-primary);
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-}
-
 .name,
 .nameInput {
     margin: 0;
@@ -173,11 +153,16 @@
     }
 }
 
-/* The username cluster. */
+/*
+ * The username block, the mockup's `.uidCluster` (A231 item 4): one row, centred in the band like the identity block,
+ * of the rule, the label (with the verified mark and the info icon), the pill and the pencil. On phones it takes the
+ * full width under the identity, starts at the band's left edge with the avatar, and may wrap the pill under the label.
+ */
 .uid {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 8px 12px;
     min-inline-size: 0;
 
     @media (--bp-sm) {
@@ -186,9 +171,9 @@
 }
 
 .uidRule {
-    align-self: stretch;
+    flex-shrink: 0;
     inline-size: 1px;
-    min-block-size: 34px;
+    block-size: 34px;
     background: var(--border-subtle);
 
     @media (--bp-sm) {
@@ -196,11 +181,15 @@
     }
 }
 
-.uidBody {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+.uidField {
     min-inline-size: 0;
+}
+
+.uidHead {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
 }
 
 .uidLabel {
@@ -224,11 +213,6 @@
 .verifiedIcon {
     inline-size: 15px;
     block-size: 15px;
-}
-
-.uidHint {
-    color: var(--text-muted);
-    font-size: 0.75rem;
 }
 
 .pill {

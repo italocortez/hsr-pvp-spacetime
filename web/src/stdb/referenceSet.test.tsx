@@ -167,13 +167,19 @@ describe('reference set', () => {
         expect(result.current.error).toBe(`${REFERENCE_QUERIES[1]}: no such table`);
     });
 
-    it('/ with a signed-in member never starts it: only the two Layer 0 subscriptions exist', async () => {
+    // S14.5a2 (A231 item 9): a signed-in viewer also has the avatar's one character row on every route (the bar's
+    // chip), a filtered query, never the reference set.
+    it('/ with a signed-in member never starts it: Layer 0 and the avatar row only', async () => {
         renderWithConnection('/', conn);
         conn.db.viewMyProfile.seed(profileRow());
         act(() => conn.applyAll());
         expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
         await waitFor(() =>
-            expect(conn.liveQueries()).toEqual([LAYER0_QUERIES.profile, LAYER0_QUERIES.lobbies]),
+            expect(conn.liveQueries()).toEqual([
+                LAYER0_QUERIES.profile,
+                LAYER0_QUERIES.lobbies,
+                `SELECT * FROM "hsr_character" WHERE "hsr_character"."name" = 'kafka'`,
+            ]),
         );
         expect(isReferenceSetRequested()).toBe(false);
     });

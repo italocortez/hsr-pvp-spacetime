@@ -269,18 +269,19 @@ describe('account area', () => {
         expect(slot().className).toBe(before);
     });
 
-    it.each([
-        ['visitor', AUTH.visitor],
-        ['guest', GUEST],
-    ])('%s: "Sign in" links to /?login=1 with next = this page', async (_label, auth) => {
-        renderWithRouter('/costs', auth);
-        await headline();
-        expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
-            'href',
-            '/?login=1&next=%2Fcosts',
-        );
-        expect(screen.queryByRole('button', { name: /Guest/ })).toBeNull();
-    });
+    // S14.5a2 (A231 item 8): a guest is shown as signed in (the chip, below), so only a visitor has "Sign in".
+    it.each([['visitor', AUTH.visitor]])(
+        '%s: "Sign in" links to /?login=1 with next = this page',
+        async (_label, auth) => {
+            renderWithRouter('/costs', auth);
+            await headline();
+            expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+                'href',
+                '/?login=1&next=%2Fcosts',
+            );
+            expect(screen.queryByRole('button', { name: /Guest/ })).toBeNull();
+        },
+    );
 
     it('the next of "Sign in" keeps the search and hash of the page', async () => {
         renderWithRouter('/costs?el=fire#top', AUTH.visitor);
@@ -503,6 +504,95 @@ describe('account menu', () => {
         await user.click(item('Sign out'));
         expect(signOut).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('menuitem')).toBeNull();
+    });
+});
+
+/* T-S14.5a2 (A231 item 8): the guest's chip, its menu, and the sign-out warning. */
+describe('guest account menu', () => {
+    async function setup() {
+        const user = userEvent.setup();
+        const r = renderWithRouter('/costs', GUEST);
+        await headline();
+        const trigger = screen.getByRole('button', { name: 'Guest 0001 Guest' });
+        return { user, r, trigger };
+    }
+    const item = (name: string) => screen.getByRole('menuitem', { name });
+
+    it('the chip names the guest with a "Guest" mark and opens Profile, Link Discord, Sign out', async () => {
+        const { user, trigger } = await setup();
+        expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+        expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+        expect(within(trigger).getByText('Guest')).toBeInTheDocument();
+        trigger.focus();
+        await user.keyboard('{Enter}');
+        expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual([
+            'Profile',
+            'Link Discord',
+            'Sign out',
+        ]);
+        expect(item('Link Discord')).toHaveAttribute('aria-haspopup', 'dialog');
+    });
+
+    it('Sign out asks first; Cancel keeps the account and focus returns to the chip', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        const { user, trigger } = await setup();
+        await user.click(trigger);
+        await user.click(item('Sign out'));
+        const dialog = await screen.findByRole('dialog', {
+            name: 'Sign out of this guest account?',
+        });
+        expect(
+            within(dialog).getByText(
+                'You are a guest. If you sign out you cannot return to this account. Link Discord to keep it.',
+            ),
+        ).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: 'Link Discord' })).toHaveFocus();
+        expect(signOut).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(signOut).not.toHaveBeenCalled();
+        expect(trigger).toHaveFocus();
+    });
+
+    it('the warning’s Sign out signs out once', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        const { user, trigger } = await setup();
+        await user.click(trigger);
+        await user.click(item('Sign out'));
+        const dialog = await screen.findByRole('dialog', {
+            name: 'Sign out of this guest account?',
+        });
+        await user.click(within(dialog).getByRole('button', { name: 'Sign out' }));
+        expect(signOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('the warning’s Link Discord opens the sign-in dialog instead', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        const { user, trigger } = await setup();
+        await user.click(trigger);
+        await user.click(item('Sign out'));
+        const dialog = await screen.findByRole('dialog', {
+            name: 'Sign out of this guest account?',
+        });
+        await user.click(within(dialog).getByRole('button', { name: 'Link Discord' }));
+        expect(
+            await screen.findByRole('dialog', { name: 'Enter the Battlegrounds' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole('dialog', { name: 'Sign out of this guest account?' }),
+        ).toBeNull();
+        expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('a member’s Sign out does not ask', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        const user = userEvent.setup();
+        renderWithRouter('/costs', MEMBER);
+        await headline();
+        await user.click(screen.getByRole('button', { name: 'Trailblazer' }));
+        await user.click(item('Sign out'));
+        expect(signOut).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 });
 
