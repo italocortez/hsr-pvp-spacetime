@@ -39,8 +39,9 @@ import type { RosterVariants } from './rosterVariants';
  *   removal undone), else E0 (review M4, `restoreLevelOf`).
  * - Fix pass S2: with "Owned" or "Not owned" selected, a card the person toggled stays in the list (marked "Added" or
  *   "Removed") until the switch, the search, a filter or the shown account changes, so the eidolon can be set after
- *   an Add, a click can be undone and focus stays on the card. The owned count is live; "shown" counts the cards in
- *   the list, the kept ones included.
+ *   an Add, a click can be undone and focus stays on the card. The cards of "Add all shown" and "Remove all shown"
+ *   stay the same way (second review low 7), so the list does not empty at once. The owned count is live; "shown"
+ *   counts the cards in the list, the kept ones included.
  * - "Add all shown" and "Remove all shown" act on what the filters show (A231 item 11); removal asks first in the
  *   shared `Dialog`, naming the count. Each is one edit, which the queue sends at once as one save. Pressed while
  *   there is nothing to do, a visible line says why (review low 7; the reason is also the button's description).
@@ -136,6 +137,20 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
         setSaid(TEXT.eidolonSaid(names.get(name) ?? name, level));
     }, []);
 
+    // The sticky head's height (one row, or several when a refusal wraps) for the cards' scroll margin (low 9).
+    const gridRef = useRef<HTMLElement>(null);
+    const headRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const grid = gridRef.current;
+        const head = headRef.current;
+        if (!grid || !head || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() =>
+            grid.style.setProperty('--roster-head', `${head.offsetHeight}px`),
+        );
+        observer.observe(head);
+        return () => observer.disconnect();
+    }, []);
+
     // A dialog opened for one account closes if another is shown.
     const dialogAccount = useRef(account.id);
     useEffect(() => {
@@ -150,25 +165,39 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
         searchRef.current?.focus();
     };
 
+    // A group action keeps its cards in place as a single toggle does (second review low 7): under Owned or Not owned
+    // the list does not empty at once.
+    const keep = (names: readonly string[]) =>
+        setKept((k) => ({
+            key: viewKey,
+            names: new Set([...(k.key === viewKey ? k.names : NO_NAMES), ...names]),
+        }));
     const addAll = () => {
         if (toAdd.length === 0) {
             setHint({ key: viewKey, text: TEXT.addAllNone });
             return;
         }
         setHint(null);
+        keep(toAdd.map(([name]) => name));
         props.onChangeMany(account.id, toAdd);
         setSaid(TEXT.addedMany(toAdd.length, account.label));
     };
     const removeAll = () => {
         setConfirmRemove(false);
         if (toRemove.length === 0) return;
+        keep(toRemove.map(([name]) => name));
         props.onChangeMany(account.id, toRemove);
         setSaid(TEXT.removedMany(toRemove.length, account.label));
     };
 
     return (
-        <section className={styles.grid} aria-labelledby={titleId} data-look={variants.card}>
-            <div className={styles.head}>
+        <section
+            ref={gridRef}
+            className={styles.grid}
+            aria-labelledby={titleId}
+            data-look={variants.card}
+        >
+            <div ref={headRef} className={styles.head}>
                 <SectionLabel id={titleId} level={3}>
                     {TEXT.gridTitle}
                 </SectionLabel>

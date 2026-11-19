@@ -14,6 +14,7 @@ import {
     isAllSent,
     type RosterEdits,
     requestFlush,
+    requestLeaveFlush,
     retain,
     retry,
     setOnline,
@@ -31,8 +32,8 @@ import {
  * (research section 2.4). The page's one store is `stdb/rosterEditQueue.ts` (the real reducers); the dev fixture makes
  * its own with a fake transport.
  *
- * `lifecycle`: on `pagehide` and when the tab is hidden, everything unsent goes at once (best effort: a call made
- * while the page unloads may not reach the server).
+ * `lifecycle`: on `pagehide` and when the tab is hidden, everything unsent goes at once, as on `leave` (best effort: a
+ * call made while the page unloads may not reach the server).
  */
 
 export type RosterTransport = {
@@ -55,6 +56,8 @@ export type RosterEditStore = {
     editMany: (accountId: number, changes: readonly (readonly [string, Want])[]) => void;
     /** Sends what is unsent now (one account, or all). */
     flush: (accountId?: number) => void;
+    /** Leaving: sends everything unsent now, an account stopped by a server failure included (one attempt). */
+    leave: () => void;
     /**
      * Sends what is unsent now and waits (fix pass S3). Resolves true once nothing of those accounts is unsent or on
      * its way; false when something is held back (call budget, too quick, no connection, waiting for the rows, a
@@ -70,13 +73,21 @@ export type RosterEditStore = {
     dispose: () => void;
 };
 
-/** An error of a roster call as the queue reads it. */
+/**
+ * An error of a roster call as the queue reads it. The SDK's errors are checked by name, as `refusalOf` checks
+ * `SenderError` (review M2): `DisconnectedError` (not sent) and our `NotConnectedError` are no connection,
+ * `UnknownCallResultError` (the connection dropped in flight) is a result not known, `InternalError` a server failure.
+ * Anything else (an exception while making the call) is a failure too, with "Try again", never "reconnecting" retried
+ * for ever (second review low 4).
+ */
 export function rosterFailureOf(error: unknown): Failure {
     if (error instanceof NotConnectedError) return { kind: 'offline' };
-    // The SDK's `InternalError`, checked by name as `refusalOf` checks `SenderError` (review M2).
-    if (error instanceof Error && error.name === 'InternalError') return { kind: 'internal' };
+    const name = error instanceof Error ? error.name : undefined;
+    if (name === 'DisconnectedError') return { kind: 'offline' };
+    if (name === 'UnknownCallResultError') return { kind: 'unknown' };
+    if (name === 'InternalError') return { kind: 'internal' };
     const refusal = refusalOf(error);
-    return refusal === undefined ? { kind: 'unknown' } : failureOfRefusal(refusal);
+    return refusal === undefined ? { kind: 'internal' } : failureOfRefusal(refusal);
 }
 
 export function createRosterEditStore({
@@ -139,7 +150,7 @@ export function createRosterEditStore({
     };
 
     const flushNow = () => {
-        publish(requestFlush(state));
+        publish(requestLeaveFlush(state));
         pump();
     };
     const onHidden = () => {
@@ -168,6 +179,8 @@ export function createRosterEditStore({
         },
         now,
         syncServer: (accounts, fresh = false) => {
+            // Rows read while the connection is down are the dropped connection's: not fed (see `setServer`).
+            if (!state.online) return;
             // An empty list for one render (a connection swap) must not drop queues with unsent edits (review M3).
             if (accounts.length === 0) {
                 const ids = Object.keys(state.accounts).map(Number);
@@ -191,6 +204,7 @@ export function createRosterEditStore({
             publish(requestFlush(state, accountId));
             pump();
         },
+        leave: flushNow,
         flushAndWait: (accountIds, timeoutMs = 3000) => {
             if (accountIds === undefined) publish(requestFlush(state));
             else for (const id of accountIds) publish(requestFlush(state, id));

@@ -1061,6 +1061,39 @@ describe('/profile/roster: the character grid, fix pass', () => {
         expect(screen.queryByText(`${LOCK} Your change was undone.`)).toBeNull();
     });
 
+    // T-S14.5b3 second fix pass (second review low 7): a group action keeps its cards in place.
+    it('second pass low 7: Add all shown under Not owned and Remove all shown under Owned keep their cards, marked', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        const ownership = screen.getByRole('group', { name: 'Ownership' });
+        await user.click(within(ownership).getByRole('button', { name: 'Not owned' }));
+        await user.click(screen.getByRole('button', { name: 'Add all shown (2)' }));
+        await waitFor(() => expect(reducers.batchUpsertCharacters).toHaveBeenCalledTimes(1));
+        // The list does not empty: both cards stay, owned now, marked; the owned count is live.
+        expect(screen.getByRole('button', { name: 'Owned Clara, remove' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Owned Huohuo, remove' })).toBeInTheDocument();
+        expect(screen.getAllByText('Added')).toHaveLength(2);
+        expect(screen.getByText('4 / 4 owned · 2 shown')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Add all shown (0)' })).toBeInTheDocument();
+        expect(screen.queryByText('No characters match the current filters.')).toBeNull();
+
+        await user.click(within(ownership).getByRole('button', { name: 'Owned' }));
+        await user.click(screen.getByRole('button', { name: 'Remove all shown (4)' }));
+        await user.click(
+            within(screen.getByRole('dialog', { name: 'Remove 4 characters?' })).getByRole(
+                'button',
+                { name: 'Remove' },
+            ),
+        );
+        expect(screen.getAllByText('Removed')).toHaveLength(4);
+        expect(screen.getByText('0 / 4 owned · 4 shown')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Add Acheron' })).toBeInTheDocument();
+        // A switch of the view lets them go.
+        await user.click(within(ownership).getByRole('button', { name: 'All' }));
+        await user.click(within(ownership).getByRole('button', { name: 'Owned' }));
+        expect(screen.getByText('No characters match the current filters.')).toBeInTheDocument();
+    });
+
     it('low 7: a group action with nothing to do says why in view', async () => {
         const user = userEvent.setup();
         await gridSetup();

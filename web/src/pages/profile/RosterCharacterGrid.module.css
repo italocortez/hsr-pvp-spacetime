@@ -138,6 +138,10 @@
 .item {
     min-inline-size: 0;
 
+    /* A card reached with the keyboard (Shift+Tab upwards) is scrolled clear of the app bar and the sticky head
+       (second review low 9). `--roster-head` is the head's measured height, set by the grid; 40px is one row. */
+    scroll-margin-block-start: calc(var(--shell-offset, 0px) + var(--roster-head, 40px) + 8px);
+
     /* Past the first screen: skipped until near (a remembered size keeps the scrollbar still). */
     &[data-deferred] {
         content-visibility: auto;

@@ -1,5 +1,5 @@
 import type { MyRosterAccountRow } from '@bindings/types';
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/auth/authStore';
 import type { InlineEditFlush } from '@/components/InlineEditField/InlineEditField';
 import { useSaveBeforeLeaving } from '@/components/InlineEditField/useSaveBeforeLeaving';
@@ -8,6 +8,7 @@ import { reducerErrorText } from '@/lib/reducerError';
 import type { RosterSaveStatus, Want } from '@/lib/rosterEdits';
 import { archetypeNamesByCharacter, archetypeOptions } from '@/lib/rosterModel';
 import { openSignInDialog } from '@/pages/sign-in/signInDialogState';
+import { useStdbConnection } from '@/stdb/connectionContext';
 import { useMyLobbies } from '@/stdb/myLobbies';
 import { retryReferenceSet, useReferenceSet } from '@/stdb/referenceSet';
 import { getRosterEditQueue } from '@/stdb/rosterEditQueue';
@@ -56,11 +57,18 @@ export function RosterView() {
 
     const rows = useRows<MyRosterAccountRow>((c) => c.db.viewMyRoster, frame.rosterState);
     const stored = useMemo(() => gameAccountsFromRows(rows), [rows]);
+    // The same rows read from the cache at call time: what the save queue is fed (second review S1).
+    const conn = useStdbConnection();
+    const readStored = useCallback(() => {
+        const table = conn?.db.viewMyRoster;
+        return table ? gameAccountsFromRows([...table.iter()]) : [];
+    }, [conn]);
     const queue = getRosterEditQueue();
     const editing = useRosterEditing(
         queue,
         stored,
         frame.rosterState === 'ready' && frame.rosterFresh,
+        readStored,
     );
     const lobbies = useMyLobbies();
     const current = noticeLobbyOf(lobbies);
@@ -74,6 +82,8 @@ export function RosterView() {
     const renameFlush = useRef<InlineEditFlush | null>(null);
     const rosterFlush = useRef<InlineEditFlush | null>(null);
     rosterFlush.current = async () => {
+        // An account stopped by a server failure gets one attempt too (second review low 5).
+        queue.leave();
         await queue.flushAndWait();
         return true;
     };
@@ -81,7 +91,7 @@ export function RosterView() {
     // Leaving: what is unsent goes, and a refusal's sentence is not shown again on return (review low 3).
     useEffect(
         () => () => {
-            queue.flush();
+            queue.leave();
             queue.dismissRefusal();
         },
         [queue],

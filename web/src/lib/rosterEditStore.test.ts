@@ -159,10 +159,11 @@ describe('rosterEditStore', () => {
         store.dispose();
     });
 
+    // Changed by the second fix pass (low 4): an error of no known kind is a failure with Try again, not "unknown".
     it('rosterFailureOf: no connection, a refusal, anything else', () => {
         expect(rosterFailureOf(new NotConnectedError())).toEqual({ kind: 'offline' });
         expect(rosterFailureOf(new Refusal('Not your account'))).toEqual({ kind: 'gone' });
-        expect(rosterFailureOf(new Error('socket closed'))).toEqual({ kind: 'unknown' });
+        expect(rosterFailureOf(new Error('socket closed'))).toEqual({ kind: 'internal' });
     });
 });
 
@@ -266,5 +267,71 @@ describe('rosterEditStore, fix pass', () => {
         expect(statusOf(store.getState(), 1, Date.now()).kind).toBe('refused');
         store.dismissRefusal(1);
         expect(statusOf(store.getState(), 1, Date.now()).kind).toBe('idle');
+    });
+});
+
+/* T-S14.5b3 second fix pass: low 4 (errors of no known kind) and low 5 (leaving after a server failure). */
+
+/** The SDK's error shapes, by name (the queue reads them by name, no SDK import). */
+function named(name: string, message = name): Error {
+    const error = new Error(message);
+    error.name = name;
+    return error;
+}
+
+describe('rosterEditStore, second fix pass', () => {
+    it('low 4: the SDK’s errors by name; anything unclassified is a failure, never "reconnecting"', () => {
+        expect(rosterFailureOf(named('DisconnectedError'))).toEqual({ kind: 'offline' });
+        expect(rosterFailureOf(named('UnknownCallResultError'))).toEqual({ kind: 'unknown' });
+        expect(rosterFailureOf(named('InternalError'))).toEqual({ kind: 'internal' });
+        expect(rosterFailureOf(new TypeError('x is undefined'))).toEqual({ kind: 'internal' });
+        expect(rosterFailureOf('a string')).toEqual({ kind: 'internal' });
+        expect(rosterFailureOf(named('SenderError', '  '))).toEqual({ kind: 'internal' });
+    });
+
+    it('low 4: an exception while making the call shows "failed" with Try again and is not retried alone', async () => {
+        const upsert = vi
+            .fn<RosterTransport['upsert']>()
+            .mockRejectedValueOnce(new TypeError('cannot read properties of undefined'))
+            .mockResolvedValue(undefined);
+        const { store } = setup({ upsert });
+        store.edit(1, 'kafka', 3);
+        store.flush(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(statusOf(store.getState(), 1, Date.now())).toEqual({ kind: 'failed' });
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('low 5: after a server failure, leaving (and a hidden tab) still sends once', async () => {
+        const upsert = vi
+            .fn<RosterTransport['upsert']>()
+            .mockRejectedValueOnce(new ServerFailure('out of energy'))
+            .mockRejectedValueOnce(new ServerFailure('out of energy'))
+            .mockResolvedValue(undefined);
+        const { store } = setup({ upsert }, true);
+        store.edit(1, 'kafka', 3);
+        store.flush(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(statusOf(store.getState(), 1, Date.now())).toEqual({ kind: 'failed' });
+        // A plain flush does not resend a failure.
+        store.flush();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(upsert).toHaveBeenCalledTimes(1);
+        // Leaving: one attempt, which fails again and stops again.
+        store.leave();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(upsert).toHaveBeenCalledTimes(2);
+        expect(statusOf(store.getState(), 1, Date.now())).toEqual({ kind: 'failed' });
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(upsert).toHaveBeenCalledTimes(2);
+        // The tab hidden: one more attempt, which lands.
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(0);
+        visibility.mockRestore();
+        expect(upsert).toHaveBeenCalledTimes(3);
+        expect(statusOf(store.getState(), 1, Date.now())).toEqual({ kind: 'saved' });
+        store.dispose();
     });
 });

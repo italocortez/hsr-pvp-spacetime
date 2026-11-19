@@ -8,7 +8,9 @@ import { TOO_FAST_RETRY_MS } from '@shared/loadouts';
  *
  * The model, per game account (a value is a level or `'removed'`):
  * - `server`: the account's characters as the queue last read `view_my_roster` (name to eidolon level). The page feeds
- *   it through a React effect, so it can lag the client cache by a render.
+ *   it from a React effect that reads the client cache when it runs, not the rows its render saw (second review S1):
+ *   so rows fed after a call settled always hold that call's writes, however late the effect runs. The rows can still
+ *   lag the cache until the next feed.
  * - `overlay`: what the person asked for. A click changes it at once, so the grid answers without a round trip.
  * - What a call wrote is tracked per name until the rows show it (fix pass S1): `inFlight` (the batch on its way),
  *   `confirmed` (values a call wrote whose rows have not arrived), `maybe` (values of a call whose result is not known:
@@ -31,7 +33,8 @@ import { TOO_FAST_RETRY_MS } from '@shared/loadouts';
  *   At most one flush in flight per account.
  * - A call budget: never more than `ROSTER_CALL_LIMIT` calls in any `ROSTER_CALL_WINDOW_MS` from this tab (8 per
  *   10 s; the module's shared allowance is 20 per 10 s, so 12 stay free for lobby and calendar calls). A flush that
- *   would pass it waits.
+ *   would pass it waits. Accounts take turns: the one whose last send is oldest goes first, and while it waits for
+ *   the budget no later account jumps ahead of it (second review low 2).
  * - Refused as too quick: the overlay stays; retried after 10, 20, 40, then every 60 s (the loadouts' steps).
  * - Not sent (no connection): the overlay stays; sent again when the connection is back, and while it stays up after
  *   the same steps.
@@ -39,10 +42,14 @@ import { TOO_FAST_RETRY_MS } from '@shared/loadouts';
  * - After a reconnect, an unknown result or a stale name, the queue waits for the rows (`awaitRows`, fix pass S4): a
  *   resend goes once `setServer` brought them, or after `ROSTER_ROWS_WAIT_MS` without them (the view may be closed).
  * - A character the server no longer has to remove, or no longer knows ("not found on this account", "Invalid
- *   character"): that name is dropped; the rest goes again once against the next rows, not one call per name.
+ *   character"): that name is dropped; the rest goes again once against the next rows, not one call per name. When
+ *   the name's removal was itself uncertain (a removal whose result was not known), the resend waits for the rows with
+ *   no time limit, or for leaving (`parked`, second review low 1). A name that is not in the batch at all counts as a
+ *   server failure, so it can never loop (second review low 3).
  * - The account is gone ("HSR account not found", "Not your account"): its queue is forgotten.
- * - A server failure that is not a refusal (`InternalError`: the reducer failed, out of energy): the edits stay, the
- *   status is `failed` and nothing is retried on its own; `retry` (the line's "Try again") or a new edit sends again.
+ * - A server failure that is not a refusal (`InternalError`: the reducer failed, out of energy; or an error the page
+ *   cannot classify): the edits stay, the status is `failed` and nothing is retried on its own; `retry` (the line's
+ *   "Try again"), a new edit or leaving (`requestLeaveFlush`: one attempt, second review low 5) sends again.
  * - Any other refusal (selected in a lobby, a tournament lock if the module adds one): the batch's entries are rolled
  *   back (an entry the person changed again since stays) and the module's sentence is kept for the page until the
  *   next edit, the next successful save or `dismissRefusal`. Nothing is retried.
@@ -101,6 +108,8 @@ type Account = {
     /** A resend waits for `setServer` (or until `awaitUntil`; null: the next `step` sets it). */
     awaitRows: boolean;
     awaitUntil: number | null;
+    /** A resend waits for `setServer` with no time limit, or for leaving (second review low 1). */
+    parked: boolean;
     firstEditAt: number | null;
     lastEditAt: number | null;
     flush: boolean;
@@ -110,6 +119,8 @@ type Account = {
     message: string | null;
     /** A batch of this account landed on this visit ("Saved" then shows). */
     everSaved: boolean;
+    /** When this account's last batch left (its turn under the call budget; null: never). */
+    lastSentAt: number | null;
 };
 
 export type RosterEdits = {
@@ -144,6 +155,7 @@ const blank = (): Account => ({
     inFlight: null,
     awaitRows: false,
     awaitUntil: null,
+    parked: false,
     firstEditAt: null,
     lastEditAt: null,
     flush: false,
@@ -152,6 +164,7 @@ const blank = (): Account => ({
     reason: null,
     message: null,
     everSaved: false,
+    lastSentAt: null,
 });
 
 export function createRosterEdits(online = true): RosterEdits {
@@ -232,9 +245,15 @@ const hasUnsentEdits = (a: Account) => {
     return false;
 };
 
-/** Nothing unsent is left: the wait ends, and so do a backoff and its reason (review lows 1 and 2). */
+/**
+ * Nothing unsent is left: the wait ends, and so do a backoff and its reason (review lows 1 and 2). Something unsent
+ * with nothing to send it (rows or a result showed that a value the queue took as written is not: no edit started a
+ * wait) goes at once.
+ */
 function quieted(a: Account): Account {
-    if (hasUnsentEdits(a)) return a;
+    if (hasUnsentEdits(a)) {
+        return a.lastEditAt === null && !a.flush ? { ...a, flush: true } : a;
+    }
     const next: Account = { ...a, firstEditAt: null, lastEditAt: null, flush: false };
     if (a.inFlight !== null) return next;
     const keep = a.reason === 'refused';
@@ -289,8 +308,9 @@ export function restoreLevel(s: RosterEdits, id: number, name: string): number {
 }
 
 /**
- * The server rows of `id` changed (or arrived). Rows read after a call resolved hold that call's writes (the SDK
- * applies a call's rows to the cache before its promise resolves, and the page reads the cache in order), so every
+ * The server rows of `id` changed (or arrived). Precondition: the rows were read from the cache when they are fed,
+ * not earlier (`useRosterEditing` reads them inside its effect). Then rows fed after a call resolved hold that call's
+ * writes (the SDK applies a call's rows to the cache before its promise resolves), so every
  * `confirmed` value goes: a row that differs from it was written afterwards (another tab or device, review M1; the
  * last write wins), and an overlay entry equal to it goes too unless a later value of ours is on its way or uncertain.
  * `fresh` (the view mounting, the rows replayed after a reconnect) also ends the uncertain values (`maybe`). Then every
@@ -302,6 +322,10 @@ export function setServer(
     server: Characters,
     fresh = false,
 ): RosterEdits {
+    // Rows read while the connection is down are the dropped connection's cache: they cannot hold the result of a
+    // call that failed with it (a late effect of a render made before the drop feeds them; second fix pass). The
+    // rows replayed after the reconnect are fed instead.
+    if (!s.online) return s;
     const a = s.accounts[id] ?? blank();
     const flight = flightOf(a);
     const maybe = fresh ? NO_WANTS : a.maybe;
@@ -320,6 +344,7 @@ export function setServer(
         maybe,
         awaitRows: false,
         awaitUntil: null,
+        parked: false,
     });
     return put(s, id, quieted(next));
 }
@@ -350,6 +375,8 @@ export function editMany(
     let next = prune({
         ...a,
         overlay,
+        // An edit is made in the open view: the rows come, a time-limited wait is enough.
+        parked: false,
         reason: fresh ? null : a.reason,
         message: fresh ? null : a.message,
     });
@@ -366,6 +393,26 @@ export function requestFlush(s: RosterEdits, id?: number): RosterEdits {
         const k = Number(key);
         if (id !== undefined && k !== id) continue;
         if (hasUnsentEdits(a)) next = put(next, k, { ...a, flush: true });
+    }
+    return next;
+}
+
+/**
+ * Leaving (the view, the tab hidden, the page closing): everything unsent goes at once, also an account stopped by a
+ * server failure, which gets this one attempt (second review low 5). A new failure stops it again.
+ */
+export function requestLeaveFlush(s: RosterEdits): RosterEdits {
+    let next = s;
+    for (const [key, a] of Object.entries(s.accounts)) {
+        if (!hasUnsentEdits(a)) continue;
+        const failed = a.reason === 'failed';
+        next = put(next, Number(key), {
+            ...a,
+            flush: true,
+            parked: false,
+            reason: failed ? null : a.reason,
+            message: failed ? null : a.message,
+        });
     }
     return next;
 }
@@ -435,12 +482,16 @@ export function step(
         wakeAt = wakeAt === null ? t : Math.min(wakeAt, t);
     };
     const send: Batch[] = [];
+    // Turns (second review low 2): the account whose last send is oldest first (never sent: first of all).
+    const lastOf = (id: number) => s.accounts[id]?.lastSentAt ?? Number.NEGATIVE_INFINITY;
     const ids = Object.keys(s.accounts)
         .map(Number)
-        .sort((x, y) => x - y);
+        .sort((x, y) => (lastOf(x) === lastOf(y) ? x - y : lastOf(x) < lastOf(y) ? -1 : 1));
+    /** Set once an account waits for the budget: no later account may take the calls it waits for. */
+    let budgetHeldUntil: number | null = null;
     for (const id of ids) {
         let a = next.accounts[id] as Account;
-        if (a.inFlight !== null || a.server === null || a.reason === 'failed') continue;
+        if (a.inFlight !== null || a.server === null || a.reason === 'failed' || a.parked) continue;
         const unsent = unsentOf(a);
         const calls = (unsent.upserts.length > 0 ? 1 : 0) + (unsent.removes.length > 0 ? 1 : 0);
         if (calls === 0) {
@@ -465,11 +516,16 @@ export function step(
             wake(due);
             continue;
         }
+        if (budgetHeldUntil !== null) {
+            wake(budgetHeldUntil);
+            continue;
+        }
         const window = next.sends;
         if (window.length + calls > ROSTER_CALL_LIMIT) {
             // The oldest sends that must leave the window first.
             const freeAt = window[window.length + calls - ROSTER_CALL_LIMIT - 1] as number;
-            wake(freeAt + ROSTER_CALL_WINDOW_MS);
+            budgetHeldUntil = freeAt + ROSTER_CALL_WINDOW_MS;
+            wake(budgetHeldUntil);
             continue;
         }
         const batch: Batch = { accountId: id, upserts: unsent.upserts, removes: unsent.removes };
@@ -483,6 +539,7 @@ export function step(
             firstEditAt: null,
             lastEditAt: null,
             flush: false,
+            lastSentAt: now,
         });
         next = { ...next, sends: [...next.sends, ...Array.from({ length: calls }, () => now)] };
         send.push(batch);
@@ -562,9 +619,27 @@ export function settled(s: RosterEdits, batch: Batch, outcome: Outcome, now: num
             // The rows the batch was worked out against are behind: drop the name and resend once the rows are
             // read again, not one refused call per name (fix pass S4).
             const name = failure.name;
+            const sent = flightOf(a).get(name);
+            if (sent === undefined) {
+                // Names something the batch did not carry (a changed text): not a stale row of ours. Kept, shown as
+                // a failure with "Try again", never resent on its own (second review low 3).
+                return done({
+                    ...base,
+                    flush: false,
+                    retryAt: null,
+                    reason: 'failed',
+                    message: null,
+                });
+            }
             const overlay = new Map(base.overlay);
+            // Our own earlier removal of it may have landed (its result was not known): the rest of the batch is
+            // likely gone too, but which call landed cannot be told apart, so nothing is guessed. The account waits
+            // for the rows instead, with no time limit (`parked`; second review low 1): a landed "Remove all" with
+            // the view closed costs one refused call, not one per name every 5 s. The rows come when the view opens;
+            // leaving the page sends once more.
+            const parked = sent === 'removed' && a.maybe.get(name) === 'removed';
             maybe.delete(name);
-            if (flightOf(a).get(name) === 'removed') {
+            if (sent === 'removed') {
                 // "Not found on this account": the account does not have it, whatever the rows say yet. A newer
                 // edit of that name stays and is sent.
                 if (rowWant(a.server, name) === 'removed') confirmed.delete(name);
@@ -580,6 +655,7 @@ export function settled(s: RosterEdits, batch: Batch, outcome: Outcome, now: num
                 flush: true,
                 awaitRows: true,
                 awaitUntil: now + ROSTER_ROWS_WAIT_MS,
+                parked,
             });
         }
         case 'gone':

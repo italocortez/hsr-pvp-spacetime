@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     type Batch,
     createRosterEdits,
+    dismissRefusal,
     edit,
     editMany,
     effectiveCharacters,
@@ -13,7 +14,9 @@ import {
     ROSTER_ROWS_WAIT_MS,
     type RosterEdits,
     requestFlush,
+    requestLeaveFlush,
     restoreLevel,
+    retain,
     retry,
     setOnline,
     setServer,
@@ -26,9 +29,10 @@ import {
 /*
  * T-S14.5b3 fix pass: the review's failing sequences (probe P1, P1b, P2, P3, P5, P7) as tests of the pure model, the
  * fix pass's rules for them (S1, S4, M1, M2, M4, lows 1 and 2), and a seeded randomised run of the model against a
- * simulated server. The simulation is realistic about order: a call lands on the server before it resolves, the
- * queue reads the rows at any time before or after that (one render behind the cache), a dropped connection fails
- * the call in flight with an unknown result, and the rows are fed again fresh after a reconnect.
+ * simulated server.
+ *
+ * T-S14.5b3 second fix pass: the second review's sequences (S1 in its two-call and single-call forms, lows 1, 2, 3
+ * and 5) and a stricter simulated server for the randomised run (M1); its rules are in the comment above `play`.
  */
 
 const A = 1;
@@ -264,6 +268,189 @@ describe('the review’s sequences', () => {
     });
 });
 
+/*
+ * The second review's S1: rows from a render made before a call landed, fed after the call settled, dropped an edit
+ * made during the flight. The fix is in the feed (`useRosterEditing` reads the cache when its effect runs, so a late
+ * effect feeds rows that hold the call); these are the review's two sequences with the feed as it now is: the rows
+ * fed after the settle are the cache's at that moment. The hook-level form is in `useRosterEditing.test.tsx`.
+ */
+describe('the second review’s sequences', () => {
+    it('S1 (N1b, two calls): Owned on Kafka and a level on Seele, then Add on Kafka during the removal: E6 is sent after it', () => {
+        let s = setServer(createRosterEdits(), A, server({ kafka: 6, seele: 0 }), true);
+        s = requestFlush(
+            editMany(
+                s,
+                A,
+                [
+                    ['seele', 2],
+                    ['kafka', 'removed'],
+                ],
+                0,
+            ),
+            A,
+        );
+        const sent = sendOne(s, 0);
+        // The upsert lands: a render reads {kafka 6, seele 2}; its effect is still pending.
+        const level = restoreLevel(sent.state, A, 'kafka');
+        expect(level).toBe(6);
+        s = edit(sent.state, A, 'kafka', level, 50);
+        // The removal lands (the cache now {seele 2}) and the batch settles.
+        const cache = server({ seele: 2 });
+        s = settled(s, sent.batch, { upserted: true, removed: true }, 100);
+        // The pending effect runs now and reads the cache: {seele 2}, not the render's {kafka 6, seele 2}.
+        s = setServer(s, A, cache);
+        expect(shown(s, cache)).toEqual({ kafka: 6, seele: 2 });
+        expect(hasPending(s, A)).toBe(true);
+        expect(statusOf(s, A, 100).kind).toBe('waiting');
+        expect(sendOne(requestFlush(s, A), 200).batch.upserts).toEqual([
+            { characterName: 'kafka', eidolonLevel: 6 },
+        ]);
+    });
+
+    it('S1 (N1a, one call): E0 to E3 sent, back to E0 in flight, a late feed after the settle: E0 is sent after it', () => {
+        let s = setServer(createRosterEdits(), A, server({ kafka: 0 }), true);
+        s = requestFlush(edit(s, A, 'kafka', 3, 0), A);
+        const sent = sendOne(s, 0);
+        s = edit(sent.state, A, 'kafka', 0, 50);
+        const cache = server({ kafka: 3 });
+        s = settled(s, sent.batch, { upserted: true, removed: false }, 100);
+        // The late effect of a render made before the result reads the cache, which holds E3.
+        s = setServer(s, A, cache);
+        expect(shown(s, cache)).toEqual({ kafka: 0 });
+        expect(statusOf(s, A, 100).kind).toBe('waiting');
+        expect(sendOne(requestFlush(s, A), 200).batch.upserts).toEqual([
+            { characterName: 'kafka', eidolonLevel: 0 },
+        ]);
+    });
+
+    it.each([12, 60])(
+        'low 1 (N2): a landed Remove all of %i names, the result not known, the view closed: one refused call, then quiet',
+        (count) => {
+            const names = Array.from({ length: count }, (_, i) => `c${String(i).padStart(2, '0')}`);
+            let s = setServer(createRosterEdits(), A, new Map(names.map((n) => [n, 0])), true);
+            s = requestFlush(editMany(s, A, removeAll(names), 0), A);
+            const sent = sendOne(s, 0);
+            s = setOnline(sent.state, false);
+            s = settled(s, sent.batch, fail({ kind: 'unknown' }), 1);
+            s = setOnline(s, true);
+            // No rows come (the view is closed): every call is refused, the first name not found.
+            let now = 2;
+            let calls = 0;
+            for (let i = 0; i < 200; i++) {
+                const r = step(s, now);
+                s = r.state;
+                const batch = r.send[0];
+                if (!batch) {
+                    if (r.wakeAt === null) break;
+                    now = r.wakeAt;
+                    continue;
+                }
+                calls++;
+                s = settled(
+                    s,
+                    batch,
+                    fail(failureOfRefusal(notFound(batch.removes[0] ?? ''))),
+                    now,
+                );
+            }
+            // One call, then the queue waits for the rows (an hour of steps above sent nothing more).
+            expect(calls).toBe(1);
+            expect(shown(s, server({}))).toEqual({});
+            // The view opens again: the rows show the removal landed; nothing is left and nothing goes.
+            s = setServer(s, A, new Map(), true);
+            expect(hasPending(s, A)).toBe(false);
+            expect(s.accounts[A]?.overlay.size).toBe(0);
+            expect(step(s, now + 1).send).toEqual([]);
+        },
+    );
+
+    it('low 1: an uncertain removal that did not land waits for the rows (or the page left), then is sent', () => {
+        let s = setServer(createRosterEdits(), A, server({ a: 0, b: 0 }), true);
+        s = requestFlush(editMany(s, A, removeAll(['a', 'b']), 0), A);
+        const sent = sendOne(s, 0);
+        s = settled(sent.state, sent.batch, fail({ kind: 'unknown' }), 1);
+        // Lost; meanwhile another tab removed a. The resend (after the first 10 s step) is refused for a.
+        const resend = sendOne(s, 1 + 10_000);
+        s = settled(resend.state, resend.batch, fail(failureOfRefusal(notFound('a'))), 10_002);
+        expect(step(s, 3_600_000).send).toEqual([]);
+        expect(hasPending(s, A)).toBe(true);
+        // Leaving the page sends once more.
+        expect(sendOne(requestLeaveFlush(s), 3_600_000).batch.removes).toEqual(['b']);
+        // The rows show b still there: it is sent again.
+        s = setServer(s, A, server({ b: 0 }));
+        expect(sendOne(s, 10_003).batch.removes).toEqual(['b']);
+    });
+
+    it('low 2 (N5): an account that keeps the call budget full does not starve another', () => {
+        const B = 2;
+        let s = setServer(createRosterEdits(), A, server({ a: 0, b: 0 }), true);
+        s = setServer(s, B, server({ a: 0, b: 0 }), true);
+        // B needs two calls (an upsert and a removal); A makes a two-call group edit every 250 ms.
+        s = editMany(
+            s,
+            B,
+            [
+                ['a', 1],
+                ['b', 'removed'],
+            ],
+            0,
+        );
+        let firstB: number | null = null;
+        for (let now = 0; now < 30_000; now += 250) {
+            s = requestFlush(
+                editMany(
+                    s,
+                    A,
+                    [
+                        ['a', ((now / 250) % 6) + 1],
+                        ['b', (now / 250) % 2 ? 'removed' : 0],
+                    ],
+                    now,
+                ),
+                A,
+            );
+            const r = step(s, now);
+            s = r.state;
+            for (const batch of r.send) {
+                if (batch.accountId === B) firstB ??= now;
+                s = settled(s, batch, { upserted: true, removed: true }, now);
+                const rows = new Map(s.accounts[batch.accountId]?.server);
+                for (const u of batch.upserts) rows.set(u.characterName, u.eidolonLevel);
+                for (const n of batch.removes) rows.delete(n);
+                s = setServer(s, batch.accountId, rows);
+            }
+            expect(s.sends.length).toBeLessThanOrEqual(8);
+        }
+        // B is due at 5 s; the budget starts to free at 10 s, and B's two calls go with the first room for them
+        // (without turns, B never went in 100 s).
+        expect(firstB).not.toBeNull();
+        expect(firstB).toBeLessThanOrEqual(10_500);
+    });
+
+    it('low 3 (N3): a "not found" naming something outside the batch is a failure with Try again, not a loop', () => {
+        let s = setServer(createRosterEdits(), A, server({ kafka: 0 }), true);
+        s = requestFlush(edit(s, A, 'kafka', 'removed', 0), A);
+        const sent = sendOne(s, 0);
+        s = settled(sent.state, sent.batch, fail(failureOfRefusal(notFound('Kafka'))), 10);
+        expect(statusOf(s, A, 10)).toEqual({ kind: 'failed' });
+        expect(step(s, 3_600_000).send).toEqual([]);
+        // The edit is kept and goes again on Try again.
+        expect(shown(s, server({ kafka: 0 }))).toEqual({});
+        expect(sendOne(retry(s, A), 3_600_000).batch.removes).toEqual(['kafka']);
+    });
+
+    it('low 5 (N4): after a server failure, leaving sends once; a plain flush does not', () => {
+        let s = setServer(createRosterEdits(), A, server({ kafka: 0 }), true);
+        s = requestFlush(edit(s, A, 'kafka', 3, 0), A);
+        const sent = sendOne(s, 0);
+        s = settled(sent.state, sent.batch, fail({ kind: 'internal' }), 10);
+        expect(step(requestFlush(s), 3_600_000).send).toEqual([]);
+        expect(sendOne(requestLeaveFlush(s), 3_600_000).batch.upserts).toEqual([
+            { characterName: 'kafka', eidolonLevel: 3 },
+        ]);
+    });
+});
+
 /* ── The randomised run ─────────────────────────────────────────────────────────────────────────────────────── */
 
 /** mulberry32: a small seeded generator, so every run plays the same sequences. */
@@ -280,112 +467,267 @@ function random(seed: number) {
 
 const NAMES = ['acheron', 'kafka', 'pela', 'robin', 'seele', 'sunday'];
 
-type Kind = 'success' | 'too-fast' | 'refused' | 'internal' | 'unknown-landed' | 'unknown-lost';
+/** How the server answers one call. `offline`: the call is not sent (no connection, the queue not told yet). */
+type Kind = 'success' | 'too-fast' | 'refused' | 'internal' | 'offline';
 
-type Call = { batch: Batch; landed: Outcome | null };
+type Config = {
+    kinds: readonly Kind[];
+    /** Another tab or device writes too. */
+    writer: boolean;
+    /** The connection drops, in flight or not. */
+    drops: boolean;
+    /** The account is deleted elsewhere at some point. */
+    gone: boolean;
+};
 
-/**
- * One sequence. `kinds`: the outcomes the server may give. Returns the server, what the screen showed before the
- * drain, what the person asked for last per name, and the model after the drain.
+type Rows = Map<string, number>;
+
+/** One call of a batch on its way; `answer`: the server's result, not delivered yet (`at`: the log entry it shows). */
+type Flight = {
+    batch: Batch;
+    phase: 'upsert' | 'remove';
+    upserted: boolean;
+    removed: boolean;
+    answer: { failure?: Failure; at: number } | null;
+};
+
+/*
+ * One sequence against a simulated server and client, as close to the SDK and the page as stays deterministic:
+ * - The server keeps an ordered log of versions of the account (null: deleted). The client cache moves along the log
+ *   in order: a call's result shows the log entry its write made, and the cache can never pass a write of ours whose
+ *   result has not arrived (the SDK applies a call's rows, then resolves it).
+ * - A batch is the runner's two real calls, the upsert then the removal, each processed by the server at its own time
+ *   with its own outcome (success, too quick, refused, server failure, not sent, "not found" for a name gone, the
+ *   account gone), so "the upsert landed, the removal did not" happens. The batch settles once, as the runner does.
+ * - A second writer changes the account; its rows reach the cache later, in order.
+ * - The connection drops with or without a call on its way: a call in flight fails with an unknown result whether the
+ *   server got it or not; the rows are replayed fresh after the reconnect.
+ * - The page feeds the queue as `useRosterEditing` does: a render schedules an effect; the effect runs then or later
+ *   (also right after a settle, before the next render: the second review's S1); when it runs it reads the cache as
+ *   it is then, with the render's `fresh`. An empty account list does not drop a queue with unsent edits (the
+ *   store's rule). The view closes (its effect flushes as leaving does) and opens again (a fresh read).
+ *
+ * Invariants, checked after the drain (every call succeeds, the connection is back, the rows are read fresh):
+ * 1. Always: nothing pending or on its way; the screen equals the server; no written, uncertain or overlay entry is
+ *    left; the save line is idle, saved or refused. With the account deleted, its queue is forgotten and nothing goes.
+ * 2. Without a second writer: the server holds what the screen showed before the drain (names whose rows are known
+ *    to be behind, an unknown result with no edit since, are left out: the screen shows the rows until replayed).
+ * 3. Without refusals: the server ends with the person's last edit of every character the second writer never
+ *    touched.
  */
-function play(seed: number, kinds: readonly Kind[], ops = 60) {
+function play(seed: number, cfg: Config, ops = 80) {
     const rnd = random(seed);
     const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)] as T;
-    const truth = new Map<string, number>();
+    let truth: Rows | null = new Map();
     for (const name of NAMES) if (rnd() < 0.5) truth.set(name, Math.floor(rnd() * 7));
-    const intent = new Map<string, Want>(NAMES.map((n) => [n, truth.get(n) ?? 'removed']));
+    const log: (Rows | null)[] = [new Map(truth)];
+    let cacheAt = 0;
+    let barrier: number | null = null;
+    const cache = () => log[cacheAt] ?? null;
+    const commit = () => log.push(truth ? new Map(truth) : null) - 1;
+    const intent = new Map<string, Want>(NAMES.map((n) => [n, truth?.get(n) ?? 'removed']));
+    const touched = new Set<string>();
+    const refusals = cfg.kinds.includes('refused');
     let now = 0;
     let online = true;
     let rowsFresh = true;
-    let s = setServer(createRosterEdits(), A, new Map(truth), true);
-    let call = null as Call | null;
+    let mounted = true;
+    let fedSinceFresh = false;
+    let pendingEffect: { fresh: boolean } | null = null;
+    // Widened on purpose: the closures below set it, which narrowing does not see.
+    let flight = null as Flight | null;
+    let s = createRosterEdits();
 
+    const feed = (fresh: boolean) => {
+        const rows = cache();
+        if (rows === null) {
+            if (!hasPending(s, A)) s = retain(s, new Set());
+            return;
+        }
+        s = setServer(s, A, new Map(rows), fresh);
+    };
+    const runEffect = () => {
+        const e = pendingEffect;
+        pendingEffect = null;
+        if (e) feed(e.fresh);
+    };
+    const render = () => {
+        runEffect();
+        if (!mounted) return;
+        if (!(online && rowsFresh)) {
+            fedSinceFresh = false;
+            return;
+        }
+        pendingEffect = { fresh: !fedSinceFresh };
+        fedSinceFresh = true;
+    };
     const pump = () => {
         const r = step(s, now);
         s = r.state;
-        for (const batch of r.send) call = { batch, landed: null };
-    };
-    /** The server applies the batch as the module does: the upsert, then the remove (refused whole if a name is
-     * missing, which leaves the upsert in place). */
-    const apply = (batch: Batch): Outcome => {
-        for (const u of batch.upserts) truth.set(u.characterName, u.eidolonLevel);
-        const missing = batch.removes.find((n) => !truth.has(n));
-        if (missing !== undefined) {
-            const failure: Failure = failureOfRefusal(notFound(missing));
-            return { upserted: batch.upserts.length > 0, removed: false, failure };
+        for (const batch of r.send) {
+            if (flight) throw new Error(`seed ${seed}: two flights`);
+            const phase = batch.upserts.length > 0 ? 'upsert' : 'remove';
+            flight = { batch, phase, upserted: false, removed: false, answer: null };
         }
-        for (const n of batch.removes) truth.delete(n);
-        return { upserted: batch.upserts.length > 0, removed: batch.removes.length > 0 };
+        return r.wakeAt;
     };
-    const land = (c: Call, kind: Kind) => {
-        if (kind === 'success') c.landed = apply(c.batch);
-        else if (kind === 'unknown-landed') {
-            apply(c.batch);
-            c.landed = { upserted: false, removed: false, failure: { kind: 'unknown' } };
-        } else if (kind === 'unknown-lost')
-            c.landed = { upserted: false, removed: false, failure: { kind: 'unknown' } };
-        else if (kind === 'too-fast')
-            c.landed = { upserted: false, removed: false, failure: { kind: 'too-fast' } };
-        else if (kind === 'internal')
-            c.landed = { upserted: false, removed: false, failure: { kind: 'internal' } };
-        else
-            c.landed = {
-                upserted: false,
-                removed: false,
-                failure: { kind: 'refused', message: 'Cannot edit characters in a lobby.' },
-            };
+    const settle = (f: Flight, failure?: Failure) => {
+        flight = null;
+        const outcome = { upserted: f.upserted, removed: f.removed, failure };
+        s = settled(s, f.batch, outcome, now);
+        // The settle publishes; React may run a pending effect before its next render.
+        if (rnd() < 0.5) runEffect();
     };
-    const settle = (c: Call) => {
-        const outcome = c.landed as Outcome;
-        call = null;
-        if (outcome.failure?.kind === 'unknown') {
-            online = false;
-            rowsFresh = false;
-            s = setOnline(s, false);
+    const process = (f: Flight, kind: Kind) => {
+        if (truth === null) {
+            f.answer = { failure: failureOfRefusal('HSR account not found'), at: log.length - 1 };
+            return;
         }
-        s = settled(s, c.batch, outcome, now);
+        if (kind === 'offline') return settle(f, { kind: 'offline' });
+        if (kind !== 'success') {
+            const failure: Failure =
+                kind === 'too-fast'
+                    ? { kind: 'too-fast' }
+                    : kind === 'internal'
+                      ? { kind: 'internal' }
+                      : { kind: 'refused', message: 'Cannot edit characters in a lobby.' };
+            f.answer = { failure, at: log.length - 1 };
+            return;
+        }
+        if (f.phase === 'upsert') {
+            for (const u of f.batch.upserts) truth.set(u.characterName, u.eidolonLevel);
+        } else {
+            const missing = f.batch.removes.find((n) => !truth?.has(n));
+            if (missing !== undefined) {
+                f.answer = { failure: failureOfRefusal(notFound(missing)), at: log.length - 1 };
+                return;
+            }
+            for (const n of f.batch.removes) truth.delete(n);
+        }
+        barrier = commit();
+        f.answer = { at: barrier };
+    };
+    const deliver = (f: Flight) => {
+        const a = f.answer;
+        if (!a) return;
+        f.answer = null;
+        cacheAt = Math.max(cacheAt, a.at);
+        if (barrier !== null && a.at >= barrier) barrier = null;
+        if (a.failure) return settle(f, a.failure);
+        if (f.phase === 'upsert') {
+            f.upserted = true;
+            if (f.batch.removes.length > 0) {
+                f.phase = 'remove';
+                return;
+            }
+        } else f.removed = true;
+        settle(f);
+    };
+    const drop = () => {
+        online = false;
+        rowsFresh = false;
+        s = setOnline(s, false);
+        const f = flight;
+        if (f) {
+            // Not processed yet: the server may still get it. Either way the result is lost.
+            if (!f.answer && rnd() < 0.5)
+                process(f, pick(cfg.kinds.filter((k) => k !== 'offline')));
+            if (flight === f) settle(f, { kind: 'unknown' });
+        }
+        // No result of ours is on its way any more: the replay brings the latest rows.
+        barrier = null;
+        // The status change renders the page, which first runs a pending effect.
+        render();
     };
     const wantOf = (): Want => (rnd() < 0.25 ? 'removed' : Math.floor(rnd() * 7));
-    /** The person's edit, as the grid makes it (a click on Add / Owned, a stepper press, a level typed in). */
     const userEdit = (name: string, want: Want) => {
         s = edit(s, A, name, want, now);
-        if (!kinds.includes('refused')) intent.set(name, want);
+        if (!refusals) intent.set(name, want);
+    };
+    /** The view's leave guard and unmount: everything unsent goes, the refusal is not shown again. */
+    const leave = () => {
+        s = dismissRefusal(requestLeaveFlush(s));
     };
 
+    render();
+    runEffect();
     for (let i = 0; i < ops; i++) {
         const r = rnd();
-        if (r < 0.3) {
-            const name = pick(NAMES);
-            const roll = rnd();
-            if (roll < 0.3) {
-                const rows = s.accounts[A]?.server ?? new Map<string, number>();
-                const owned = effectiveCharacters(s, A, rows).has(name);
-                userEdit(name, owned ? 'removed' : restoreLevel(s, A, name));
-            } else userEdit(name, wantOf());
-        } else if (r < 0.36) {
-            const changes = NAMES.filter(() => rnd() < 0.4).map((n) => [n, wantOf()] as const);
-            if (changes.length > 0) {
-                s = requestFlush(editMany(s, A, changes, now), A);
-                if (!kinds.includes('refused')) for (const [n, w] of changes) intent.set(n, w);
+        // The grid shows only while the account is in the view's rows.
+        const visible = mounted && cache() !== null;
+        if (r < 0.26) {
+            if (visible) {
+                const name = pick(NAMES);
+                if (rnd() < 0.35) {
+                    const rows = s.accounts[A]?.server ?? new Map<string, number>();
+                    const owned = effectiveCharacters(s, A, rows).has(name);
+                    userEdit(name, owned ? 'removed' : restoreLevel(s, A, name));
+                } else userEdit(name, wantOf());
             }
-        } else if (r < 0.5) {
+        } else if (r < 0.31) {
+            const changes = NAMES.filter(() => rnd() < 0.4).map((n) => [n, wantOf()] as const);
+            if (visible && changes.length > 0) {
+                s = requestFlush(editMany(s, A, changes, now), A);
+                if (!refusals) for (const [n, w] of changes) intent.set(n, w);
+            }
+        } else if (r < 0.41) {
             now += Math.floor(rnd() * 8000);
-        } else if (r < 0.62) {
-            if (call && !call.landed) land(call, pick(kinds));
-        } else if (r < 0.74) {
-            if (call?.landed) settle(call);
-        } else if (r < 0.86) {
-            // The rows as the cache holds them, read by the queue one render later.
-            if (online && rowsFresh) s = setServer(s, A, new Map(truth));
+        } else if (r < 0.52) {
+            if (flight && !flight.answer && online) process(flight, pick(cfg.kinds));
+        } else if (r < 0.63) {
+            if (flight?.answer && online) deliver(flight);
+        } else if (r < 0.73) {
+            render();
+            if (rnd() < 0.5) runEffect();
+        } else if (r < 0.77) {
+            runEffect();
+        } else if (r < 0.81) {
+            if (cfg.writer && truth !== null) {
+                const name = pick(NAMES);
+                const w = wantOf();
+                if (w === 'removed') truth.delete(name);
+                else truth.set(name, w);
+                touched.add(name);
+                commit();
+            }
+        } else if (r < 0.85) {
+            // Rows of the other writer reach the cache, in order, never past our undelivered write.
+            if (online && rowsFresh) {
+                const limit = barrier === null ? log.length - 1 : barrier - 1;
+                if (limit > cacheAt) {
+                    cacheAt = limit;
+                    render();
+                }
+            }
+        } else if (r < 0.88) {
+            if (cfg.drops && online) drop();
         } else if (r < 0.92) {
             if (!online) {
                 online = true;
                 s = setOnline(s, true);
+                render();
             } else if (!rowsFresh) {
+                cacheAt = log.length - 1;
                 rowsFresh = true;
-                s = setServer(s, A, new Map(truth), true);
+                render();
             }
         } else if (r < 0.95) {
+            if (mounted) {
+                // Leaving the view: its last effect runs, then the leave flush and the refusal dismissed.
+                runEffect();
+                mounted = false;
+                leave();
+            } else {
+                mounted = true;
+                fedSinceFresh = false;
+                render();
+            }
+        } else if (r < 0.96) {
+            if (cfg.gone && truth !== null && rnd() < 0.3) {
+                truth = null;
+                commit();
+            }
+        } else if (r < 0.98) {
             s = retry(s, A);
         } else {
             s = requestFlush(s, A);
@@ -394,75 +736,119 @@ function play(seed: number, kinds: readonly Kind[], ops = 60) {
     }
 
     // A call the server already answered keeps its answer (a refusal rolls back before the screen is read).
-    if (call?.landed) settle(call);
+    while (flight?.answer) deliver(flight);
     pump();
     const before = shown(s, s.accounts[A]?.server ?? new Map());
-    // A name shown from rows the queue knows may be behind (an unknown result, no fresh rows since, nothing asked
-    // for it since a refusal rolled it back): the screen shows the rows until they are read fresh, so it is left out.
     const account = s.accounts[A];
     const uncertain = [...(account?.maybe.keys() ?? [])].filter((n) => !account?.overlay.has(n));
 
     // Drain: from here every call succeeds, the connection is back and the rows are read.
+    let drained = false;
+    mounted = true;
     for (let guard = 0; guard < 400; guard++) {
-        if (call) {
-            if (!call.landed) land(call, 'success');
-            settle(call);
-        }
         if (!online) {
             online = true;
             s = setOnline(s, true);
         }
-        s = setServer(s, A, new Map(truth), !rowsFresh);
-        rowsFresh = true;
+        if (!rowsFresh) {
+            cacheAt = log.length - 1;
+            rowsFresh = true;
+            fedSinceFresh = false;
+        }
+        if (flight) {
+            if (!flight.answer) process(flight, 'success');
+            if (flight) deliver(flight);
+        }
+        if (barrier === null) cacheAt = log.length - 1;
+        render();
+        runEffect();
         s = retry(s, A);
         s = requestFlush(s, A);
-        const r = step(s, now);
-        s = r.state;
-        for (const batch of r.send) call = { batch, landed: null };
-        if (!call && r.wakeAt === null && !hasPending(s, A)) break;
-        now = Math.max(now + 1, r.wakeAt ?? now + 1);
+        const wakeAt = pump();
+        if (!flight && wakeAt === null && !hasPending(s, A)) {
+            drained = true;
+            break;
+        }
+        now = Math.max(now + 1, wakeAt ?? now + 1);
     }
-    return { truth, before, uncertain, intent, s, now };
+    // The view opens again: a fresh read.
+    fedSinceFresh = false;
+    pendingEffect = null;
+    render();
+    runEffect();
+    return { truth, before, uncertain, intent, touched, s, now, drained };
 }
 
 const asObject = (m: ReadonlyMap<string, number>) =>
     Object.fromEntries([...m].sort(([x], [y]) => (x < y ? -1 : 1)));
 
+const EVERY: Kind[] = [
+    'success',
+    'success',
+    'success',
+    'too-fast',
+    'refused',
+    'internal',
+    'offline',
+];
+const NO_REFUSALS: Kind[] = ['success', 'success', 'too-fast', 'internal', 'offline'];
+const config = (kinds: Kind[], writer: boolean, gone = false): Config => ({
+    kinds,
+    writer,
+    drops: true,
+    gone,
+});
+
 describe('the randomised run (seeded)', () => {
-    // 20,000 of each passed once when the run was written; 1,000 keep the suite quick.
-    const SEQUENCES = 1000;
+    // 30,000 of each configuration passed once when the run was written; 600 keep the suite quick.
+    const SEQUENCES = 600;
+    const configs: [string, number, Config][] = [
+        ['every outcome, drops', 1, config(EVERY, false)],
+        ['every outcome, a second writer, drops', 20_001, config(EVERY, true)],
+        ['no refusals, drops', 10_001, config(NO_REFUSALS, false)],
+        ['no refusals, a second writer, drops', 30_001, config(NO_REFUSALS, true)],
+        ['every outcome, a second writer, the account deleted', 40_001, config(EVERY, true, true)],
+    ];
 
-    it(`${SEQUENCES} sequences with every outcome: once drained, the server holds what the screen showed`, () => {
-        const kinds: Kind[] = [
-            ...['success', 'success', 'success', 'too-fast', 'refused', 'internal'],
-            ...['unknown-landed', 'unknown-lost'],
-        ] as Kind[];
-        for (let seed = 1; seed <= SEQUENCES; seed++) {
-            const { truth, before, uncertain, s, now } = play(seed, kinds);
-            const context = `seed ${seed}`;
-            const known = (m: Record<string, number>) =>
-                Object.fromEntries(Object.entries(m).filter(([n]) => !uncertain.includes(n)));
-            expect(hasPending(s, A), context).toBe(false);
-            expect(known(asObject(truth)), context).toEqual(known(before));
-            expect(shown(s, truth), context).toEqual(asObject(truth));
-            expect(['idle', 'saved', 'refused'], context).toContain(statusOf(s, A, now).kind);
-        }
-    });
-
-    it(`${SEQUENCES} sequences without refusals: the server ends with the person’s last edit of every character`, () => {
-        const kinds: Kind[] = [
-            ...['success', 'success', 'too-fast', 'internal'],
-            ...['unknown-landed', 'unknown-lost'],
-        ] as Kind[];
-        for (let seed = 1; seed <= SEQUENCES; seed++) {
-            const { truth, intent, s, now } = play(seed + 10_000, kinds);
-            const context = `seed ${seed + 10_000}`;
-            const wanted = Object.fromEntries(
-                [...intent].filter(([, w]) => w !== 'removed').sort(([x], [y]) => (x < y ? -1 : 1)),
-            );
-            expect(asObject(truth), context).toEqual(wanted);
-            expect(shown(s, truth), context).toEqual(wanted);
-            expect(statusOf(s, A, now).kind, context).not.toBe('waiting');
-        }
-    });
+    for (const [label, first, cfg] of configs) {
+        it(`${SEQUENCES} sequences, ${label}: the invariants hold once drained`, () => {
+            for (let seed = first; seed < first + SEQUENCES; seed++) {
+                const run = play(seed, cfg);
+                const { truth, before, uncertain, intent, touched, s, now, drained } = run;
+                const context = `seed ${seed}`;
+                expect(drained, context).toBe(true);
+                expect(hasPending(s, A), context).toBe(false);
+                if (truth === null) {
+                    // 1, the account deleted: its queue is forgotten and nothing goes.
+                    expect(s.accounts[A], context).toBeUndefined();
+                    expect(step(requestFlush(s), now + 600_000).send, context).toEqual([]);
+                    continue;
+                }
+                // 1. The screen equals the server, no bookkeeping is left, the line is at rest.
+                const account = s.accounts[A];
+                expect(shown(s, truth), context).toEqual(asObject(truth));
+                expect(account?.overlay.size ?? 0, context).toBe(0);
+                expect(account?.confirmed.size ?? 0, context).toBe(0);
+                expect(account?.maybe.size ?? 0, context).toBe(0);
+                expect(['idle', 'saved', 'refused'], context).toContain(statusOf(s, A, now).kind);
+                // 2. Without a second writer: the server holds what the screen showed.
+                if (!cfg.writer) {
+                    const known = (m: Record<string, number>) =>
+                        Object.fromEntries(
+                            Object.entries(m).filter(([n]) => !uncertain.includes(n)),
+                        );
+                    expect(known(asObject(truth)), context).toEqual(known(before));
+                }
+                // 3. Without refusals: the person's last edit of every character nobody else touched.
+                if (!cfg.kinds.includes('refused')) {
+                    for (const name of NAMES) {
+                        if (touched.has(name)) continue;
+                        const want = intent.get(name);
+                        const held = truth.get(name) ?? 'removed';
+                        expect(held, `${context} ${name}`).toBe(want);
+                    }
+                }
+            }
+        });
+    }
 });

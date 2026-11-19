@@ -137,6 +137,18 @@ function setup(
 
 const h1 = () => screen.getByRole('heading', { level: 1 });
 
+/**
+ * T-S14.5b3 second fix pass (second review M2): after a navigation the viewer made, the route announcer moves focus
+ * to the page's `h1` once the title has settled (some 32 ms or more later). A field opened before that loses focus
+ * mid-typing; wait for the move first. `title`: the new page's document title, which the announcer reads out.
+ */
+async function pageAnnounced(title: string) {
+    await waitFor(() => {
+        expect(document.querySelector('[data-route-announcer]')?.textContent).toBe(title);
+        expect(document.activeElement).toBe(h1());
+    });
+}
+
 describe('/profile home', () => {
     // S14.5a2 (A231 item 4): the small "Profile" label above the name is gone, so the case no longer looks for it.
     it('shows the name as h1, the username, and subscribes views and filtered rows only', async () => {
@@ -790,6 +802,8 @@ describe('S14.5a2-fix2: leaving the page', () => {
         const { reducers, router } = setup();
         await user.click(await screen.findByRole('link', { name: /Roster Management/ }));
         await waitFor(() => expect(router.state.location.pathname).toBe('/profile/roster'));
+        // Changed by the second fix pass (M2): the field is opened after the announcer's focus move.
+        await pageAnnounced('Roster — Profile — IPC Battlegrounds');
         await user.click(screen.getByRole('button', { name: 'Edit display name' }));
         await user.click(screen.getByRole('link', { name: 'Back to profile' }));
         await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
@@ -845,6 +859,8 @@ describe('S14.5a2-fix2: leaving the page', () => {
         try {
             await user.click(await screen.findByRole('link', { name: /Roster Management/ }));
             await waitFor(() => expect(window.location.pathname).toBe('/profile/roster'));
+            // Changed by the second fix pass (M2): the field is opened after the announcer's focus move.
+            await pageAnnounced('Roster — Profile — IPC Battlegrounds');
             // Back with a draft open: saved, then the page goes.
             await user.click(screen.getByRole('button', { name: 'Edit display name' }));
             await user.type(screen.getByRole('textbox', { name: 'Display name' }), ' II');
@@ -855,6 +871,7 @@ describe('S14.5a2-fix2: leaving the page', () => {
                 }),
             );
             await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+            await pageAnnounced('Profile — IPC Battlegrounds');
             // Forward with a draft the module refuses: the page stays with the refusal; forward again leaves.
             reducers.updateDisplayName.mockRejectedValueOnce(
                 new SenderError('You can change your display name once per hour. Try again later.'),

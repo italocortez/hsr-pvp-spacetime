@@ -1,10 +1,12 @@
 import {
     createMemoryHistory,
     createRootRoute,
+    createRoute,
     createRouter,
     RouterProvider,
 } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type AuthSnapshot, setAuthSnapshot } from '@/auth/authStore';
 import { type GameAccount, regionOfUid } from '@/lib/gameAccounts';
 import { createRosterEditStore, type RosterTransport } from '@/lib/rosterEditStore';
 import { ROSTER_REFUSAL, type UpsertItem } from '@/lib/rosterEdits';
@@ -18,6 +20,8 @@ import { RosterCharacterGrid } from '@/pages/profile/RosterCharacterGrid';
 import { ROSTER_TEXT } from '@/pages/profile/rosterText';
 import { rosterVariantsOf } from '@/pages/profile/rosterVariants';
 import { useRosterEditing } from '@/pages/profile/useRosterEditing';
+import { AppShell } from '@/shell/AppShell';
+import { setConnectionStatus } from '@/stdb/connectionStatus';
 import { NotConnectedError } from '@/stdb/useReducerCall';
 import styles from './RosterDemo.module.css';
 import { DEMO_ARCHETYPES, DEMO_CHARACTERS } from './rosterDemoData';
@@ -41,8 +45,10 @@ import { DEMO_ARCHETYPES, DEMO_CHARACTERS } from './rosterDemoData';
  * fix pass M2) | empty | full | long | lobby | lobbyEmpty | guest | loading | failed; `chars` = loading | failed (the
  * characters); `delay` = the fake call's time in ms (default 450; e.g. 4000 to make edits during a flight, fix pass
  * S1, or to watch the sticky save line while scrolled, S5); `delete`, `chips`, `rename`, `card`, `save` = A (default)
- * | B (rosterVariants.ts). Example: `/dev/roster?state=paused&card=B&save=B`, `/dev/roster?state=many&delay=4000`.
- * The rows of a landed call reach the queue one render later, as in the app.
+ * | B (rosterVariants.ts); `shell=1` puts the fixture inside the real app shell, `pill=1` adds its reconnecting line
+ * (`prepareShell`). Example: `/dev/roster?state=paused&card=B&save=B`, `/dev/roster?state=many&delay=4000`,
+ * `/dev/roster?state=locked&shell=1&pill=1`. The rows of a landed call are in the fixture's cache before the call
+ * resolves and on screen one render later, as in the app; the queue reads the cache (second review S1).
  */
 
 const DEMO_MARK = 'hsr-dev-roster-demo';
@@ -196,6 +202,7 @@ function readParams() {
     const delay = Number(params.get('delay'));
     return {
         state,
+        shell: params.get('shell') === '1',
         delay: Number.isFinite(delay) && delay > 0 ? Math.min(delay, 60_000) : WAIT_MS,
         chars: chars === 'loading' || chars === 'failed' ? chars : ('ready' as const),
         variants: rosterVariantsOf({
@@ -209,8 +216,16 @@ function readParams() {
 }
 
 function DemoBody() {
-    const { state, chars, variants, delay } = useMemo(readParams, []);
-    const [accounts, setAccounts] = useState<GameAccount[]>(() => fixture(state));
+    const { state, chars, variants, delay, shell } = useMemo(readParams, []);
+    const [accounts, setAccountsState] = useState<GameAccount[]>(() => fixture(state));
+    // The fixture's "cache": changed at once (a landed call's rows are in it before the call resolves, as in the
+    // SDK), shown a render later. The queue reads it through `readAccounts` (second review S1).
+    const rowsRef = useRef(accounts);
+    const setAccounts = (change: (list: GameAccount[]) => GameAccount[]) => {
+        rowsRef.current = change(rowsRef.current);
+        setAccountsState(rowsRef.current);
+    };
+    const readAccounts = useCallback(() => rowsRef.current, []);
     const inLobby = state === 'lobby' || state === 'lobbyEmpty' || state === 'locked';
     const lobby: RosterLobby | undefined = inLobby ? { id: 42, code: 'K7QX2' } : undefined;
 
@@ -250,7 +265,7 @@ function DemoBody() {
         };
         return createRosterEditStore({ transport });
     });
-    const editing = useRosterEditing(store, accounts, true);
+    const editing = useRosterEditing(store, accounts, true, readAccounts);
 
     // The grid states start with one edit (StrictMode runs effects twice: once only).
     const started = useRef(false);
@@ -325,8 +340,10 @@ function DemoBody() {
 
     const panelState: RosterPanelState =
         state === 'guest' || state === 'loading' || state === 'failed' ? state : 'ready';
+    // Inside the real shell, its `main` is the one landmark.
+    const Main = shell ? 'div' : 'main';
 
-    return (
+    const page = (
         <div className={styles.demo} data-demo={DEMO_MARK}>
             <header className={styles.head}>
                 <p className={styles.kicker}>Dev only · S14.5b3 fixture</p>
@@ -347,7 +364,7 @@ function DemoBody() {
                     card {variants.card} · save {variants.save}
                 </p>
             </header>
-            <main className={styles.main}>
+            <Main className={styles.main}>
                 <RosterAccountsPanel
                     state={panelState}
                     accounts={editing.accounts}
@@ -379,9 +396,10 @@ function DemoBody() {
                         />
                     )}
                 />
-            </main>
+            </Main>
         </div>
     );
+    return shell ? <AppShell>{page}</AppShell> : page;
 }
 
 function variantQuery(): string {
@@ -394,12 +412,39 @@ function variantQuery(): string {
     return kept.join('');
 }
 
+// An index route so `/` is a match and not a "not found" (the shell would render it as a splash, `shell=1`).
+const rootRoute = createRootRoute({ component: DemoBody });
 const router = createRouter({
-    routeTree: createRootRoute({ component: DemoBody }),
+    routeTree: rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: '/' })]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
 });
 
+/**
+ * `shell=1`: the real app shell around the fixture (bar, reconnecting line, the shell's `main` with its 56px offset),
+ * as a signed-in viewer, so the grid's sticky head can be checked under the bar; `pill=1` adds the reconnecting line
+ * (after its 2 s delay). No connection is made: only the shell's stores are set.
+ */
+function prepareShell(): void {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shell') !== '1') return;
+    setAuthSnapshot({
+        ready: true,
+        user: {
+            id: 1,
+            role: { tag: 'User' } as NonNullable<AuthSnapshot['user']>['role'],
+            isGuest: false,
+            displayName: 'Nathyron',
+        },
+    });
+    setConnectionStatus(
+        params.get('pill') === '1'
+            ? { state: 'reconnecting', reason: 'fixture' }
+            : { state: 'connected' },
+    );
+}
+
 export default function RosterDemo() {
+    useState(prepareShell);
     // The app's registered router type is not this one; the demo needs only the context.
     return <RouterProvider router={router as never} />;
 }
