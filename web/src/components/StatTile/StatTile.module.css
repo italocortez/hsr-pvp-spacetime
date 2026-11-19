@@ -1,0 +1,81 @@
+/*
+ * Summary tiles (S14.5d2), from design/mockups/profile.html `.statKpis`, `.statKpi`, `.statKpiLabel`, `.statKpiVal`:
+ * four columns with a 12px gap; two under 720px and one under 380px of the list's own width (the mockup's container
+ * steps). The wrapper is the size container, so the list's grid can follow it.
+ */
+
+.wrap {
+    container-type: inline-size;
+    min-inline-size: 0;
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+}
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+    padding: 16px 18px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+}
+
+.label {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.value {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-primary);
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.value[data-accent] {
+    color: var(--color-iris-hover);
+}
+
+.value[aria-busy] {
+    color: var(--text-muted);
+}
+
+.note {
+    margin: 0;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 720px) {
+    .tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (max-width: 380px) {
+    .tiles {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (forced-colors: active) {
+    .value[data-accent] {
+        color: CanvasText;
+    }
+}

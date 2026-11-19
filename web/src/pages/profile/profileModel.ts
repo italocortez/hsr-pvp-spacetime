@@ -52,7 +52,8 @@ export function activeSeasonId(seasons: readonly Season[]): number {
 
 export type ModeKey = 'moc' | 'as' | 'aa';
 export const MODE_KEYS: readonly ModeKey[] = ['moc', 'as', 'aa'];
-const MODE_TAG: Record<ModeKey, MyMmrRatingRow['gameMode']['tag']> = {
+/** A mode key's `GameMode` tag (the stats view filters rows by it too, S14.5d2). */
+export const MODE_TAG: Record<ModeKey, MyMmrRatingRow['gameMode']['tag']> = {
     moc: 'MemoryOfChaos',
     as: 'ApocalypticShadow',
     aa: 'AnomalyArbitration',

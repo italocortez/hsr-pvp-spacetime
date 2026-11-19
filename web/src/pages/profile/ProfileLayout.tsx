@@ -33,6 +33,8 @@ export function ProfileLayout() {
             rosterState: frame.accountState,
             rosterFresh: frame.accountFresh,
             ratingConfig: frame.ratingConfig,
+            mmr: frame.mmr,
+            mmrState: frame.mmrState,
         }),
         [
             frame.seasonId,
@@ -41,6 +43,8 @@ export function ProfileLayout() {
             frame.accountState,
             frame.accountFresh,
             frame.ratingConfig,
+            frame.mmr,
+            frame.mmrState,
         ],
     );
 

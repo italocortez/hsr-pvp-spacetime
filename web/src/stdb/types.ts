@@ -12,6 +12,8 @@ import type {
     HsrSynergyCost,
     LobbyMemberViewRow,
     LobbyPresetViewRow,
+    MmrHistory,
+    MyCharacterStatRow,
     MyLinkRequestRow,
     MyLoadoutRow,
     MyLobbyListRow,
@@ -204,6 +206,9 @@ export interface StdbConnectionLike {
          */
         viewMyMmrRatings?: KeylessTableLike<MyMmrRatingRow>;
         viewMyPlayerStats?: KeylessTableLike<MyPlayerStatRow>;
+        /** S14.5d2: the stats view's character rows and rating history (argument view, three pages). Keyless. */
+        viewMyCharacterStats?: KeylessTableLike<MyCharacterStatRow>;
+        viewMyMmrHistory?: KeylessTableLike<MmrHistory>;
         viewMyRoster?: KeylessTableLike<MyRosterAccountRow>;
         viewMyPlayerCards?: KeylessTableLike<PlayerCardRow>;
         viewUsernameTaken?: KeylessTableLike<UsernameTakenRow>;

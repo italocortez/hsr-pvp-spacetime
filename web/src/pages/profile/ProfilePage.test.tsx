@@ -902,7 +902,8 @@ describe('sub-views', () => {
     it.each([
         ['/profile/achievements', 'Profile · Titles', 'Titles — Profile — IPC Battlegrounds'],
         ['/profile/roster', 'Profile · HSR Accounts', 'Roster — Profile — IPC Battlegrounds'],
-        ['/profile/stats', 'Profile · Analytics', 'Stats — Profile — IPC Battlegrounds'],
+        // S14.5d2: `/profile/stats` left this list: the stats view replaced its stub, subscribes
+        // `view_my_player_stats` and starts the reference set (A226 R1); its cases are in StatsView.test.tsx.
         ['/profile/history', 'Profile · History', 'History — Profile — IPC Battlegrounds'],
     ])(
         '%s: the frame, the sub-view bar and its stub; no home subscriptions',

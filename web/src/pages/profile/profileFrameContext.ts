@@ -1,5 +1,6 @@
 import type { AccountRatingConfig } from '@bindings/types';
 import { createContext, useContext } from 'react';
+import type { MmrSummary } from './profileModel';
 
 /*
  * What the profile's frame (the layout) has already read for its routes' views (S14.5a): the active season's id, so
@@ -19,6 +20,12 @@ export type ProfileFrame = {
      * only then: after a reconnect the old rows stay until the replay lands). */
     rosterFresh: boolean;
     ratingConfig: AccountRatingConfig | undefined;
+    /**
+     * S14.5d2: the rail's per-mode ratings of the season (the starting rating for a mode never played; Global the
+     * rounded mean) and their load state. The stats view's rating line starts a mode with no row in its window here.
+     */
+    mmr: MmrSummary;
+    mmrState: 'loading' | 'ready' | 'failed';
 };
 
 export const ProfileFrameContext = createContext<ProfileFrame>({
@@ -28,6 +35,8 @@ export const ProfileFrameContext = createContext<ProfileFrame>({
     rosterState: 'loading',
     rosterFresh: false,
     ratingConfig: undefined,
+    mmr: { global: undefined, moc: undefined, as: undefined, aa: undefined },
+    mmrState: 'loading',
 });
 
 export function useProfileFrameContext(): ProfileFrame {

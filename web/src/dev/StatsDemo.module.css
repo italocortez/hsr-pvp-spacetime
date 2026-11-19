@@ -1,0 +1,54 @@
+/*
+ * Dev only (S14.5d2): the stats fixture page's frame; the view inside is the real one. 1060px is about the profile's
+ * main column beside the rail at a 1440px window.
+ */
+
+.demo {
+    box-sizing: border-box;
+    max-inline-size: 1092px;
+    min-block-size: 100vh;
+    margin: 0 auto;
+    padding: 24px 16px 64px;
+    color: var(--text-body);
+}
+
+.head {
+    display: grid;
+    gap: 8px;
+    margin-block-end: 24px;
+}
+
+.kicker {
+    margin: 0;
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+}
+
+.nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+
+    & a {
+        padding: 4px 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 999px;
+        color: var(--text-muted);
+        font-family: var(--font-primary);
+        font-size: 11px;
+        text-decoration: none;
+    }
+
+    & a[aria-current="page"] {
+        border-color: var(--color-iris);
+        color: var(--color-iris-hover);
+    }
+}
+
+.main {
+    display: block;
+}

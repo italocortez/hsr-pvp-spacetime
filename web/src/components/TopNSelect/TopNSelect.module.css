@@ -1,0 +1,49 @@
+/*
+ * The "Top N" select (S14.5d2), from design/mockups/profile.html `.chartN`: elevated surface, subtle border, radius 7,
+ * mono 11px semibold, a chevron on the right; the strong border on hover, the iris ring on keyboard focus.
+ */
+
+.select {
+    appearance: none;
+    padding: 5px 26px 5px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    background-color: var(--bg-elevated);
+    /* The mockup's chevron (the same image as SegmentedControl's `ControlSelect`). */
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237C7F94' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-position: right 8px center;
+    background-repeat: no-repeat;
+    background-size: 11px;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        border-color: var(--border-strong);
+        color: var(--text-heading);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    & option {
+        background: var(--color-space);
+        color: var(--text-heading);
+    }
+}
+
+@media (forced-colors: active) {
+    .select {
+        appearance: auto;
+        background-image: none;
+        padding-inline-end: 10px;
+    }
+}

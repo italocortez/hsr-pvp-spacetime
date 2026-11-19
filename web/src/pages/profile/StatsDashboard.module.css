@@ -1,0 +1,70 @@
+/*
+ * The profile's stats dashboard (S14.5d2), from design/mockups/profile.html (stats section, `:506-566`): the filter row
+ * (`.globalBar`: the shared SegmentedControl pills, wrapping), the summary tiles (`components/StatTile`), and the chart
+ * grid (`.chartGrid`: two columns, the rating and form cards across both). The dashboard is the size container (the
+ * mockup's `#viewStats`); it reflows on its own width, not the viewport: one chart column under 720px, the mockup's
+ * narrow card padding under 560px.
+ *
+ * Colours (A232 items 1 and 2: the mockup's): rating lines Global iris, MoC teal, AS gold-brown, AA pink; the count
+ * bars iris (top characters), prestige gold (most banned), the MoC teal (most faced). Raw values the mockup's chart
+ * script uses (`TRACK`), local to this page as the team builder keeps its mode colours (no token defines them).
+ */
+
+.stats {
+    --stats-line-global: #7e70e0;
+    --stats-line-moc: #2f9db2;
+    --stats-line-as: #ae8b36;
+    --stats-line-aa: #c85e97;
+    --stats-bar-top: var(--color-iris);
+    --stats-bar-banned: var(--color-prestige);
+    --stats-bar-faced: #2f9db2;
+
+    container: stats / inline-size;
+    display: grid;
+    gap: 16px;
+    min-inline-size: 0;
+}
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: stretch;
+    min-inline-size: 0;
+}
+
+.tiles {
+    display: grid;
+    gap: 10px;
+    min-inline-size: 0;
+}
+
+.note {
+    margin: 0;
+    color: var(--color-error);
+    font-size: 0.8125rem;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    min-inline-size: 0;
+}
+
+/* The matchups write "62% · 13" past a bar: room for the game count. */
+.matchups {
+    --chart-value-w: 4.75rem;
+}
+
+@container stats (max-width: 720px) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@container stats (max-width: 560px) {
+    .grid {
+        --chart-card-pad: 15px 15px 13px;
+    }
+}

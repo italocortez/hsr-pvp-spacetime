@@ -154,7 +154,6 @@ export const PROFILE_TEXT = {
             kicker: 'Profile · Analytics',
             lead: 'Stats',
             word: 'dashboard',
-            stub: 'Win rates, rating history and character charts come in a later profile step.',
         },
         history: {
             title: 'History',

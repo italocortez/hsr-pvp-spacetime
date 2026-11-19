@@ -50,6 +50,16 @@ if (import.meta.env.DEV && window.location.pathname === '/dev/charts') {
             </StrictMode>,
         );
     });
+} else if (import.meta.env.DEV && window.location.pathname === '/dev/stats') {
+    // Dev only (S14.5d2): the stats view's fixture page, in place of the app: no connection. Dropped from production
+    // builds with this branch (check:patterns gate 3, `hsr-dev-stats-demo`).
+    void import('@/dev/StatsDemo').then(({ default: StatsDemo }) => {
+        createRoot(root as HTMLElement).render(
+            <StrictMode>
+                <StatsDemo />
+            </StrictMode>,
+        );
+    });
 } else if (import.meta.env.DEV) {
     console.info(`[stdb] target=${env.target} database=${env.dbName}`);
     // Dev only, dropped from production builds (check:patterns gate 3):
