@@ -39,6 +39,7 @@ export {
     view_my_link_request,                   // M5a: the caller's one-time link code
     view_my_suspension,                     // suspension-s1: one row while the caller is suspended
     view_admin_suspensions,                 // suspension-s1 fix pass: Admin only, the suspended accounts
+    view_username_taken,                    // S14.5u (A231 item 5): per-user arg view (username), taken or free
 } from '@module/views/identityViews';
 export {
     view_my_cost_sets,

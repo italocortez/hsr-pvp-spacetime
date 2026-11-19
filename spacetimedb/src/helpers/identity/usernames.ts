@@ -3,7 +3,7 @@
 // whole transaction on the index, so every writer that derives a name picks a free one first.
 import { SenderError } from 'spacetimedb/server';
 import {
-    SIGN_IN_FALLBACK_PREFIX, USERNAME_CHANGE_INTERVAL_MS, USERNAME_MAX_LENGTH, USERNAME_TOO_OFTEN_TEXT,
+    DISPLAY_NAME_CHANGE_INTERVAL_MS, DISPLAY_NAME_TOO_OFTEN_TEXT, SIGN_IN_FALLBACK_PREFIX, USERNAME_CHANGE_INTERVAL_MS, USERNAME_MAX_LENGTH, USERNAME_TOO_OFTEN_TEXT,
     isSignInFallbackUsername, normalizeUsername, parseUserReference, usernameBaseFromProvider, usernameRuleError, withUsernameSuffix,
 } from '@shared/identity';
 import { insertWithAudit, updateWithAudit } from '@module/helpers/admin/auditHelpers';
@@ -36,23 +36,40 @@ export function checkNewUsername(raw: string): string {
 }
 
 /**
- * A228 item 8 (replaces S14.5s's 3 per hour): records one accepted username change of the user (update_username
- * only), refusing it with USERNAME_TOO_OFTEN_TEXT while less than USERNAME_CHANGE_INTERVAL_MS (one hour) has passed
- * since their last accepted change (`lastChangeAt`, from ctx.timestamp only). A clock that does not advance, or steps
- * back, keeps the change refused. One primary-key read and one write on the private UserUsernameRate row. The caller
- * runs it after every other check, so a change refused for another reason records nothing.
+ * A228 item 8, generalised by S14.5u (A231 item 2): records one accepted change of the user in `rateTable` (a private
+ * table keyed by `userId` with a `lastChangeAt` column), refusing it with `refusal` while less than `intervalMs` has
+ * passed since their last accepted change (`lastChangeAt`, from ctx.timestamp only). A clock that does not advance,
+ * or steps back, keeps the change refused. One primary-key read and one write. The caller runs it after every other
+ * check, so a change refused for another reason records nothing.
  */
-export function consumeUsernameChangeAllowance(ctx: any, userId: number): void {
+function consumeOncePerInterval(ctx: any, rateTable: any, userId: number, intervalMs: number, refusal: string): void {
     const now: bigint = ctx.timestamp.microsSinceUnixEpoch;
-    const state = ctx.db.UserUsernameRate.userId.find(userId);
+    const state = rateTable.userId.find(userId);
     if (!state) {
-        ctx.db.UserUsernameRate.insert(insertWithAudit(ctx, { userId, lastChangeAt: ctx.timestamp }, userId));
+        rateTable.insert(insertWithAudit(ctx, { userId, lastChangeAt: ctx.timestamp }, userId));
         return;
     }
-    if (now - state.lastChangeAt.microsSinceUnixEpoch < BigInt(USERNAME_CHANGE_INTERVAL_MS) * 1000n) {
-        throw new SenderError(USERNAME_TOO_OFTEN_TEXT);
+    if (now - state.lastChangeAt.microsSinceUnixEpoch < BigInt(intervalMs) * 1000n) {
+        throw new SenderError(refusal);
     }
-    ctx.db.UserUsernameRate.userId.update(updateWithAudit(ctx, state, { lastChangeAt: ctx.timestamp }, userId));
+    rateTable.userId.update(updateWithAudit(ctx, state, { lastChangeAt: ctx.timestamp }, userId));
+}
+
+/**
+ * A228 item 8: one username change per USERNAME_CHANGE_INTERVAL_MS (one hour), update_username only; refused with
+ * USERNAME_TOO_OFTEN_TEXT. The private UserUsernameRate row.
+ */
+export function consumeUsernameChangeAllowance(ctx: any, userId: number): void {
+    consumeOncePerInterval(ctx, ctx.db.UserUsernameRate, userId, USERNAME_CHANGE_INTERVAL_MS, USERNAME_TOO_OFTEN_TEXT);
+}
+
+/**
+ * S14.5u (A231 item 2): one display name change per DISPLAY_NAME_CHANGE_INTERVAL_MS (one hour), update_display_name
+ * only (guests too), independent of the username's limit; refused with DISPLAY_NAME_TOO_OFTEN_TEXT. The private
+ * UserDisplayNameRate row. admin_update_user and a Discord sign-in neither check nor use it.
+ */
+export function consumeDisplayNameChangeAllowance(ctx: any, userId: number): void {
+    consumeOncePerInterval(ctx, ctx.db.UserDisplayNameRate, userId, DISPLAY_NAME_CHANGE_INTERVAL_MS, DISPLAY_NAME_TOO_OFTEN_TEXT);
 }
 
 /** A228 items 2 and 3: how many names one base may try (the base, then `_2` to `_9`). Index reads only. */

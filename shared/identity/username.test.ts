@@ -8,6 +8,8 @@ import {
     USERNAME_MAX_LENGTH as MODULE_USERNAME_MAX_LENGTH,
 } from '@module/helpers/identity/usernames';
 import {
+    DISPLAY_NAME_CHANGE_INTERVAL_MS,
+    DISPLAY_NAME_TOO_OFTEN_TEXT,
     isReservedUsername,
     isSignInFallbackUsername,
     matchUserReference,
@@ -151,6 +153,11 @@ describe('A226 item 2: usernameRuleError refuses with one text per case, checked
         expect(USERNAME_CHANGE_INTERVAL_MS).toBe(3_600_000);
         expect(USERNAME_TOO_OFTEN_TEXT).toBe(
             'You can change your username once per hour. Try again later.',
+        );
+        // T-S14.5u (A231 item 2): the display name's own once-per-hour limit, in the same words.
+        expect(DISPLAY_NAME_CHANGE_INTERVAL_MS).toBe(3_600_000);
+        expect(DISPLAY_NAME_TOO_OFTEN_TEXT).toBe(
+            'You can change your display name once per hour. Try again later.',
         );
     });
 });

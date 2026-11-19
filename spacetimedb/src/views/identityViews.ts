@@ -11,6 +11,7 @@
 // 8. view_my_link_request      — per-user, the caller's link request: code, expiry, awaiting confirmation, pending name (M5a, M5a2)
 // 9. view_my_suspension        — per-user, one row (user id only) while the caller's account is suspended (suspension-s1)
 // 10. view_admin_suspensions   — Admin only, every suspended account with its reason (suspension-s1 fix pass)
+// 11. view_username_taken      — per-user arg view (username): taken or free only, signed-in callers only (S14.5u, A231 item 5)
 //
 // suspension-s1 (A195(2), A214(6)): every per-user view resolves its caller through callerUserId / callerMapping
 // (helpers/identity/viewAnonymity.ts), which treats a suspended caller as a visitor with no account; only
@@ -29,6 +30,7 @@ import { isAwaitingConfirm } from '@module/helpers/identity/linkCode';
 import { isSuspended } from '@module/helpers/identity/suspension';
 import { isRoleAtLeast } from '@module/helpers/identity/ensurePermissions';
 import { SYSTEM_USER_ID } from '@module/helpers/admin/auditColumns';
+import { normalizeUsername } from '@shared/identity';
 
 /** A77(2) (S11a): `hasDiscordLinked` is no longer stored; a user is Discord-linked when its login method is Discord. */
 const hasDiscordLinked = (user: any): boolean => user.loginMethod === DISCORD_LOGIN_METHOD;
@@ -379,6 +381,37 @@ export const view_user_by_username = spacetimedb.anonymousView(
             avatarCharacterName: user.avatarCharacterName,
             displayedAchievementId: user.displayedAchievementId,
         }];
+    }
+);
+
+// ---------------------------------------------------------------------------
+// 11. view_username_taken(username) — S14.5u (A231 item 5): the profile's "is this name taken" check while typing.
+//    Answers only taken or free: at most one row `{ username, taken: true }`, where `username` is the normalised query
+//    (trimmed, lowercased: the rule's form, so the stored lowercase name is found) and never anything of the holder.
+//    Only for a caller who resolves to a user that is not suspended (callerUserId; guests included); a visitor or a
+//    suspended caller gets nothing. The caller's own current username is free for them (no row). One read of the
+//    unique User.username index plus the caller's two primary-key reads; never a scan. A holder pending deletion
+//    still holds the name (the reducers refuse it too), so the answer stays "taken" until the row is gone. Reserved
+//    names are the rule's business (usernameRuleError), not this view's. A view has no clock.
+//    Per caller (not shared per argument like the anonymous views): the answer depends on who asks.
+// ---------------------------------------------------------------------------
+const UsernameTakenRow = t.row('UsernameTakenRow', {
+    username: t.string(),
+    taken: t.bool(),
+});
+
+export const view_username_taken = spacetimedb.view(
+    { name: 'view_username_taken', public: true },
+    { username: t.string() },
+    t.array(UsernameTakenRow),
+    (ctx, { username }) => {
+        const userId = callerUserId(ctx); // none for a visitor or a suspended caller
+        if (userId === undefined) return [];
+        const name = normalizeUsername(username).toLowerCase();
+        if (name.length === 0) return [];
+        const holder = ctx.db.User.username.find(name);
+        if (!holder || holder.id === userId) return [];
+        return [{ username: name, taken: true }];
     }
 );
 

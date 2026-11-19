@@ -598,7 +598,15 @@ A suspended caller reads every per-caller view as a visitor with no account ([su
 
 Selection, the Global rating, the read set and what re-sends the rows: [../player-stats/architecture.md](../player-stats/architecture.md) "Phase S14.5s execution". Unlike `view_my_relationships`, a ranked match of a partner who is not carded sends nothing.
 
-`view_user_by_username(username)` is unchanged and serves the profile's "is this name taken" check while typing (one row or none, exact match on the unique index); how the page uses it: [../auth/architecture.md](../auth/architecture.md) "Phase S14.5s execution".
+`view_user_by_username(username)` is unchanged and serves the profile's "is this name taken" check while typing (one row or none, exact match on the unique index); how the page uses it: [../auth/architecture.md](../auth/architecture.md) "Phase S14.5s execution". _Superseded in Phase S14.5u execution (A231 item 5): the check moves to `view_username_taken`, below; the web switches in a later step._
+
+## Phase S14.5u execution (DECISIONS.md A231 item 5)
+
+| View | File | Scope | Row | Anonymity | Indexes |
+|---|---|---|---|---|---|
+| `view_username_taken(username)` (new) | identityViews | per-sender arg view (`callerUserId`: a visitor or a suspended caller gets `[]`; guests answered) | `UsernameTakenRow`: username (the trimmed, lowercased query), taken (always true); at most one row, only when another account holds the name | nothing of the holder (no id, name, avatar, title, role, deletion state); the caller's own name gives no row | `UserIdentity.identity`, `UserSuspension.userId`, `User.username` (unique) |
+
+Not shared per argument (the answer depends on the caller); about 20 bytes a row. Full description: [../auth/architecture.md](../auth/architecture.md) "Phase S14.5u execution". `view_user_by_username` stays as built until its consumers move (listed there).
 
 ## Phase History
 
@@ -650,6 +658,7 @@ Selection, the Global rating, the read set and what re-sends the rows: [../playe
 | New `view_my_player_cards` (`socialViews.ts`): the caller's Best Ally and Nemesis cards; `view_user_by_username` named as the username availability check (unchanged) | Phase S14.5s execution (DECISIONS.md A226) | 2026-11-18 |
 | Fix pass: `PlayerCardRow` loses `userId`, `mmrByMode` and `globalRating` before the first publish | Phase S14.5s execution (DECISIONS.md A228 item 6) | 2026-11-18 |
 | Second fix pass: `PlayerCardRow` keeps `userId` (join key to `view_my_relationships`) | Phase S14.5s execution (review M3) | 2026-11-18 |
+| New `view_username_taken(username)` (`identityViews.ts`): taken or free only, signed-in non-suspended callers, lowercased unique-index read, own name free; `view_user_by_username` unchanged | Phase S14.5u execution (DECISIONS.md A231 item 5) | 2026-11-18 |
 ---
 
 *Last updated: 2026-11-17 (S14.3s)*

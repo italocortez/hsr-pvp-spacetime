@@ -2957,6 +2957,16 @@ export const UserDeletionJob = __t.object("UserDeletionJob", {
 });
 export type UserDeletionJob = __Infer<typeof UserDeletionJob>;
 
+export const UserDisplayNameRate = __t.object("UserDisplayNameRate", {
+  userId: __t.u32(),
+  lastChangeAt: __t.timestamp(),
+  createdById: __t.u32(),
+  createdDate: __t.timestamp(),
+  lastModifiedById: __t.u32(),
+  lastModifiedDate: __t.timestamp(),
+});
+export type UserDisplayNameRate = __Infer<typeof UserDisplayNameRate>;
+
 export const UserIdentity = __t.object("UserIdentity", {
   identity: __t.identity(),
   userId: __t.u32(),
@@ -3048,6 +3058,12 @@ export const UserUsernameRate = __t.object("UserUsernameRate", {
   lastModifiedDate: __t.timestamp(),
 });
 export type UserUsernameRate = __Infer<typeof UserUsernameRate>;
+
+export const UsernameTakenRow = __t.object("UsernameTakenRow", {
+  username: __t.string(),
+  taken: __t.bool(),
+});
+export type UsernameTakenRow = __Infer<typeof UsernameTakenRow>;
 
 export const ViewAdminAbuseConfig = __t.object("ViewAdminAbuseConfig", {});
 export type ViewAdminAbuseConfig = __Infer<typeof ViewAdminAbuseConfig>;
@@ -3341,4 +3357,9 @@ export const ViewUserByUsername = __t.object("ViewUserByUsername", {
   username: __t.string(),
 });
 export type ViewUserByUsername = __Infer<typeof ViewUserByUsername>;
+
+export const ViewUsernameTaken = __t.object("ViewUsernameTaken", {
+  username: __t.string(),
+});
+export type ViewUsernameTaken = __Infer<typeof ViewUsernameTaken>;
 

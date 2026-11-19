@@ -4,6 +4,7 @@ import { UserPresence } from '@module/tables/identity/userPresence';
 import { LinkRequest } from '@module/tables/identity/linkRequest';
 import { UserSuspension } from '@module/tables/identity/userSuspension';
 import { UserUsernameRate } from '@module/tables/identity/userUsernameRate';
+import { UserDisplayNameRate } from '@module/tables/identity/userDisplayNameRate';
 import { DeletedUser } from '@module/tables/identity/deletedUser';
 import { BanRecord } from '@module/tables/admin/banRecord';
 import { UserIdentity } from '@module/tables/identity/userIdentity';
@@ -145,6 +146,7 @@ const spacetimedb = schema({
     LinkRequest,
     UserSuspension,         // suspension-s1 (A195, A213, A214): the suspended accounts; private
     UserUsernameRate,       // S14.5s (A226 item 2): the username change window; private
+    UserDisplayNameRate,    // S14.5u (A231 item 2): the display name change window; private
 
     // Static Assets
     HsrCharacter,

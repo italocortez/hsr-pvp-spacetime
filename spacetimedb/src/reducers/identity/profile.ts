@@ -4,7 +4,7 @@ import { updateWithAudit } from '@module/helpers/admin/auditHelpers';
 import { performUserDeletion } from '@module/helpers/identity/userDeletionHelper';
 import { membershipHold } from '@module/helpers/lobby/lobbyHelpers';
 import { syncSoloTeamNames } from '@module/helpers/tournament/tournamentHelpers';
-import { checkDisplayName, checkNewUsername, consumeUsernameChangeAllowance } from '@module/helpers/identity/usernames';
+import { checkDisplayName, checkNewUsername, consumeDisplayNameChangeAllowance, consumeUsernameChangeAllowance } from '@module/helpers/identity/usernames';
 import { usernameTakenText } from '@shared/identity';
 import { syncLeaderboardCard } from '@module/helpers/stats/leaderboardRebuild';
 import { ensureNotInMaintenance } from '@module/helpers/identity/ensurePermissions';
@@ -82,18 +82,24 @@ export const delete_my_account = spacetimedb.reducer((ctx) => {
 /**
  * Update the caller's display name.
  * Only non-empty strings are accepted. Max 32 characters.
+ *
+ * S14.5u (A231 item 2): once per hour (consumeDisplayNameChangeAllowance, guests too, apart from the username's
+ * limit), checked last. The caller's current display name (trimmed) is a no-op that writes and counts nothing, as for
+ * the username (update_username): it is compared before the rule, so a stored name the rule would refuse is never
+ * re-checked. The caller is therefore resolved before the rule check (before S14.5u the rule came first).
  */
 export const update_display_name = spacetimedb.reducer({
     newDisplayName: t.string(),
 }, (ctx, { newDisplayName }) => {
-    // S10r (A122(1)): the name rules live in checkDisplayName, shared with admin_update_user.
-    const trimmed = checkDisplayName(newDisplayName);
-
     const resolved = resolveUser(ctx);
     if (!resolved) {
         throw new SenderError('User not found — login first');
     }
 
+    if (newDisplayName.trim() === resolved.user.displayName) return;
+    // S10r (A122(1)): the name rules live in checkDisplayName, shared with admin_update_user.
+    const trimmed = checkDisplayName(newDisplayName);
+    consumeDisplayNameChangeAllowance(ctx, resolved.user.id);
     ctx.db.User.id.update(updateWithAudit(ctx, resolved.user, {
         displayName: trimmed,
     }, resolved.user.id));

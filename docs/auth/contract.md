@@ -551,7 +551,29 @@ The entries below describe the sign-in rebuilt in M5a to M5b. Flow, windows and 
 #### Is the Name Free While Typing
 **Given:** The profile form
 **When:** The user pauses typing a name that passes the rule and is not their own
-**Then:** The page subscribes `view_user_by_username('<name>')`: one row means taken, none means free at that moment. The module decides at Save (a user pending deletion still holds the name for a few seconds while the view shows no row).
+**Then:** The page subscribes `view_user_by_username('<name>')`: one row means taken, none means free at that moment. The module decides at Save (a user pending deletion still holds the name for a few seconds while the view shows no row). _Superseded in Phase S14.5u execution (DECISIONS.md A231 item 5): the lookup is `view_username_taken('<name>')`, which answers only taken or free and only to a signed-in caller (scenario "The Taken Lookup" below); the web switches in a later step._
+
+### Display name limit and the taken lookup (Phase S14.5u execution, A231 items 2 and 5)
+
+#### Display Name Once per Hour
+**Given:** A signed-in user or guest who changed their own display name less than one hour ago
+**When:** They save a different display name
+**Then:** "You can change your display name once per hour. Try again later." The name stays and nothing is recorded. From exactly one hour after their last accepted change the save passes. The limit is separate from the username's: a username change does not use it, and a display name change does not use the username's.
+
+#### Same Display Name Again
+**Given:** A signed-in user
+**When:** They save their current display name (spaces around it ignored)
+**Then:** Nothing is written and nothing is counted; it is never refused by the limit.
+
+#### Staff Rename and Sign-in
+**Given:** A player within their hour
+**When:** An Admin renames them, or a guest's Discord sign-in sets their display name
+**Then:** The change passes and the player's limit is neither checked nor used.
+
+#### The Taken Lookup
+**Given:** A signed-in caller (a guest counts) who is not suspended
+**When:** They subscribe `view_username_taken('<name>')`
+**Then:** One row `{ username, taken: true }` when another account holds the name, trimmed and lowercased first; none when it is free, when it is their own current name, or when the query is empty. The row says nothing about the holder. A visitor or a suspended caller gets no row for any name. A holder pending deletion still holds the name. A reserved name nobody holds gives no row (the rule refuses it).
 
 ## Edge Cases
 
@@ -656,3 +678,4 @@ The entries below describe the sign-in rebuilt in M5a to M5b. Flow, windows and 
 | Username changes: Change the Username, The Rule for a New Username, Name Taken, Same Name Again, Too Many Changes, Guests and Suspended Users, Admin Rename, Existing Names, Is the Name Free While Typing. User decisions: A226 item 2 (verified users only, not taken, Discord's form, reserved names, a short-term limit, the old name free at once, "taken" while typing). Execution choices: the reserved list as the step brief named it (nothing was reserved before), 3 changes per hour, the current name as a no-op, the Admin rename under the same rule only for a changed name and without the limit, existing names and the Discord sign-in left as they are | Phase S14.5s execution (DECISIONS.md A226) | 2026-11-18 _Superseded in part in Phase S14.5s execution (DECISIONS.md A228 items 2, 3, 8): one change per hour, not 3; the Discord sign-in name follows the rule and existing names are lowercased once._ |
 | Fix pass. User decisions: A228 item 2 (the Discord sign-in name follows the rule, lowercased, a suffix when reserved or taken), item 3 (every username lowercase; existing names lowercased once by `server_lowercase_usernames`, run through `manage-user lowercase-usernames`), item 4 (the `manage-user` reducers accept `id:<n>` and `discord:<id>` as well as a username; the script prints the matched account and acts on its id; `show <user>` prints only), item 8 (one change per hour). Execution choices: the fallback base `user_<last 8 digits of the Discord id>` for a handle the rule refuses, `_2` to `_9` per base, refused when all 18 candidates are taken; SYSTEM and guest names not lowercased; on a collision the lower user id keeps the plain name; an old name keeps its non-case characters; more reserved names and staff prefixes (review M4: `official`, `discord`, `everyone`, `here`, `null`, `undefined`, the site name; prefixes `admin`, `moderator`, `mod_`, `staff_`, `support_`, `official_` and their `.` forms); the Admin's "taken" text is the player's; the user reference grammar (`id:` and `discord:` prefixes) | Phase S14.5s execution (DECISIONS.md A228) | 2026-11-18 _Superseded in part in the second fix pass: guest names are lowercased too; the collision order is by creation date, not user id; `user_` is reserved._ |
 | Second fix pass. User decision: guest names are lowercase `guest_<hex8>` (user ruling of 2026-11-18, under A228; the lowercasing now covers guests, only SYSTEM is skipped). Execution choices from the review: on a lowercasing collision an already lowercase name is never renamed and among mixed-case names the earliest account (creation date, then user id) keeps the plain name (S1); `manage-user` safe procedure: `show <user>`, then the action with `id:<n>` (S2, documentation only); `user_` reserved for player choice, the sign-in fallback still produced (M1); an old guest's display name is left as it is (only usernames are lowercased) | Phase S14.5s execution (DECISIONS.md A228; review S1, S2, M1) | 2026-11-18 |
+| Display Name Once per Hour, Same Display Name Again, Staff Rename and Sign-in, The Taken Lookup; superseded note on Is the Name Free While Typing. User decisions: A231 item 2 (a display name once per hour, an Admin's rename does not use the player's change), item 5 (the lookup answers only taken or free, only for signed-in users). Execution choices: guests under the same limit; the current display name a no-op compared before the rule (as the username), so the caller is resolved before the rule check; a Discord sign-in exempt; the lookup lowercases and trims the query, treats the caller's own name as free, counts a holder pending deletion as holding the name, and leaves reserved names to the rule; `view_user_by_username` kept unchanged until its consumers move | Phase S14.5u execution (DECISIONS.md A231) | 2026-11-18 |

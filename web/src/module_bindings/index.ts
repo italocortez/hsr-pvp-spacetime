@@ -332,6 +332,7 @@ import ViewTournamentTeamMembersRow from "./view_tournament_team_members_table";
 import ViewTournamentTeamsRow from "./view_tournament_teams_table";
 import ViewUserAchievementsRow from "./view_user_achievements_table";
 import ViewUserByUsernameRow from "./view_user_by_username_table";
+import ViewUsernameTakenRow from "./view_username_taken_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -1183,6 +1184,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ViewUserByUsernameRow),
+  viewUsernameTaken: __table({
+    name: 'view_username_taken',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ViewUsernameTakenRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -1590,6 +1598,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "view_user_achievements": Omit<typeof tablesSchema.schemaType.tables["viewUserAchievements"], "accessorName"> & { readonly accessorName: "view_user_achievements" };
     /** @deprecated Use `viewUserByUsername` instead. This alias will be removed in the next major version. */
     readonly "view_user_by_username": Omit<typeof tablesSchema.schemaType.tables["viewUserByUsername"], "accessorName"> & { readonly accessorName: "view_user_by_username" };
+    /** @deprecated Use `viewUsernameTaken` instead. This alias will be removed in the next major version. */
+    readonly "view_username_taken": Omit<typeof tablesSchema.schemaType.tables["viewUsernameTaken"], "accessorName"> & { readonly accessorName: "view_username_taken" };
   };
 };
 
@@ -1599,7 +1609,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.15.0" as const,
   },
   tables: tablesSchema.schemaType.tables as __SchemaWithTableAccessorAliases["tables"],
-  viewsWithArgs: ["view_admin_tournament", "view_admin_tournament_enrolled", "view_admin_tournament_lobbies", "view_admin_tournament_match_results", "view_admin_tournament_matches", "view_admin_tournament_team_members", "view_admin_tournament_teams", "view_cost_set_missing", "view_event_attendees", "view_my_match_history", "view_my_match_history_count", "view_my_match_history_games", "view_my_match_history_lineups", "view_my_match_history_participants", "view_my_match_history_steps", "view_my_mmr_history", "view_tournament_participants", "view_tournament_staff", "view_tournament_team_members", "view_tournament_teams", "view_user_achievements", "view_user_by_username"],
+  viewsWithArgs: ["view_admin_tournament", "view_admin_tournament_enrolled", "view_admin_tournament_lobbies", "view_admin_tournament_match_results", "view_admin_tournament_matches", "view_admin_tournament_team_members", "view_admin_tournament_teams", "view_cost_set_missing", "view_event_attendees", "view_my_match_history", "view_my_match_history_count", "view_my_match_history_games", "view_my_match_history_lineups", "view_my_match_history_participants", "view_my_match_history_steps", "view_my_mmr_history", "view_tournament_participants", "view_tournament_staff", "view_tournament_team_members", "view_tournament_teams", "view_user_achievements", "view_user_by_username", "view_username_taken"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<
@@ -1710,6 +1720,7 @@ const tableAccessorAliases = {
   "view_tournament_teams": "viewTournamentTeams",
   "view_user_achievements": "viewUserAchievements",
   "view_user_by_username": "viewUserByUsername",
+  "view_username_taken": "viewUsernameTaken",
 } as const;
 
 function __withTableAccessorAliases<T extends object>(target: T, freeze = false): T {
@@ -1934,6 +1945,8 @@ export type Tables = __TablesBase & {
   readonly "view_user_achievements": __TablesBase["viewUserAchievements"];
   /** @deprecated Use `viewUserByUsername` instead. This alias will be removed in the next major version. */
   readonly "view_user_by_username": __TablesBase["viewUserByUsername"];
+  /** @deprecated Use `viewUsernameTaken` instead. This alias will be removed in the next major version. */
+  readonly "view_username_taken": __TablesBase["viewUsernameTaken"];
 };
 
 /** The tables available in this remote SpacetimeDB module. Each table reference doubles as a query builder. */

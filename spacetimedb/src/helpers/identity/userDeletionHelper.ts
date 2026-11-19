@@ -164,7 +164,7 @@ export interface UserDeletionOptions {
  *
  * Cascade: the organizer hand-over of a staff deletion (S10s, A121, handOverOrganizedTournaments), tournament ties
  * (A94(2), settleTournamentTiesForDeletion), lobby memberships (below), calendar data, UserPresence, UserRateState, UserIdentity,
- * UserSuspension (suspension-s1), HsrAccount, HsrAccountCharacter, UserLoadout (S14.3s), UserLoadoutRate (S14.3s-limit) and UserUsernameRate (S14.5s), then (S10r, A122(6)) the user's unreferenced lobby presets and unpublished cost sets.
+ * UserSuspension (suspension-s1), HsrAccount, HsrAccountCharacter, UserLoadout (S14.3s), UserLoadoutRate (S14.3s-limit), UserUsernameRate (S14.5s) and UserDisplayNameRate (S14.5u), then (S10r, A122(6)) the user's unreferenced lobby presets and unpublished cost sets.
  * Guest users with no history references → hard-delete (row removed entirely).
  * All others → the User row is hard-deleted and archived to DeletedUser (id, displayName, isGuest, deletedAt), which
  * resolveUserLabel reads for history rows (Phase 15.2 D-09).
@@ -254,6 +254,8 @@ export function performUserDeletion(ctx: any, userId: number, actorId: number, o
     if (ctx.db.UserLoadoutRate.userId.find(userId)) ctx.db.UserLoadoutRate.userId.delete(userId);
     // S14.5s (A226 item 2): and their username change window.
     if (ctx.db.UserUsernameRate.userId.find(userId)) ctx.db.UserUsernameRate.userId.delete(userId);
+    // S14.5u (A231 item 2): and their display name change window.
+    if (ctx.db.UserDisplayNameRate.userId.find(userId)) ctx.db.UserDisplayNameRate.userId.delete(userId);
     // Roster audit #6 (S10f): the other holders of a deleted account's UID get their isDuplicateUid recomputed, as the
     // two delete reducers do (a UID left with one account reverts to false).
     for (const uid of new Set(hsrAccounts.map((a: any) => a.uid))) {

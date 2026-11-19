@@ -92,7 +92,8 @@ export function isReservedUsername(name: string): boolean {
 /**
  * The refusal text for a new username, or null when the rule accepts it. Checks in this order: empty, too long, too
  * short, characters, two periods in a row, reserved. Whether the name is taken is not part of the rule (the module
- * reads the unique `User.username` index; the web reads `view_user_by_username(name)`).
+ * reads the unique `User.username` index; the web reads `view_user_by_username(name)`, to be replaced by
+ * `view_username_taken(name)`, A231 item 5).
  */
 export function usernameRuleError(raw: string): string | null {
     const name = normalizeUsername(raw);
@@ -118,6 +119,16 @@ export const USERNAME_CHANGE_INTERVAL_MS = 60 * 60 * 1000;
 
 export const USERNAME_TOO_OFTEN_TEXT =
     'You can change your username once per hour. Try again later.';
+
+/**
+ * A231 item 2 (S14.5u): a player (guests included) may change their own display name once per hour, counted apart
+ * from the username's limit: a change is refused while less than this many milliseconds have passed since their last
+ * accepted display name change. Staff renames and a Discord sign-in do not count.
+ */
+export const DISPLAY_NAME_CHANGE_INTERVAL_MS = 60 * 60 * 1000;
+
+export const DISPLAY_NAME_TOO_OFTEN_TEXT =
+    'You can change your display name once per hour. Try again later.';
 
 /**
  * A228 item 2: the username base a Discord sign-in derives from the provider name: lowercased, every character outside
