@@ -2420,3 +2420,38 @@ The product and architecture decisions of `hsr-pvp-spacetime`, one entry per dec
   5. The orchestrator's choices in the second fix pass, for the user to overrule: in the lowercase command a name already in lowercase is never renamed, and among the names that need lowercasing the earliest created account keeps the plain name; `user_` is reserved for player-chosen names so the sign-in fallback name cannot be taken; an old guest's display name is not changed by the command.
 - **Why:** user, 2026-11-18: "guest cna have the lowercase g, doesnt need to be capital G. for #2 its fine, for #3, fine"; on the user id: "would the user id be there tho? think about anonimity of users on anonymus lobbies", then, after the explanation above with the option of leaving anonymous matches out of the cards: "keep it, A".
 - **Where implemented:** `spacetimedb/src/helpers/identity/usernames.ts`, `shared/identity/username.ts`, `spacetimedb/src/views/socialViews.ts`. Open: `test/live/auth-subscriptions.test.ts` still expects `Guest_` (a T-task before the next live run).
+
+### A231 — Profile page rulings, one by one: home, the bar for guests, roster, stats
+
+- **Date:** 2026-11-18 · **Status:** decided; not built (the S14.5a build predates items 1 to 9)
+- **Decision:**
+  - **Names**
+    1. Both names stay editable: the display name (everyone) and the username (verified users, A226 R2). The option to drop username editing was refused.
+    2. A display name can be changed once per hour, like the username. An Admin's rename does not use the player's change (orchestrator, as for usernames).
+    3. Name editing keeps the mockup's edit-in-place field (L1 option A). Enter or clicking elsewhere saves, Escape cancels. Orchestrator: a switch to another window or tab is not a click elsewhere; an invalid or taken name is not saved on a click away.
+    4. The label above the username is "Username", not "IPC Battleground UID". The small "Profile" label above the name is removed. The username's rule text moves into an info icon (the shared info popover); the username block is aligned as in the mockup.
+    5. The lookup behind the "taken" check answers only taken or free, and only for signed-in users.
+  - **Layout**
+    6. In the one-column layout the portrait card is hidden; the rail (ratings, active account) comes first, then the view. The ratings note loses "Active season. ".
+    7. An unplayed mode shows the starting rating with that note (kept by the user's rewording of the note).
+  - **The bar**
+    8. A guest is shown as signed in: the account chip with a "Guest" mark and a menu of Profile, Link Discord, Sign out. A guest's Sign out first asks, since a guest cannot return to the account; the dialog offers Sign out and Link Discord.
+    9. The account chip shows the selected avatar character's picture (one row of character data for signed-in users and guests), with the initials as the fallback.
+  - **Roster (S14.5b)**
+    10. Edits save automatically, 5 seconds after the last click, the team builder's behaviour with a shorter wait. Orchestrator: at the latest 15 seconds after the first unsent change; leaving the view, closing the tab or switching game accounts sends at once.
+    11. "Add all shown" and "Remove all shown" act on the current filters; removal asks first.
+    12. The account rating formula stays; the info icon explains that adding a character at E0 can lower the rating slightly.
+    13. While the user is in a lobby the view shows a notice that the active account cannot be changed, plus the server's refusal on an attempt.
+    14. A UID that another account also uses gets a quiet note pointing to a moderator.
+    15. Copy only (no move), with a confirmation that gives the numbers.
+    16. Filters: the shared filter bar with rarity, plus All, Owned, Not owned.
+    17. A game account's name is up to 32 characters.
+    18. No light cone ownership.
+  - **Stats (S14.5d)**
+    19. The page receives every season's rows and shows the active season; a code comment records why and the two ways forward.
+    20. The matchup chart shows every character faced, with the number of games.
+    21. The rating history uses the existing history view.
+    22. The Global win rate is all wins divided by all matches.
+    23. The rating chart can be stepped through with the arrow keys.
+- **Why:** user, 2026-11-18, answering the orchestrator's questions one at a time: "nono, lets not go that route. Editing a display name also needs a limit since we are on a free tier. The username can also be edited then."; "agree on A"; "keep the mockup way"; "we clicking elsewhere will save, escape can cancel"; "for mobile, we can hide the Portrait inside the Rail. Also, the text \"Active season. Amode you have not played counts at the starting raiting\" remove \"Active season. \" for now. Then we keep Railing and then roster management"; "use \"Username\""; "lets remove it. Also, I noticed that the username is not centered to the left as it should be. The text that appears there should be one of the info icons we have already build so it doesn't clutter unnecessarily"; "lets do A for question 6"; "yeah lets keep the same behavior, its 5 seconds after your last click"; "lets go with B then"; "if you are a guest, why not show that you are \"logged\"? you are a guest, you are logged technically, so the nav bar should reflect that"; "yeah we can do that warning popup for guest accounts. Also the selected profile character is not appear on the nav bar once you are logged in"; "we keep the rating formula"; "lets go with A yeah"; "yeah lets go with A"; "copy is fine"; "lets go with A"; "32 characters"; "A for this"; "lets go A and put a comment on the code so we remember"; "lets go B, no need to complicate ourselves here"; "A"; "yeah A"; "yeah A is fine".
+- **Where implemented:** not yet. Open look questions: chart looks L3, L5, L6, L7 on `/dev/charts`; five roster look questions with the S14.5b build.
