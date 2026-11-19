@@ -40,6 +40,16 @@ if (import.meta.env.DEV && window.location.pathname === '/dev/charts') {
             </StrictMode>,
         );
     });
+} else if (import.meta.env.DEV && window.location.pathname === '/dev/roster') {
+    // Dev only (S14.5b2): the roster panel's fixture and look-question page, in place of the app: no connection.
+    // Dropped from production builds with this branch (check:patterns gate 3, `hsr-dev-roster-demo`).
+    void import('@/dev/RosterDemo').then(({ default: RosterDemo }) => {
+        createRoot(root as HTMLElement).render(
+            <StrictMode>
+                <RosterDemo />
+            </StrictMode>,
+        );
+    });
 } else if (import.meta.env.DEV) {
     console.info(`[stdb] target=${env.target} database=${env.dbName}`);
     // Dev only, dropped from production builds (check:patterns gate 3):

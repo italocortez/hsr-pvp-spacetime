@@ -1,0 +1,161 @@
+/*
+ * A game account chip (S14.5b2; design/mockups/profile.html `.acctChip`, `.acctChipActive`, `.acctChipRating`,
+ * `.acctChip.add`). The chosen chip: the mockup's iris border and tint, plus an iris outline (the non-colour mark of
+ * web-guidance card.md for a hidden radio); nothing changes size.
+ */
+
+.chip {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-inline-size: 0;
+    padding: 10px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        border-color: var(--border-strong);
+    }
+
+    &:has(.radio:checked) {
+        border-color: var(--color-iris);
+        background: rgba(126, 112, 224, 0.1);
+        outline: 1px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    &:has(.radio:focus-visible) {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 3px;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .chip:active {
+        transform: translateY(1px);
+    }
+}
+
+.radio {
+    /* The hidden radio (visuallyHidden) is placed inside the chip. */
+    inset: 0;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+}
+
+.name {
+    overflow: hidden;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.activeTag {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    border: 1px solid rgba(126, 112, 224, 0.5);
+    border-radius: 999px;
+    background: rgba(126, 112, 224, 0.18);
+    color: var(--color-iris-hover);
+    font-family: var(--font-primary);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.meta {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-block-start: 1px;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+}
+
+.rating {
+    & b {
+        color: var(--text-body);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &[data-pending] b {
+        opacity: 0.55;
+    }
+}
+
+.add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-block-size: 44px;
+    padding: 10px 16px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    &:hover:not([aria-disabled="true"]) {
+        border-color: rgba(126, 112, 224, 0.5);
+        color: var(--color-iris-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    &[aria-disabled="true"] {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.addIcon {
+    inline-size: 15px;
+    block-size: 15px;
+}
+
+@media (forced-colors: active) {
+    .chip:has(.radio:checked) {
+        outline: 3px solid Highlight;
+    }
+}

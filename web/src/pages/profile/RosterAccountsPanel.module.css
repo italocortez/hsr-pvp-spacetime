@@ -1,0 +1,501 @@
+@import "@/styles/media.css";
+
+/*
+ * The roster view's game accounts panel (S14.5b2; design/mockups/profile.html `.rosterAccounts`, `.acctPanel`,
+ * `.acctFields`, `.acctReadonly`, `.acctHint`, `.acctActions`, `.acctDelete`, `.ownedSummary`, `.acctRatingInline`).
+ * The view's container sizes the field grid (the mockup's `#viewRoster` container), not the viewport.
+ */
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    container-type: inline-size;
+}
+
+/* Loading and failure lines. */
+.state {
+    margin: 0;
+    padding: 22px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+/* The guest's and the empty state's card: the profile's stub, with an action. */
+.invite {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 48px 24px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+    text-align: center;
+}
+
+.inviteIcon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 56px;
+    block-size: 56px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: var(--bg-elevated);
+    color: var(--color-iris-hover);
+
+    & svg {
+        inline-size: 24px;
+        block-size: 24px;
+    }
+}
+
+.inviteTitle {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.inviteText {
+    max-inline-size: 52ch;
+    margin: 0 0 6px;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+/* The lobby notice (A231 item 13): the warning tone, quiet. */
+.notice {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid rgba(224, 160, 64, 0.4);
+    border-radius: 10px;
+    background: rgba(224, 160, 64, 0.08);
+    color: var(--text-body);
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+
+.noticeIcon {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+    margin-block-start: 2px;
+    color: var(--color-warning);
+}
+
+.link {
+    color: var(--color-iris-hover);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    &:hover {
+        color: var(--color-snow);
+    }
+}
+
+/* The chips row (the mockup's `.rosterAccounts`). */
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* The radios' group adds no box: its chips are items of the row. */
+.chipGroup {
+    display: contents;
+}
+
+/*
+ * Look B (chips on phones): one row that scrolls sideways at the phone step. Room below for the scrollbar and the
+ * chosen chip's outline; the chips keep their width.
+ */
+@media (--bp-sm) {
+    .chips[data-chips="scroll"] {
+        flex-wrap: nowrap;
+        margin-inline: -4px;
+        padding: 4px 4px 10px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-padding-inline: 4px;
+        scroll-snap-type: x proximity;
+        scrollbar-width: thin;
+
+        & > *,
+        & > fieldset > * {
+            flex: none;
+            scroll-snap-align: start;
+        }
+    }
+}
+
+.limit {
+    margin: -8px 0 0;
+    color: var(--text-muted);
+    font-size: 12.5px;
+}
+
+/* The shown account (the mockup's `.acctPanel`). */
+.account {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px 22px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+
+    @media (--bp-sm) {
+        padding: 18px 16px;
+    }
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    gap: 14px 18px;
+    align-items: start;
+}
+
+@container (max-width: 640px) {
+    .fields {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .fields > :first-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@container (max-width: 420px) {
+    .fields {
+        grid-template-columns: 1fr;
+    }
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-inline-size: 0;
+}
+
+.fieldLabel {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.fieldLabelHint {
+    color: var(--text-disabled);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: none;
+}
+
+.fieldHint {
+    color: var(--text-muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+
+/* The name as text (look A) and as the pencil field's input. */
+.name {
+    margin: 0;
+    overflow: hidden;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nameInput {
+    font-family: var(--font-secondary);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    inline-size: min(100%, 24ch);
+}
+
+/* Look B: the mockup's `.acctInput`, always open. */
+.openField {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.openInput {
+    min-block-size: 42px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 14px;
+    outline: none;
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-fast) var(--ease-out);
+
+    &:focus-visible {
+        border-color: var(--color-iris);
+        box-shadow: 0 0 0 3px rgba(126, 112, 224, 0.16);
+    }
+
+    &[aria-invalid="true"] {
+        border-color: var(--color-error);
+    }
+}
+
+/* The region (the mockup's `.acctReadonly`). */
+.readonly {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    padding: 8px 12px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 13px;
+    letter-spacing: 0.02em;
+}
+
+.readonlyIcon {
+    flex: none;
+    inline-size: 13px;
+    block-size: 13px;
+    color: var(--text-disabled);
+}
+
+/* A UID another account uses too (A231 item 14): quiet, not a warning. */
+.quietNote {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.quietIcon {
+    flex: none;
+    inline-size: 14px;
+    block-size: 14px;
+    margin-block-start: 2px;
+    color: var(--text-muted);
+}
+
+/* Rating, owned count, active (the mockup's `.acctStatsLeft`). */
+.stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 22px;
+    padding-block-start: 14px;
+    border-block-start: 1px solid var(--border-subtle);
+}
+
+.rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-primary);
+    letter-spacing: 0.04em;
+}
+
+.ratingLabel {
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.ratingValue {
+    color: var(--color-iris-hover);
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.owned {
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+}
+
+.activeSlot {
+    margin-inline-start: auto;
+
+    @container (max-width: 520px) {
+        margin-inline-start: 0;
+    }
+}
+
+.activeMark {
+    display: inline-flex;
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid rgba(126, 112, 224, 0.5);
+    border-radius: 999px;
+    background: rgba(126, 112, 224, 0.18);
+    color: var(--color-iris-hover);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+}
+
+.error {
+    margin: 0;
+    color: var(--color-error);
+    font-family: var(--font-primary);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+
+    &:empty {
+        margin-block-start: -16px;
+    }
+}
+
+.openField .error:empty {
+    margin-block-start: -6px;
+}
+
+/* Copy and delete (the mockup's `.acctActions`). */
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px 14px;
+}
+
+.action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-block-size: 38px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    & svg {
+        inline-size: 14px;
+        block-size: 14px;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    &[aria-disabled="true"] {
+        cursor: progress;
+        opacity: 0.7;
+    }
+}
+
+.secondary:hover:not([aria-disabled="true"]) {
+    border-color: rgba(126, 112, 224, 0.5);
+    color: var(--color-iris-hover);
+}
+
+.primary {
+    border-color: transparent;
+    background: var(--color-iris);
+    color: var(--color-snow);
+    box-shadow: var(--glow-brand-sm);
+
+    &:hover {
+        background: var(--color-iris-hover);
+    }
+}
+
+.discord {
+    border-color: transparent;
+    background: #5865f2;
+    color: var(--color-snow);
+
+    &:hover {
+        background: #4752c4;
+    }
+}
+
+/* The mockup's `.acctDelete` and its armed state (look B). */
+.delete {
+    border-color: rgba(216, 90, 90, 0.4);
+    color: var(--color-error);
+
+    &:hover:not([aria-disabled="true"]) {
+        border-color: rgba(216, 90, 90, 0.7);
+        background: rgba(216, 90, 90, 0.1);
+    }
+
+    &[data-armed],
+    &[data-armed]:hover:not([aria-disabled="true"]) {
+        border-color: transparent;
+        background: rgba(216, 90, 90, 0.85);
+        color: #fff;
+    }
+}
+
+/* The character grid's place (S14.5b3). */
+.grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.gridStub {
+    margin: 0;
+    padding: 28px 20px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-panel);
+    color: var(--text-muted);
+    font-size: 13.5px;
+    text-align: center;
+}

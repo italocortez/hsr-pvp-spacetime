@@ -30,8 +30,16 @@ export function ProfileLayout() {
             seasonId: frame.seasonId,
             seasonReady: frame.seasonReady,
             seasonFailed: frame.seasonFailed,
+            rosterState: frame.accountState,
+            ratingConfig: frame.ratingConfig,
         }),
-        [frame.seasonId, frame.seasonReady, frame.seasonFailed],
+        [
+            frame.seasonId,
+            frame.seasonReady,
+            frame.seasonFailed,
+            frame.accountState,
+            frame.ratingConfig,
+        ],
     );
 
     const [pickerOpen, setPickerOpen] = useState(false);

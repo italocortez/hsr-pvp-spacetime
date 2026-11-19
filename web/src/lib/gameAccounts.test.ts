@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 import {
     activeAccount,
     copyOutcome,
+    defaultAccountName,
     GAME_ACCOUNT_TEXT,
     type GameAccount,
     gameAccountNameError,
     gameAccountsFromRows,
     ownedCount,
+    ownsUid,
     ratingWeights,
+    regionLabel,
     regionOfUid,
     uidError,
 } from './gameAccounts';
@@ -159,5 +162,26 @@ describe('ratingWeights', () => {
             depth: '',
             breadth: '',
         });
+    });
+});
+
+/* T-S14.5b2: the helpers the accounts panel added. */
+describe('regionLabel, ownsUid, defaultAccountName', () => {
+    it('a stored region as shown; an unknown one as stored', () => {
+        expect(regionLabel('TW_HK_MO')).toBe('TW / HK / MO');
+        expect(regionLabel('Asia')).toBe('Asia');
+        expect(regionLabel('Mars')).toBe('Mars');
+    });
+
+    it('whether one of the person’s accounts holds a UID', () => {
+        const accounts = gameAccountsFromRows([row({ accountId: 1, uid: '712345678' })]);
+        expect(ownsUid(accounts, '712345678')).toBe(true);
+        expect(ownsUid(accounts, '812345678')).toBe(false);
+        expect(ownsUid([], '712345678')).toBe(false);
+    });
+
+    it('the module’s name for a blank one: "Account N" with N one past the count', () => {
+        expect(defaultAccountName(0)).toBe('Account 1');
+        expect(defaultAccountName(3)).toBe('Account 4');
     });
 });

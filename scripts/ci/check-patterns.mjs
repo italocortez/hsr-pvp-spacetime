@@ -78,6 +78,8 @@ if (!existsSync(DIST)) {
             'hsr-dev-save-demo',
             // S14.5d1: the chart demo at /dev/charts (web/src/dev/ChartsDemo.tsx).
             'hsr-dev-chart-demo',
+            // S14.5b2: the roster panel's fixture page at /dev/roster (web/src/dev/RosterDemo.tsx).
+            'hsr-dev-roster-demo',
         ]);
         // 4. Fonts are self-hosted (no Google Fonts requests).
         scan('google-fonts', file, ['fonts.googleapis.com', 'fonts.gstatic.com']);

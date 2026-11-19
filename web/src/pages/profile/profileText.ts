@@ -77,13 +77,8 @@ export const PROFILE_TEXT = {
     noAccount: 'No game account yet.',
     addAccount: 'Add one in Roster',
     rating: 'Rating',
-    // The rating explanation's words: `components/AccountRatingInfo` (S14.5b1).
-    region: {
-        America: 'America',
-        Europe: 'Europe',
-        Asia: 'Asia',
-        TW_HK_MO: 'TW / HK / MO',
-    } as Record<string, string>,
+    // The rating explanation's words: `components/AccountRatingInfo` (S14.5b1). The region labels: `lib/gameAccounts.ts`
+    // (`GAME_REGION_LABEL`, S14.5b2).
     accountMeta: (region: string, uid: string) => `${region} · ${uid}`,
 
     // Home

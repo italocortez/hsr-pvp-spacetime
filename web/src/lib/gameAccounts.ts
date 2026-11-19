@@ -159,6 +159,32 @@ export function regionOfUid(uid: string): string | undefined {
     return uidError(uid) === null ? REGION_BY_DIGIT[uid.charAt(0)] : undefined;
 }
 
+/** A stored region as shown (S14.5b2: moved here from the profile's texts, for every page that shows a game account). */
+export const GAME_REGION_LABEL: Readonly<Record<string, string>> = {
+    America: 'America',
+    Europe: 'Europe',
+    Asia: 'Asia',
+    TW_HK_MO: 'TW / HK / MO',
+};
+
+/** A stored region as shown (`TW_HK_MO` as "TW / HK / MO"); an unknown value as stored. */
+export function regionLabel(region: string): string {
+    return GAME_REGION_LABEL[region] ?? region;
+}
+
+/**
+ * Whether one of the user's own accounts already holds `uid` (S14.5b2). The module does not refuse this (it marks the
+ * accounts `isDuplicateUid`); the create dialog does, since one person holding the same game account twice has no use.
+ */
+export function ownsUid(accounts: readonly GameAccount[], uid: string): boolean {
+    return accounts.some((a) => a.uid === uid);
+}
+
+/** The name the module gives an account created with a blank name (`'Account ' + (count + 1)`). */
+export function defaultAccountName(existingCount: number): string {
+    return `Account ${existingCount + 1}`;
+}
+
 /** The rating explanation's two weights as " (40%)", or '' when the settings are not known or do not add up. */
 export function ratingWeights(config: AccountRatingConfig | undefined): {
     depth: string;

@@ -101,12 +101,13 @@ export function statTotals(rows: readonly MyPlayerStatRow[], seasonId: number): 
 // --- game accounts -------------------------------------------------------------------------------------------------
 
 /** S14.5b1: the game account helpers live in `lib/gameAccounts.ts` (shared with the roster view). */
-export { type ActiveAccount, activeAccount, ratingWeights } from '@/lib/gameAccounts';
-
-/** A stored region as shown (`TW_HK_MO` as "TW / HK / MO"); an unknown value as stored. */
-export function regionLabel(region: string): string {
-    return TEXT.region[region] ?? region;
-}
+/** S14.5b2: `regionLabel` too (the roster view and the shared account pieces show regions). */
+export {
+    type ActiveAccount,
+    activeAccount,
+    ratingWeights,
+    regionLabel,
+} from '@/lib/gameAccounts';
 
 // --- cards ---------------------------------------------------------------------------------------------------------
 

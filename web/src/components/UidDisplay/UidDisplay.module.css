@@ -1,0 +1,89 @@
+/*
+ * A read-only UID with its copy button (S14.5b2). The text is the mockup's UID face (profile.html `#acctUid`: the mono
+ * face with wide tracking); the button is the profile's copy button size (30px, the pencil's box).
+ */
+
+.root {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-inline-size: 0;
+}
+
+.uid {
+    color: var(--text-heading);
+    font-family: var(--font-primary);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+}
+
+.region {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+}
+
+.copy {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 30px;
+    min-block-size: 30px;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        border-color: rgba(126, 112, 224, 0.5);
+        color: var(--color-iris-hover);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+
+    &[data-state="copied"] {
+        border-color: rgba(91, 181, 138, 0.5);
+        color: var(--color-success);
+    }
+
+    &[data-state="failed"] {
+        border-color: rgba(216, 90, 90, 0.5);
+        color: var(--color-error);
+    }
+}
+
+.icon {
+    inline-size: 14px;
+    block-size: 14px;
+}
+
+/* The feedback line: hidden by opacity (it stays in the accessibility tree), shown while there is a message. */
+.status {
+    color: var(--color-success);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+
+    &[data-state="copied"],
+    &[data-state="failed"] {
+        opacity: 1;
+    }
+
+    &[data-state="failed"] {
+        color: var(--color-error);
+    }
+}

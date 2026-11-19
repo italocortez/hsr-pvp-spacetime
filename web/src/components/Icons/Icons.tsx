@@ -108,6 +108,25 @@ export function CloseIcon({ className }: IconProps) {
     );
 }
 
+/** A plus: add a new one (S14.5b2: a new game account). */
+export function PlusIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M12 5v14M5 12h14" />
+        </Stroke>
+    );
+}
+
+/** A padlock: a value that cannot be changed here (S14.5b2: a game account's region). */
+export function LockIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </Stroke>
+    );
+}
+
 /** A camera: change a picture. */
 export function CameraIcon({ className }: IconProps) {
     return (
