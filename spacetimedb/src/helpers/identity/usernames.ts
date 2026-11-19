@@ -66,7 +66,8 @@ export function consumeUsernameChangeAllowance(ctx: any, userId: number): void {
 /**
  * S14.5u (A231 item 2): one display name change per DISPLAY_NAME_CHANGE_INTERVAL_MS (one hour), update_display_name
  * only (guests too), independent of the username's limit; refused with DISPLAY_NAME_TOO_OFTEN_TEXT. The private
- * UserDisplayNameRate row. admin_update_user and a Discord sign-in neither check nor use it.
+ * UserDisplayNameRate row. admin_update_user and a Discord sign-in neither check nor use it; a guest's first Discord
+ * sign-in that replaces the display name deletes the row (applyProviderLink, S14.5u fix pass).
  */
 export function consumeDisplayNameChangeAllowance(ctx: any, userId: number): void {
     consumeOncePerInterval(ctx, ctx.db.UserDisplayNameRate, userId, DISPLAY_NAME_CHANGE_INTERVAL_MS, DISPLAY_NAME_TOO_OFTEN_TEXT);

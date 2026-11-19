@@ -30,7 +30,7 @@ import { isAwaitingConfirm } from '@module/helpers/identity/linkCode';
 import { isSuspended } from '@module/helpers/identity/suspension';
 import { isRoleAtLeast } from '@module/helpers/identity/ensurePermissions';
 import { SYSTEM_USER_ID } from '@module/helpers/admin/auditColumns';
-import { normalizeUsername } from '@shared/identity';
+import { normalizeUsername, USERNAME_MAX_LENGTH } from '@shared/identity';
 
 /** A77(2) (S11a): `hasDiscordLinked` is no longer stored; a user is Discord-linked when its login method is Discord. */
 const hasDiscordLinked = (user: any): boolean => user.loginMethod === DISCORD_LOGIN_METHOD;
@@ -387,7 +387,9 @@ export const view_user_by_username = spacetimedb.anonymousView(
 // ---------------------------------------------------------------------------
 // 11. view_username_taken(username) — S14.5u (A231 item 5): the profile's "is this name taken" check while typing.
 //    Answers only taken or free: at most one row `{ username, taken: true }`, where `username` is the normalised query
-//    (trimmed, lowercased: the rule's form, so the stored lowercase name is found) and never anything of the holder.
+//    (trimmed and lowercased, so the stored lowercase name is found; the rule itself refuses upper case, so the page
+//    runs usernameRuleError first and asks only for a name the rule accepts) and never anything of the holder. A query
+//    longer than USERNAME_MAX_LENGTH after trimming gets no row and no index read.
 //    Only for a caller who resolves to a user that is not suspended (callerUserId; guests included); a visitor or a
 //    suspended caller gets nothing. The caller's own current username is free for them (no row). One read of the
 //    unique User.username index plus the caller's two primary-key reads; never a scan. A holder pending deletion
@@ -408,7 +410,8 @@ export const view_username_taken = spacetimedb.view(
         const userId = callerUserId(ctx); // none for a visitor or a suspended caller
         if (userId === undefined) return [];
         const name = normalizeUsername(username).toLowerCase();
-        if (name.length === 0) return [];
+        // S14.5u fix pass (review L3): no stored name is longer than the rule allows, so a longer query is free with no read.
+        if (name.length === 0 || name.length > USERNAME_MAX_LENGTH) return [];
         const holder = ctx.db.User.username.find(name);
         if (!holder || holder.id === userId) return [];
         return [{ username: name, taken: true }];

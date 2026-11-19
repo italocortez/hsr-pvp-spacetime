@@ -210,6 +210,11 @@ export function applyProviderLink(ctx: any, plan: ProviderLinkPlan): void {
         providerUsername: name,
         linkedAt: sameLink && currentUser.linkedAt !== undefined ? currentUser.linkedAt : ctx.timestamp,
     }, systemUserId));
+    // S14.5u fix pass (review S2): the sign-in replaced the guest's own display name, so the hour that change
+    // started is dropped with it; the new member may pick a name at once. Only when the name actually changes.
+    if (currentUser.isGuest && name !== currentUser.displayName && ctx.db.UserDisplayNameRate.userId.find(currentUser.id)) {
+        ctx.db.UserDisplayNameRate.userId.delete(currentUser.id);
+    }
     ctx.db.UserIdentity.identity.update(updateWithAudit(ctx, userMapping, {
         lastSeenAt: ctx.timestamp,
     }, systemUserId));
