@@ -77,18 +77,7 @@ export const PROFILE_TEXT = {
     noAccount: 'No game account yet.',
     addAccount: 'Add one in Roster',
     rating: 'Rating',
-    ratingInfo: 'How is Account Rating calculated?',
-    ratingHeading: 'Account Rating',
-    ratingText:
-        'A 0–1000 score for the strength and completeness of your character collection. It combines two factors:',
-    ratingDepth: (pct: string) =>
-        `Investment depth${pct} — how many eidolons you have unlocked across the characters you own.`,
-    ratingBreadth: (pct: string) =>
-        `Roster breadth${pct} — how well your collection covers the game's archetypes.`,
-    ratingWeights:
-        'Each character is weighted by its release version (newer counts more) and its role: DPS most, then supports, then sustains.',
-    ratingFoot:
-        'The number is scaled against a “perfect” account that owns every character at maximum eidolon, so 1000 is the practical ceiling.',
+    // The rating explanation's words: `components/AccountRatingInfo` (S14.5b1).
     region: {
         America: 'America',
         Europe: 'Europe',

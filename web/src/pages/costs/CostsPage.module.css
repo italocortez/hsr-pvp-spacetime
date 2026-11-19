@@ -2,7 +2,7 @@
 
 /*
  * The costs page frame (design/mockups/costs.html): the workspace, the control bar, the table
- * card with its head, filter row and footer. The mockup's single breakpoint (720px) snaps to
+ * card with its head and footer. The mockup's single breakpoint (720px) snaps to
  * --bp-md (768px).
  */
 
@@ -105,66 +105,8 @@
     }
 }
 
-.filterRow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: stretch;
-    padding: 14px 22px;
-    border-block-end: 1px solid var(--border-subtle);
-
-    /* Phones (S14.2c): fixed lines, so picking a filter never moves a control to another line and
-       the table below does not jump. One column, one control per line: the search with Clear
-       beside it (`.searchGroup`), element, path, role, then archetype + rarity in `.pair`. */
-    @media (--bp-sm) {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-
-/* The search + Clear box (`components/FilterSearch`, S14.2d; shared since S14.3a): its size in the row.
-   Above the phone step the box is at least 216px wide (S14.2e), so even the compact Clear (48px + 8px
-   gap) leaves the field 160px, its own minimum. */
-.searchGroup {
-    flex: 2 1 200px;
-    min-inline-size: 216px;
-
-    @media (--bp-sm) {
-        min-inline-size: 160px;
-    }
-}
-
-/* Characters above the phone step (S14.2e): two lines, search + element + path, then role +
-   archetype + rarity, from about 1070px up to the widest page. The search's basis is the line
-   less 720px: that leaves room for element and path at their natural sizes (about 266 + 340px
-   plus gaps) but never also for role (about 200px), so role and the pair always start the second
-   line, and the line count depends on the width only, never on what is picked. The box is at
-   least 304px above the middle step, a 248px field beside the compact Clear, enough for the
-   whole placeholder; narrower than about 1070px, path moves to the second line instead of the
-   search shrinking. At the middle step and below (561 to 768px) the search keeps the shared
-   200px basis and 216px minimum, so element still fits beside it at 600px. */
-.filterRow:has(.pair) > .searchGroup {
-    flex-basis: max(304px, 100% - 720px);
-    min-inline-size: 304px;
-
-    @media (--bp-md) {
-        flex-basis: 200px;
-        min-inline-size: 216px;
-    }
-
-    @media (--bp-sm) {
-        min-inline-size: 160px;
-    }
-}
-
-/* Archetype and rarity on the Characters tab (S14.2e): one unit at every width, so they always
-   share a line and wrap together. On phones the unit has a line of its own; wider, it shares the
-   second line with role. */
-.pair {
-    display: flex;
-    flex: 1 1 auto;
-    gap: 10px;
-}
+/* The filter row is the shared `components/CharacterFilterBar` (S14.5b1; its rules moved there
+   unchanged from here, S14.2c to S14.2e). */
 
 .foot {
     display: flex;

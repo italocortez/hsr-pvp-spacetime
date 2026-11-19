@@ -2,9 +2,8 @@
 
 /*
  * The character pool (the mockup's `.poolBody`, `.poolGrid`, `.charCard`; design/mockups/teambuilder.html). The
- * filter row follows the costs page's Characters tab (pages/costs/CostsPage.module.css, S14.2c to S14.2e): the
- * line count depends on the width only, never on what is picked, and Clear takes its room from the search. The
- * grid's columns follow the pool's own width (the mockup's container queries, kept page-local).
+ * filter row is the shared `components/CharacterFilterBar` (S14.5b1). The grid's columns follow the pool's own
+ * width (the mockup's container queries, kept page-local).
  */
 
 .body {
@@ -17,45 +16,7 @@
     container: pool / inline-size;
 }
 
-.filterRow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: stretch;
-    padding: 14px 22px;
-    border-block-end: 1px solid var(--border-subtle);
-
-    /* Phones: one control per line (the costs page's S14.2c rule): search with Clear, element, path, role,
-       then Archetype + rarity. Picking a filter never moves a control to another line. */
-    @media (--bp-sm) {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        padding: 14px 16px;
-    }
-}
-
-/* The search box's size in the row (the costs page's Characters rule, S14.2e): above about 1070px two lines,
-   search + element + path, then role + Archetype + rarity; the basis is the line less 720px, at least 304px. */
-.searchGroup {
-    flex: 2 1 max(304px, 100% - 720px);
-    min-inline-size: 304px;
-
-    @media (--bp-md) {
-        flex-basis: 200px;
-        min-inline-size: 216px;
-    }
-
-    @media (--bp-sm) {
-        min-inline-size: 160px;
-    }
-}
-
-/* Archetype and rarity: one unit that always shares a line and wraps together (A189 item 1). */
-.pair {
-    display: flex;
-    flex: 1 1 auto;
-    gap: 10px;
-}
+/* The filter row is the shared `components/CharacterFilterBar` (S14.5b1), with 16px phone sides. */
 
 /* S14.3h (the user's ruling of 2026-11-17): the pick line that sat between the filters and the cards is gone; the
    cards start under the filter row's border at the grid's own 22px (the mockup's 22px between `.filters` and

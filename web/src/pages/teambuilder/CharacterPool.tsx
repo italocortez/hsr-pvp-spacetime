@@ -1,19 +1,17 @@
 import { TEAM_SIZE } from '@shared/teambuilder';
-import { type RefObject, useEffect, useState } from 'react';
-import { FilterChips } from '@/components/FilterChips/FilterChips';
-import { FilterSearch } from '@/components/FilterSearch/FilterSearch';
-import { MultiSelectDropdown } from '@/components/MultiSelectDropdown/MultiSelectDropdown';
+import type { RefObject } from 'react';
+import { CharacterFilterBar } from '@/components/CharacterFilterBar/CharacterFilterBar';
 import { RemoteImage } from '@/components/RemoteImage/RemoteImage';
 import { MagnifierIcon } from '@/components/SearchField/SearchField';
-import { ELEMENT_LABEL, PATH_LABEL, ROLE_LABEL } from '@/lib/rosterModel';
-import { CHARACTER_RARITIES, ELEMENTS, PATHS, ROLES, SEARCH_MAX } from '@/lib/rosterSearch';
+import { ROLE_LABEL } from '@/lib/rosterModel';
 import styles from './CharacterPool.module.css';
 import type { TeamBuilderView } from './teambuilderSearch';
 import type { DataState, PoolCharacter } from './useTeamBuilderPage';
 
 /*
  * The character pool (S14.3a; the mockup's `.poolBody`, `.filters`, `.poolGrid`, `.charCard`): the costs page's
- * filter row (search with Clear, element, path, role, then Archetype with rarity; A190 item 7) and a grid of cards.
+ * filter row (search with Clear, element, path, role, then Archetype with rarity; A190 item 7; the shared
+ * `CharacterFilterBar` since S14.5b1, with the pool's 16px phone sides) and a grid of cards.
  * A card is a toggle button (`aria-pressed` = on the team): a press adds the character to the slot last chosen on
  * the roster (or the first empty slot), a press on a picked card removes it. Portraits load lazily through
  * `RemoteImage` (the pool is below the fold at every width). The filter lines follow the costs page's rule: at a
@@ -48,10 +46,6 @@ const SKELETONS = Array.from({ length: 12 }, (_, i) => i);
 export function CharacterPool(props: PoolProps) {
     const { view, pool, picked, dataState, filterCount } = props;
     const full = picked.size >= TEAM_SIZE;
-    const [text, setText] = useState(view.q);
-    useEffect(() => {
-        setText((current) => (current.trim() === view.q.trim() ? current : view.q));
-    }, [view.q]);
 
     const clear = () => {
         props.onClearFilters();
@@ -60,73 +54,21 @@ export function CharacterPool(props: PoolProps) {
 
     return (
         <div className={styles.body}>
-            <search className={styles.filterRow} aria-label="Pool filters">
-                <FilterSearch
-                    className={styles.searchGroup}
-                    label="Search characters"
-                    inputRef={props.searchRef}
-                    value={text}
-                    maxLength={SEARCH_MAX}
-                    placeholder={'Search by name or alias…'}
-                    onChange={(value) => {
-                        setText(value);
-                        props.onQuery(value);
-                    }}
-                    filterCount={filterCount}
-                    onClear={clear}
-                />
-                <FilterChips
-                    label="Filter by element"
-                    wide
-                    layout="fit"
-                    options={ELEMENTS.map((e) => ({
-                        value: e,
-                        label: ELEMENT_LABEL[e],
-                        icon: `/elements/${e}.webp`,
-                    }))}
-                    selected={view.el}
-                    onToggle={(v) => props.onToggle('el', v)}
-                />
-                <FilterChips
-                    label="Filter by path"
-                    wide
-                    options={PATHS.map((p) => ({
-                        value: p,
-                        label: PATH_LABEL[p],
-                        icon: `/paths/${p}.webp`,
-                    }))}
-                    selected={view.path}
-                    onToggle={(v) => props.onToggle('path', v)}
-                />
-                <FilterChips
-                    label="Filter by role"
-                    options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-                    selected={view.role}
-                    onToggle={(v) => props.onToggle('role', v)}
-                />
-                <div className={styles.pair}>
-                    <MultiSelectDropdown
-                        label="Archetype"
-                        listLabel="Filter by archetype"
-                        emptyText={
-                            props.archetypesReady ? 'No archetypes yet.' : 'Loading archetypes…'
-                        }
-                        options={props.archetypeNames.map((name) => ({ value: name, label: name }))}
-                        selected={view.arch}
-                        onToggle={(v) => props.onToggle('arch', v)}
-                    />
-                    <FilterChips
-                        label="Filter by rarity"
-                        options={CHARACTER_RARITIES.map((r) => ({
-                            value: r,
-                            label: `${r}★`,
-                            prestige: r === '5',
-                        }))}
-                        selected={view.rarity}
-                        onToggle={(v) => props.onToggle('rarity', v)}
-                    />
-                </div>
-            </search>
+            <CharacterFilterBar
+                label="Pool filters"
+                searchLabel="Search characters"
+                placeholder={'Search by name or alias…'}
+                query={view.q}
+                onQuery={props.onQuery}
+                searchRef={props.searchRef}
+                filterCount={filterCount}
+                onClear={clear}
+                selected={view}
+                onToggle={props.onToggle}
+                archetypeNames={props.archetypeNames}
+                archetypesReady={props.archetypesReady}
+                narrowPhoneInset
+            />
 
             {/* S14.3h (the user's ruling of 2026-11-17): no visible line between the filters and the cards; the
                 page's status region says what a pick did. */}

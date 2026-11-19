@@ -1,6 +1,6 @@
 import type { AccountRatingConfig, HsrCharacter } from '@bindings/types';
 import { Link } from '@tanstack/react-router';
-import { InfoPopover } from '@/components/InfoPopover/InfoPopover';
+import { AccountRatingInfo } from '@/components/AccountRatingInfo/AccountRatingInfo';
 import { RemoteImage } from '@/components/RemoteImage/RemoteImage';
 import { MODE_SHORT } from '@/lib/rosterModel';
 import styles from './ProfileRail.module.css';
@@ -9,7 +9,6 @@ import {
     formatCount,
     type MmrSummary,
     MODE_KEYS,
-    ratingWeights,
     regionLabel,
 } from './profileModel';
 import { PROFILE_TEXT as TEXT } from './profileText';
@@ -18,7 +17,7 @@ import type { LoadState } from './useProfileData';
 /*
  * The profile's rail (profile.html `.rail`): the avatar's portrait ("Equipped"), the MMR card (Global and the three
  * modes of the active season) and the active game account with its rating and the rating explanation (the shared
- * `InfoPopover` panel). A guest has no game accounts: the card says so.
+ * `AccountRatingInfo`, S14.5b1). A guest has no game accounts: the card says so.
  */
 
 export function ProfileRail({
@@ -44,7 +43,6 @@ export function ProfileRail({
 }) {
     const mmrText = (n: number | undefined) =>
         mmrState === 'ready' ? formatCount(n) : mmrState === 'loading' ? '…' : '—';
-    const weights = ratingWeights(ratingConfig);
     return (
         <aside className={styles.rail} aria-label={TEXT.railLabel}>
             <figure className={styles.showcase} data-loading={avatarLoading || undefined}>
@@ -100,18 +98,10 @@ export function ProfileRail({
                         <div className={styles.ratingRow}>
                             <span className={styles.ratingGroup}>
                                 <span className={styles.ratingLabel}>{TEXT.rating}</span>
-                                <InfoPopover
-                                    label={TEXT.ratingInfo}
-                                    heading={TEXT.ratingHeading}
-                                    list={[
-                                        TEXT.ratingDepth(weights.depth),
-                                        TEXT.ratingBreadth(weights.breadth),
-                                    ]}
-                                    foot={`${TEXT.ratingWeights} ${TEXT.ratingFoot}`}
+                                <AccountRatingInfo
+                                    config={ratingConfig}
                                     className={styles.ratingInfo}
-                                >
-                                    {TEXT.ratingText}
-                                </InfoPopover>
+                                />
                             </span>
                             <span className={styles.ratingValue}>
                                 {formatCount(account.rating)}

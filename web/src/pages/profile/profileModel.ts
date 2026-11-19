@@ -1,11 +1,4 @@
-import type {
-    AccountRatingConfig,
-    MyMmrRatingRow,
-    MyPlayerStatRow,
-    MyRosterAccountRow,
-    PlayerCardRow,
-    Season,
-} from '@bindings/types';
+import type { MyMmrRatingRow, MyPlayerStatRow, PlayerCardRow, Season } from '@bindings/types';
 import { USERNAME_MAX_LENGTH } from '@shared/identity/username';
 import { PROFILE_TEXT as TEXT } from './profileText';
 
@@ -107,42 +100,12 @@ export function statTotals(rows: readonly MyPlayerStatRow[], seasonId: number): 
 
 // --- game accounts -------------------------------------------------------------------------------------------------
 
-export type ActiveAccount = {
-    id: number;
-    label: string;
-    uid: string;
-    region: string;
-    rating: number;
-};
-
-/** The active game account from `view_my_roster`'s flat rows (one per owned character, or one with none). */
-export function activeAccount(rows: readonly MyRosterAccountRow[]): ActiveAccount | undefined {
-    const row = rows.find((r) => r.isActive);
-    if (!row) return undefined;
-    return {
-        id: row.accountId,
-        label: row.displayLabel,
-        uid: row.uid,
-        region: row.region,
-        rating: row.accountRating,
-    };
-}
+/** S14.5b1: the game account helpers live in `lib/gameAccounts.ts` (shared with the roster view). */
+export { type ActiveAccount, activeAccount, ratingWeights } from '@/lib/gameAccounts';
 
 /** A stored region as shown (`TW_HK_MO` as "TW / HK / MO"); an unknown value as stored. */
 export function regionLabel(region: string): string {
     return TEXT.region[region] ?? region;
-}
-
-/** The rating explanation's two weights as " (40%)", or '' when the settings are not known or do not add up. */
-export function ratingWeights(config: AccountRatingConfig | undefined): {
-    depth: string;
-    breadth: string;
-} {
-    if (!config) return { depth: '', breadth: '' };
-    const v = config.verticalWeight;
-    const h = config.horizontalWeight;
-    if (!(v >= 0 && h >= 0 && Math.abs(v + h - 1) < 0.001)) return { depth: '', breadth: '' };
-    return { depth: ` (${Math.round(v * 100)}%)`, breadth: ` (${Math.round(h * 100)}%)` };
 }
 
 // --- cards ---------------------------------------------------------------------------------------------------------

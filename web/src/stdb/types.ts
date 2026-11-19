@@ -112,11 +112,41 @@ export interface ProfileReducersLike {
     deleteMyAccount(params: Record<string, never>): Promise<void>;
 }
 
+/**
+ * S14.5b1: the owner's game account and roster reducers (docs/roster/architecture.md, `reducers/roster/roster.ts`),
+ * for the profile's roster view. Optional on the connection as the loadout reducers. Every one is verified-only and
+ * draws on the shared allowance of 20 calls per 10 s. `updateHsrAccount` takes the privacy flags back unchanged
+ * (A226 R5); the batch reducers take JSON the page builds: `[{ characterName, eidolonLevel }]` and `[name]`, never
+ * empty. `migrateRoster` is called with `mode: 'copy'` only (A231 item 15).
+ */
+export interface RosterReducersLike {
+    createHsrAccount(args: { uid: string; displayLabel: string }): Promise<void>;
+    updateHsrAccount(args: {
+        hsrAccountId: number;
+        displayLabel: string;
+        isRosterPublic: boolean;
+        isRatingPublic: boolean;
+    }): Promise<void>;
+    setActiveHsrAccount(args: { hsrAccountId: number }): Promise<void>;
+    deleteHsrAccount(args: { hsrAccountId: number }): Promise<void>;
+    batchUpsertCharacters(args: { hsrAccountId: number; charactersJson: string }): Promise<void>;
+    batchRemoveCharacters(args: {
+        hsrAccountId: number;
+        characterNamesJson: string;
+    }): Promise<void>;
+    migrateRoster(args: {
+        sourceAccountId: number;
+        targetAccountId: number;
+        mode: 'copy';
+    }): Promise<void>;
+}
+
 /** Every reducer the app may find on the connection. */
 export type AppReducersLike = ReducersLike &
     Partial<LoadoutReducersLike> &
     Partial<LobbyReducersLike> &
-    Partial<ProfileReducersLike>;
+    Partial<ProfileReducersLike> &
+    Partial<RosterReducersLike>;
 
 export interface StdbConnectionLike {
     subscriptionBuilder(): SubscriptionBuilderLike;

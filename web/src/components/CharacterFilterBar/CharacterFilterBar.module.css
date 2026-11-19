@@ -1,0 +1,72 @@
+@import "@/styles/media.css";
+
+/*
+ * The character filter row (S14.5b1; the rules of pages/costs/CostsPage.module.css, S14.2c to S14.2e, and
+ * pages/teambuilder/CharacterPool.module.css, S14.3a, which were the same apart from the phone padding).
+ */
+
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: stretch;
+    padding: 14px 22px;
+    border-block-end: 1px solid var(--border-subtle);
+
+    /* Phones (S14.2c): fixed lines, so picking a filter never moves a control to another line and
+       the content below does not jump. One column, one control per line: the search with Clear
+       beside it (`.searchGroup`), element, path, role, then archetype + rarity in `.pair`. */
+    @media (--bp-sm) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+
+        /* The team builder's pool: 16px sides on phones, as its card grid. */
+        &[data-narrow-phone-inset] {
+            padding-inline: 16px;
+        }
+    }
+}
+
+/* The search + Clear box (`components/FilterSearch`): its size in the row. Above the phone step the
+   box is at least 216px wide (S14.2e), so even the compact Clear (48px + 8px gap) leaves the field
+   160px, its own minimum. */
+.searchGroup {
+    flex: 2 1 200px;
+    min-inline-size: 216px;
+
+    @media (--bp-sm) {
+        min-inline-size: 160px;
+    }
+}
+
+/* With Archetype (S14.2e): two lines above the phone step, search + element + path, then role +
+   archetype + rarity, from about 1070px up to the widest page. The search's basis is the line
+   less 720px: that leaves room for element and path at their natural sizes (about 266 + 340px
+   plus gaps) but never also for role (about 200px), so role and the pair always start the second
+   line, and the line count depends on the width only, never on what is picked. The box is at
+   least 304px above the middle step, a 248px field beside the compact Clear, enough for the
+   whole placeholder; narrower than about 1070px, path moves to the second line instead of the
+   search shrinking. At the middle step and below (561 to 768px) the search keeps the shared
+   200px basis and 216px minimum, so element still fits beside it at 600px. */
+.row:has(.pair) > .searchGroup {
+    flex-basis: max(304px, 100% - 720px);
+    min-inline-size: 304px;
+
+    @media (--bp-md) {
+        flex-basis: 200px;
+        min-inline-size: 216px;
+    }
+
+    @media (--bp-sm) {
+        min-inline-size: 160px;
+    }
+}
+
+/* Archetype and rarity: one unit at every width, so they always share a line and wrap together
+   (A189 item 1). On phones the unit has a line of its own; wider, it shares the second line with
+   role. */
+.pair {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 10px;
+}
