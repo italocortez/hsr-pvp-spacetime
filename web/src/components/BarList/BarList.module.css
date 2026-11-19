@@ -1,0 +1,266 @@
+/*
+ * The shared horizontal bar list (S14.5d1). Look from design/mockups/profile.html's ranked charts (Chart.js,
+ * `indexAxis: 'y'`): 34px rows, 20px bars (`barPercentage: .72`) with a 4px radius at the data end only (dataviz:
+ * square at the baseline), names mono 11px in mist at the start, values mono 11px semibold past the bar, faint
+ * vertical grid lines, ticks under the list in ash.
+ *
+ * Settable on an ancestor: the theme in styles/chartTheme.module.css, and
+ *   --chart-row-h      a row's height (34px)
+ *   --chart-name-w     the name column (8.25rem; 6rem under 420px of chart width)
+ *   --chart-value-w    room for the value past a bar (3.5rem)
+ */
+
+.chart {
+    --row-h: var(--chart-row-h, 34px);
+    --name-w: var(--chart-name-w, 8.25rem);
+    --value-w: var(--chart-value-w, 3.5rem);
+    --bar-h: 20px;
+
+    container-type: inline-size;
+    position: relative;
+    display: grid;
+    min-inline-size: 0;
+}
+
+.scroller {
+    min-inline-size: 0;
+}
+
+.scroller[data-scrolls] {
+    max-block-size: calc(var(--visible-rows) * var(--row-h));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
+}
+
+.list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: var(--name-w) minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: center;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: var(--row-h);
+    margin: 0;
+    padding: 0 4px 0 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: default;
+
+    &:focus-visible {
+        outline: 2px solid var(--border-focus);
+        outline-offset: -2px;
+    }
+}
+
+.row[data-active] {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.name {
+    overflow: hidden;
+    padding-inline-start: 6px;
+    color: var(--_ink);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The scale area: the bars, the value labels and the grid (one line per step, the last one at the far edge). */
+.track,
+.axisTrack {
+    position: relative;
+    block-size: 100%;
+    margin-inline-end: var(--value-w);
+}
+
+.chart[data-diverging] :is(.track, .axisTrack) {
+    margin-inline-start: var(--value-w);
+}
+
+.track {
+    background-image: linear-gradient(to right, var(--_grid) 1px, transparent 1px);
+    background-repeat: repeat-x;
+    background-size: calc((100% - 1px) / var(--steps)) 100%;
+}
+
+/* The centre line of a diverging list. */
+.chart[data-diverging] .track::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 50%;
+    border-inline-start: 1px solid var(--_axis);
+    content: "";
+}
+
+.bar {
+    position: absolute;
+    inset-block-start: calc(50% - var(--bar-h) / 2);
+    inset-inline-start: 0;
+    block-size: var(--bar-h);
+    inline-size: calc(var(--share) * 100%);
+    min-inline-size: 2px;
+    border-radius: 0 4px 4px 0;
+    background: var(--_bar);
+    transition:
+        inline-size var(--duration-slow) var(--ease-out),
+        filter var(--duration-fast) var(--ease-out);
+}
+
+.chart[data-diverging] .bar {
+    inline-size: calc(var(--share) * 50%);
+}
+
+.chart[data-diverging] .bar[data-sign="positive"] {
+    inset-inline-start: 50%;
+    background: var(--_positive);
+}
+
+.chart[data-diverging] .bar[data-sign="negative"] {
+    inset-inline: auto 50%;
+    border-radius: 4px 0 0 4px;
+    background: var(--_negative);
+}
+
+.row:is(:hover, :focus-visible, [data-active]) .bar {
+    filter: brightness(1.18);
+}
+
+/* A diverging value of exactly 0: a short neutral tick on the centre line. */
+.zero {
+    position: absolute;
+    inset-block-start: calc(50% - var(--bar-h) / 2);
+    inset-inline-start: calc(50% - 1px);
+    inline-size: 2px;
+    block-size: var(--bar-h);
+    background: var(--_neutral);
+}
+
+.value {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: calc(var(--share) * 100% + 6px);
+    color: var(--_ink);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    white-space: nowrap;
+    translate: 0 -50%;
+}
+
+.chart[data-diverging] .value[data-sign="positive"] {
+    inset-inline-start: calc(50% + var(--share) * 50% + 6px);
+}
+
+.chart[data-diverging] .value[data-sign="negative"] {
+    inset-inline: auto calc(50% + var(--share) * 50% + 6px);
+}
+
+.axis {
+    display: grid;
+    grid-template-columns: var(--name-w) minmax(0, 1fr);
+    column-gap: 10px;
+    block-size: 1.1rem;
+    margin-block-start: 6px;
+    padding-inline-end: 4px;
+}
+
+.tick {
+    position: absolute;
+    inset-inline-start: calc(var(--x) * 1%);
+    color: var(--_tick);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    translate: -50% 0;
+}
+
+.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: calc(4 * var(--row-h));
+    margin: 0;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+@container (max-width: 420px) {
+    .row,
+    .axis {
+        --name-w: var(--chart-name-w-narrow, 6rem);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+        .chart[data-motion] .bar {
+            inline-size: 0;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bar {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .bar,
+    .zero,
+    .track {
+        forced-color-adjust: none;
+    }
+
+    .bar,
+    .chart[data-diverging] .bar[data-sign="positive"] {
+        background: CanvasText;
+    }
+
+    /* Negative bars: outlined, so the two sides differ by fill as well as by side. */
+    .chart[data-diverging] .bar[data-sign="negative"] {
+        background: Canvas;
+        box-shadow: inset 0 0 0 2px CanvasText;
+    }
+
+    .track {
+        background-image: none;
+    }
+
+    .chart[data-diverging] .track::before {
+        border-inline-start-color: CanvasText;
+    }
+
+    .row:focus-visible {
+        outline-color: Highlight;
+    }
+
+    .row[data-active] {
+        background: transparent;
+        outline: 1px solid Highlight;
+        outline-offset: -1px;
+    }
+}

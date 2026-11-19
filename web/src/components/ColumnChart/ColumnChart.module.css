@@ -1,0 +1,214 @@
+/*
+ * The shared signed column chart (S14.5d1). Look from design/mockups/profile.html's recent form (Chart.js): faint
+ * grid, ticks mono 11px in ash, no x labels, columns with a 3px radius at the data end only (square at the baseline),
+ * gains in success green and losses in error red, the 0 line in --border-strong.
+ *
+ * Settable on an ancestor: the theme in styles/chartTheme.module.css, and --chart-plot-h (wide 230px; under 520px of
+ * chart width --chart-plot-h-narrow, 190px).
+ */
+
+.chart {
+    container-type: inline-size;
+    position: relative;
+    display: grid;
+    min-inline-size: 0;
+}
+
+.frame {
+    --plot-h: var(--chart-plot-h, 230px);
+
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+    padding-block: 6px;
+}
+
+.yAxis {
+    display: grid;
+    block-size: var(--plot-h);
+}
+
+.yTick {
+    grid-area: 1 / 1;
+    align-self: start;
+    margin-block-start: calc(var(--plot-h) * var(--y) / 100);
+    color: var(--_tick);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-align: end;
+    translate: 0 -50%;
+}
+
+.plot {
+    position: relative;
+    block-size: var(--plot-h);
+    min-inline-size: 0;
+}
+
+.grid span {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: calc(var(--y) * 1%);
+    border-block-start: 1px solid var(--_grid);
+}
+
+.grid span[data-zero] {
+    border-block-start-color: var(--_axis);
+}
+
+.columns {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.column {
+    position: relative;
+    min-inline-size: 0;
+}
+
+/* The whole slot is the hit target, never only the painted column. */
+.hit {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    cursor: default;
+
+    &:focus-visible {
+        outline: 2px solid var(--border-focus);
+        outline-offset: -2px;
+    }
+}
+
+.hit[data-active] {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.bar {
+    position: absolute;
+    inset-block-start: calc(var(--top) * 1%);
+    inset-inline-start: 50%;
+    inline-size: min(28px, 64%);
+    block-size: calc(var(--height) * 1%);
+    translate: -50% 0;
+    transform-origin: 50% 100%;
+    transition:
+        block-size var(--duration-slow) var(--ease-out),
+        inset-block-start var(--duration-slow) var(--ease-out),
+        filter var(--duration-fast) var(--ease-out);
+}
+
+.bar[data-sign="positive"] {
+    border-radius: 3px 3px 0 0;
+    background: var(--_positive);
+}
+
+.bar[data-sign="negative"] {
+    border-radius: 0 0 3px 3px;
+    background: var(--_negative);
+    transform-origin: 50% 0;
+}
+
+/* A change of 0: a 2px neutral tick on the baseline. */
+.bar[data-sign="zero"] {
+    block-size: 2px;
+    background: var(--_neutral);
+    translate: -50% -1px;
+}
+
+.hit:is(:hover, :focus-visible, [data-active]) .bar {
+    filter: brightness(1.18);
+}
+
+.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    block-size: var(--chart-plot-h, 230px);
+    margin: 0;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+@container (max-width: 520px) {
+    .frame {
+        --plot-h: var(--chart-plot-h-narrow, 190px);
+
+        column-gap: 8px;
+    }
+}
+
+/* Grow from the baseline on first show: a scale, so the column's place is never animated from the wrong side. */
+@media (prefers-reduced-motion: no-preference) {
+    .chart[data-motion] .bar:not([data-sign="zero"]) {
+        transition:
+            scale var(--duration-slow) var(--ease-out),
+            block-size var(--duration-slow) var(--ease-out),
+            inset-block-start var(--duration-slow) var(--ease-out),
+            filter var(--duration-fast) var(--ease-out);
+    }
+
+    @starting-style {
+        .chart[data-motion] .bar:not([data-sign="zero"]) {
+            scale: 1 0;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bar {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .bar {
+        forced-color-adjust: none;
+    }
+
+    .bar[data-sign="positive"] {
+        background: CanvasText;
+    }
+
+    .bar[data-sign="negative"] {
+        background: Canvas;
+        box-shadow: inset 0 0 0 2px CanvasText;
+    }
+
+    .bar[data-sign="zero"] {
+        background: GrayText;
+    }
+
+    .grid span {
+        border-block-start-color: GrayText;
+    }
+
+    .grid span[data-zero] {
+        border-block-start-color: CanvasText;
+    }
+
+    .hit:focus-visible {
+        outline-color: Highlight;
+    }
+
+    .hit[data-active] {
+        background: transparent;
+        outline: 1px solid Highlight;
+        outline-offset: -1px;
+    }
+}

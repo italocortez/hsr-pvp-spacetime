@@ -96,9 +96,43 @@ A filter with many values (the archetypes) uses `components/MultiSelectDropdown`
 
 ## Rule 6e: charts are markup (S14.3b)
 
-A chart is plain markup and CSS, never a chart library or a canvas (A190 item 11). A stacked column chart uses `components/StackedBarChart`: the caller passes the columns (name, segments, total label, the accessible sentence, tooltip rows), the series (label and tone 1 to 4) and the axis title, and sets `--chart-tone-1..4` (and `--chart-plot-h` if 220px does not suit) on an ancestor. The scale (`chartScale.ts`) picks round steps for at most four grid lines. Each column is a focusable button whose accessible name carries every value, so the tooltip, legend and labels stay hidden from assistive technology; forced colours and reduced motion are handled inside. Keep the page's mapping from its data to columns a pure function with its own tests (the team builder's is `pages/teambuilder/costChartModel.ts`). The profile and stats pages are expected to reuse it; a line or scatter chart would be a new component on the same rules.
+A chart is plain markup, CSS and inline SVG paths for lines, never a chart library or a canvas (A190 item 11, A227). The line chart's SVG is generated per chart from data, not a pasted icon, so the "no repeated inline SVG" rule does not apply to it. The shared chart parts (S14.5d1) are described under "Charts" in Patterns below. A stacked column chart uses `components/StackedBarChart`: the caller passes the columns (name, segments, total label, the accessible sentence, tooltip rows), the series (label and tone 1 to 4) and the axis title, and sets `--chart-tone-1..4` (and `--chart-plot-h` if 220px does not suit) on an ancestor. The scale (`chartScale.ts`) picks round steps for at most four grid lines. Each column is a focusable button whose accessible name carries every value, so the tooltip, legend and labels stay hidden from assistive technology; forced colours and reduced motion are handled inside. Keep the page's mapping from its data to columns a pure function with its own tests (the team builder's is `pages/teambuilder/costChartModel.ts`). The profile and stats pages are expected to reuse it; a line or scatter chart would be a new component on the same rules.
 
 ## Patterns
+
+### Charts (S14.5d1)
+
+**What it is for:** every chart other than the team builder's stacked columns (which keeps `StackedBarChart`, A227 item 2): the profile's stats view first, later stats pages. Our own code, no library (A227). Demo with made-up data and the look-question switches: `/dev/charts` on the dev server (`web/src/dev/ChartsDemo.tsx`, dev only, check:patterns gate 3 marker `hsr-dev-chart-demo`).
+
+**Parts:**
+
+| Part | Where | Use it for |
+|---|---|---|
+| `LineChart` | `components/LineChart` | one or more series over the same x categories (rating history). SVG paths in a stretched `0 0 100 100` viewBox with `vector-effect: non-scaling-stroke`; text, dots, crosshair and tooltip are HTML in percent. No measuring, no `ResizeObserver` |
+| `BarList` | `components/BarList` | a ranked list of horizontal bars (top characters, bans, faced); `diverging` for signed values around a centre line (matchups: pass `rate - 50`, format ticks as `50 + v` %) |
+| `ColumnChart` | `components/ColumnChart` | signed columns from a 0 baseline (recent form); plain columns when nothing is negative |
+| `ChartCard` | `components/ChartCard` | the card: a section named by its h3 title, subtitle, an action slot (a Top N select), `wide` to span a grid row |
+| `ChartTable` | `components/ChartTable` | the visually hidden data table, from the same model as the drawing (LineChart renders it itself) |
+| `ChartTooltip`, `ChartLegend` | `components/ChartTooltip`, `components/ChartLegend` | the tooltip box (above, below, or beside a crosshair; clamped to its chart) and the legend (swatches, or line keys with dashes); both `aria-hidden` |
+| helpers | `lib/chartTicks.ts`, `lib/chartCurve.ts`, `lib/useChartTip.ts` | round ranges (`niceRange` not from 0, `zeroRange`, `symmetricRange`), `pickTickIndices`, formats (`signed` with a real minus, `percent`, `formatNumber`); the monotone curve (never overshoots), `nearestIndex`, `spreadLabels`; the tooltip state (Escape, a press outside) |
+| theme | `styles/chartTheme.module.css` | `--chart-grid`, `--chart-axis`, `--chart-tick`, `--chart-ink`, `--chart-surface`, `--chart-bar`, `--chart-positive`, `--chart-negative`, `--chart-neutral`, with forced-colours values |
+
+**How a page uses them:**
+
+- Keep the mapping from the page's data to the chart's input a pure function with its own tests (as `costChartModel.ts`). Charts take plain models: a `LineSeries` names its colour as a CSS value (`'var(--mode-moc)'`), a `BarItem` and a `ColumnItem` carry their accessible sentence (`description`) and tooltip. Nothing page-specific lives in the parts.
+- Colours come from custom properties set on an ancestor (the theme names above, or the page's own, passed as `color`). Text never takes a series colour.
+- Sizes: `--chart-plot-h` (and `-narrow`), `--chart-end-w`, `--chart-row-h`, `--chart-name-w`, `--chart-value-w`, `--chart-card-pad`. Each chart root is an inline-size container and adjusts under 520px (420px for the bar names) of its own width; put cards in a grid, not as flex children inside another size container (Rule 6d).
+- Many rows: `BarList`'s `maxVisibleRows` scrolls the rows in a box; the tooltip is drawn outside the box.
+
+**Rules the parts keep (do not undo them in a page):**
+
+- Reading: bars and columns are one button each, named by the full sentence, the drawing `aria-hidden`; a list is one Tab stop with a roving tabindex (arrows, Home, End). The line chart has the hidden table and, with `keyboard` (default on; research P5 option a, still open for the user: `keyboard={false}` removes it), one focusable `slider` whose arrow keys walk the points with the tooltip and whose value text is the point's sentence.
+- Identity without colour: a legend, an end label per line, a `dash` on a line series; signed bars by side and sign; in forced colours lines and bars take `CanvasText`, negative bars are outlined, dashes stay.
+- Tooltips on hover, focus and tap; Escape hides; a press outside closes.
+- Motion (`motion`, default on): bars and columns grow, lines draw in from the left, on first show only; nothing under reduced motion (all motion sits in `prefers-reduced-motion: no-preference`).
+- Empty state: each chart shows the caller's `empty` text in place of the plot. One point draws dots; equal values get a padded range; whole counts never get a step under 1.
+
+**Browser support:** `@starting-style` for the first-show motion (Chromium, Firefox; without it the chart simply appears), container queries, `vector-effect: non-scaling-stroke` (dashes keep pixel size in Edge; Firefox not run in S14.5d1). Safari not checked (A164).
 
 ### Scroll-linked collapse
 

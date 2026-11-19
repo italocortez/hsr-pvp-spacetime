@@ -1,0 +1,60 @@
+/*
+ * The chart card (S14.5d1). From design/mockups/profile.html `.chartCard`: card surface, subtle border, radius 12,
+ * padding 18/20/16; title Inter 15px bold in snow; subtitle mono 10.5px in ash. The card is not a size container
+ * (the charts inside are); place cards in a grid, not as flex children of a size container (Rule 6d).
+ */
+
+.card {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-inline-size: 0;
+    box-sizing: border-box;
+    /* The page sets the mockup's narrow padding (15px 15px 13px under a 560px stats view). */
+    padding: var(--chart-card-pad, 18px 20px 16px);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+}
+
+.card[data-wide] {
+    grid-column: 1 / -1;
+}
+
+.head {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-block-end: 14px;
+}
+
+.titles {
+    min-inline-size: 0;
+}
+
+.title {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.subtitle {
+    margin: 4px 0 0;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 0.65625rem;
+    letter-spacing: 0.05em;
+}
+
+.action {
+    flex: none;
+}
+
+.body {
+    display: grid;
+    min-inline-size: 0;
+}

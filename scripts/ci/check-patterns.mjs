@@ -76,6 +76,8 @@ if (!existsSync(DIST)) {
             'hsr-dev-sw-reset',
             // S14.3g: the save indicator demo at /teambuilder#save-demo (web/src/dev/SaveIndicatorDemo.tsx).
             'hsr-dev-save-demo',
+            // S14.5d1: the chart demo at /dev/charts (web/src/dev/ChartsDemo.tsx).
+            'hsr-dev-chart-demo',
         ]);
         // 4. Fonts are self-hosted (no Google Fonts requests).
         scan('google-fonts', file, ['fonts.googleapis.com', 'fonts.gstatic.com']);

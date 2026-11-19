@@ -1,0 +1,61 @@
+/*
+ * The shared chart legend (S14.5d1). From design/mockups/profile.html: top right, mono 11px in mist, 8px keys;
+ * it wraps to the start under a narrow chart.
+ */
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    & li {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        color: var(--text-body);
+        font-family: var(--font-primary);
+        font-size: 0.6875rem;
+        font-weight: 500;
+    }
+}
+
+.key {
+    display: block;
+    flex: none;
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+    background: var(--key-color);
+}
+
+.key[data-form="line"] {
+    inline-size: 16px;
+    block-size: 0;
+    border-radius: 0;
+    background: none;
+    border-block-start: 2px solid var(--key-color);
+}
+
+.key[data-form="line"][data-emphasis] {
+    border-block-start-width: 3px;
+}
+
+.key[data-dash] {
+    border-block-start-style: dashed;
+}
+
+@media (forced-colors: active) {
+    .key {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+    .key[data-form="line"] {
+        background: none;
+        border-block-start-color: CanvasText;
+    }
+}

@@ -30,7 +30,17 @@ function render(): void {
     );
 }
 
-if (import.meta.env.DEV) {
+if (import.meta.env.DEV && window.location.pathname === '/dev/charts') {
+    // Dev only (S14.5d1): the shared charts' demo and look-question page, in place of the app: no router, no
+    // connection. Dropped from production builds with this branch (check:patterns gate 3, `hsr-dev-chart-demo`).
+    void import('@/dev/ChartsDemo').then(({ default: ChartsDemo }) => {
+        createRoot(root as HTMLElement).render(
+            <StrictMode>
+                <ChartsDemo />
+            </StrictMode>,
+        );
+    });
+} else if (import.meta.env.DEV) {
     console.info(`[stdb] target=${env.target} database=${env.dbName}`);
     // Dev only, dropped from production builds (check:patterns gate 3):
     // window.__devAuth('member') etc. for the route guards; window.__devConnection('offline') etc.

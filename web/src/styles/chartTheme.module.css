@@ -1,0 +1,43 @@
+/*
+ * The shared charts' theme (S14.5d1; component-hygiene.md Rule 6e): every chart part puts `.chartTheme` on its root,
+ * so a page can set these on any ancestor and every chart below follows. Values from design/mockups/profile.html's
+ * Chart.js setup: faint grid rgba(255, 255, 255, 0.06) (no token), ticks in ash, labels in mist.
+ *
+ * Settable on an ancestor:
+ *   --chart-grid      grid lines
+ *   --chart-axis      the 0 line and the centre line of a diverging chart
+ *   --chart-tick      tick labels
+ *   --chart-ink       labels and values next to marks
+ *   --chart-surface   the card colour (the ring around dots, the gap between columns)
+ *   --chart-bar       one-series bars
+ *   --chart-positive  gains, favourable sides
+ *   --chart-negative  losses, unfavourable sides
+ *   --chart-neutral   a value of 0 in a signed chart
+ *   --chart-plot-h    the plot's height (each chart has its own default)
+ */
+
+.chartTheme {
+    --_grid: var(--chart-grid, rgba(255, 255, 255, 0.06));
+    --_axis: var(--chart-axis, var(--border-strong));
+    --_tick: var(--chart-tick, var(--text-muted));
+    --_ink: var(--chart-ink, var(--text-body));
+    --_surface: var(--chart-surface, var(--bg-card));
+    --_bar: var(--chart-bar, var(--color-iris));
+    --_positive: var(--chart-positive, var(--color-success));
+    --_negative: var(--chart-negative, var(--color-error));
+    --_neutral: var(--chart-neutral, var(--color-ash));
+}
+
+@media (forced-colors: active) {
+    .chartTheme {
+        --_grid: GrayText;
+        --_axis: CanvasText;
+        --_tick: CanvasText;
+        --_ink: CanvasText;
+        --_surface: Canvas;
+        --_bar: CanvasText;
+        --_positive: CanvasText;
+        --_negative: CanvasText;
+        --_neutral: GrayText;
+    }
+}

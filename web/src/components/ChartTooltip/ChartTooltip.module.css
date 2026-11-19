@@ -1,0 +1,116 @@
+/*
+ * The shared chart tooltip (S14.5d1). Look from design/mockups/profile.html's Chart.js tooltip: graphite box, a faint
+ * light edge, radius 8, padding 10, mono 11px, title in snow, rows in mist (the reverted S14.5c `.tip` rule).
+ */
+
+.tip {
+    --tip-w: min(13rem, 100%);
+
+    position: absolute;
+    z-index: 20;
+    inset-block-start: var(--tip-top);
+    inset-inline-start: clamp(
+        0px,
+        calc(var(--tip-x) - var(--tip-w) / 2),
+        calc(100% - var(--tip-w))
+    );
+    display: grid;
+    gap: 4px;
+    box-sizing: border-box;
+    inline-size: var(--tip-w);
+    padding: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: var(--color-graphite);
+    box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+    translate: 0 calc(-100% - 10px);
+    pointer-events: none;
+}
+
+.tip[data-placement="below"] {
+    translate: 0 10px;
+}
+
+/* Beside a crosshair (the line chart): its top at `top`, never over the active dots on the crosshair. */
+.tip[data-placement="right"] {
+    inset-inline-start: clamp(0px, calc(var(--tip-x) + 14px), calc(100% - var(--tip-w)));
+    translate: 0 0;
+}
+
+.tip[data-placement="left"] {
+    inset-inline-start: clamp(
+        0px,
+        calc(var(--tip-x) - 14px - var(--tip-w)),
+        calc(100% - var(--tip-w))
+    );
+    translate: 0 0;
+}
+
+.title {
+    margin-block-end: 2px;
+    color: var(--color-snow);
+    font-family: var(--font-secondary);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    color: var(--color-mist);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+
+    & b {
+        color: var(--color-snow);
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+    }
+}
+
+/* A swatch, or a short stroke for a line series (dataviz: line keys in tooltips). */
+.key {
+    display: block;
+    inline-size: 10px;
+    block-size: 10px;
+    border-radius: 2px;
+    background: var(--key-color, transparent);
+}
+
+.key[data-line] {
+    inline-size: 14px;
+    block-size: 0;
+    border-radius: 0;
+    background: none;
+    border-block-start: 2px solid var(--key-color, transparent);
+}
+
+.key[data-dash] {
+    border-block-start-style: dashed;
+}
+
+.footer {
+    margin-block-start: 2px;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+}
+
+@media (forced-colors: active) {
+    .tip {
+        border-color: CanvasText;
+    }
+
+    .key {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+    .key[data-line] {
+        background: none;
+        border-block-start-color: CanvasText;
+    }
+}

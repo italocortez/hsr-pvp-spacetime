@@ -1,0 +1,129 @@
+@import "@/styles/media.css";
+
+/*
+ * Dev only (S14.5d1): the chart demo's frame and the look questions' colours. The values per option come from
+ * tmp/profile/research-charts.md section 3 (L3) and section 6 (L5).
+ */
+
+.demo {
+    box-sizing: border-box;
+    max-inline-size: 1180px;
+    min-block-size: 100vh;
+    margin: 0 auto;
+    padding: 24px 16px 64px;
+    color: var(--text-body);
+
+    /* L3 A: the mockup (iris, teal, gold-brown, pink). */
+    &[data-l3="A"] {
+        --demo-line-global: #7e70e0;
+        --demo-line-moc: #2f9db2;
+        --demo-line-as: #ae8b36;
+        --demo-line-aa: #c85e97;
+    }
+
+    /* L3 B: the team builder's mode colours (A229, the character shade), a neutral Global. */
+    &[data-l3="B"] {
+        --demo-line-global: var(--color-mist);
+        --demo-line-moc: #7784e2;
+        --demo-line-as: #30bc9c;
+        --demo-line-aa: #f85c75;
+    }
+
+    /* L3 C: B with the green and pink nudged apart for colour-blind readers. */
+    &[data-l3="C"] {
+        --demo-line-global: var(--color-mist);
+        --demo-line-moc: #7784e2;
+        --demo-line-as: #22a184;
+        --demo-line-aa: #f0609a;
+    }
+
+    /* L5 A: the mockup (top characters iris, banned gold, faced the MoC teal). */
+    &[data-l5="A"] {
+        --demo-bar-top: var(--color-iris);
+        --demo-bar-banned: var(--color-prestige);
+        --demo-bar-faced: #2f9db2;
+    }
+
+    /* L5 B: iris for both count charts, gold for bans. */
+    &[data-l5="B"] {
+        --demo-bar-top: var(--color-iris);
+        --demo-bar-banned: var(--color-prestige);
+        --demo-bar-faced: var(--color-iris);
+    }
+}
+
+.head {
+    display: grid;
+    gap: 10px;
+    margin-block-end: 20px;
+}
+
+.title {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 1.375rem;
+}
+
+.note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+}
+
+.switches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.replay {
+    padding: 8px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--color-space);
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 0.75rem;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid var(--border-focus);
+        outline-offset: 2px;
+    }
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.topN {
+    padding: 5px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    background: var(--bg-elevated);
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 0.6875rem;
+    font-weight: 600;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-iris);
+        outline-offset: 2px;
+    }
+}
+
+@media (--bp-md) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (--bp-sm) {
+    .demo {
+        --chart-card-pad: 15px 15px 13px;
+    }
+}
