@@ -33,6 +33,12 @@ async function expectHeadline(text: string) {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(text);
 }
 
+/** S14.5a: the profile page (was the standby block): its kicker "Profile" and one h1. */
+async function expectProfilePage() {
+    expect(await screen.findByText('Profile')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+}
+
 /** Waits for the standby pill naming `module`. */
 async function expectStandbyModule(module: string) {
     await expectHeadline('Module offline.');
@@ -64,9 +70,9 @@ describe('guards: visitors are sent to sign in', () => {
 });
 
 describe('guards: signed-in users', () => {
-    it('guest on /profile renders the profile placeholder (guests count as signed in)', async () => {
+    it('guest on /profile renders the profile page (guests count as signed in)', async () => {
         const r = renderWithRouter('/profile', AUTH.guest);
-        await expectStandbyModule('Profile');
+        await expectProfilePage();
         expect(href(r)).toBe('/profile');
     });
 
@@ -94,7 +100,7 @@ describe('guards: signed-in users', () => {
 describe('guards: live auth changes', () => {
     it('member to visitor on /profile redirects to sign in', async () => {
         const r = renderWithRouter('/profile', AUTH.member);
-        await expectStandbyModule('Profile');
+        await expectProfilePage();
         act(() => setAuthSnapshot(AUTH.visitor));
         await expectResolved(r, '/?login=1&next=%2Fprofile');
         await waitFor(() => expect(screen.queryByText('Profile')).toBeNull());
@@ -131,7 +137,7 @@ describe('guards: live auth changes', () => {
         const r = renderWithRouter('/profile', AUTH.notReady);
         await expectResolved(r, '/profile');
         act(() => setAuthSnapshot(AUTH.member));
-        await expectStandbyModule('Profile');
+        await expectProfilePage();
         expect(href(r)).toBe('/profile');
     });
 });

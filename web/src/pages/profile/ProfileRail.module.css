@@ -1,0 +1,278 @@
+@import "@/styles/media.css";
+
+/*
+ * The rail (design/mockups/profile.html `.rail`, `.showcase`, `.mmrCard`, `.acctCard`). Snaps: the mockup's 1080px
+ * (one column, the rail a row: showcase 3:2 beside the MMR card, the account card under them) to --bp-lg (1040px);
+ * 620px (the rail stacks, showcase 4:3) to --bp-sm (560px).
+ */
+
+.rail {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    @media (--bp-lg) {
+        display: grid;
+        grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+        align-items: stretch;
+    }
+
+    @media (--bp-sm) {
+        display: flex;
+        flex-direction: column;
+    }
+}
+
+.showcase {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+            to top,
+            rgba(8, 9, 14, 0.92) 0%,
+            rgba(8, 9, 14, 0.35) 40%,
+            transparent 68%
+        );
+        pointer-events: none;
+    }
+
+    @media (--bp-lg) {
+        grid-row: span 1;
+        aspect-ratio: 3 / 2;
+    }
+
+    @media (--bp-sm) {
+        aspect-ratio: 4 / 3;
+    }
+}
+
+.showcaseImage {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: top center;
+
+    @media (--bp-lg) {
+        object-position: 50% 25%;
+    }
+
+    @media (--bp-sm) {
+        object-position: 50% 22%;
+    }
+}
+
+.showcaseTag {
+    position: absolute;
+    inset-block-end: 14px;
+    inset-inline-start: 14px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.showcaseKicker {
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+}
+
+.showcaseName {
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 20px;
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+
+    @media (--bp-lg) {
+        justify-content: center;
+    }
+
+    /* The account card under the showcase and the MMR card. */
+    &:last-child {
+        gap: 6px;
+
+        @media (--bp-lg) {
+            grid-column: 1 / -1;
+        }
+    }
+}
+
+.mmrPrimary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.cardLabel {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+.mmrValue {
+    color: var(--color-iris-hover);
+    font-family: var(--font-primary);
+    font-size: 34px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1;
+}
+
+.divider {
+    block-size: 1px;
+    background: var(--border-subtle);
+}
+
+.modes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 0;
+}
+
+.mode {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.modeLabel {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+
+    & abbr {
+        text-decoration: none;
+        cursor: help;
+    }
+}
+
+.modeValue {
+    margin: 0;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.note {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.45;
+}
+
+.accountKicker {
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+.accountName {
+    margin-block-start: 2px;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+}
+
+.accountMeta {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+}
+
+.accountEmpty {
+    color: var(--text-body);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.link {
+    color: var(--color-iris-hover);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+
+    &:hover {
+        color: var(--color-snow);
+    }
+}
+
+.ratingRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+    margin-block-start: 8px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--border-subtle);
+}
+
+.ratingGroup {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ratingLabel {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+
+.ratingInfo {
+    --info-size: 17px;
+}
+
+.ratingValue {
+    color: var(--color-iris-hover);
+    font-family: var(--font-primary);
+    font-size: 26px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
+}

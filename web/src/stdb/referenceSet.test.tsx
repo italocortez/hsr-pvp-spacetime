@@ -15,7 +15,7 @@ import {
 
 /*
  * The session-long reference set (M6 brief item 6): started once by the first caller, never by
- * `/` or `/profile`, kept across unmounts; maps memoized on the row arrays.
+ * `/` or the profile's home view (A226 R1, S14.5a), kept across unmounts; maps memoized on the row arrays.
  */
 
 let conn: MockConnection;
@@ -167,20 +167,33 @@ describe('reference set', () => {
         expect(result.current.error).toBe(`${REFERENCE_QUERIES[1]}: no such table`);
     });
 
-    it.each(['/', '/profile'])(
-        '%s with a signed-in member never starts it: only the two Layer 0 subscriptions exist',
-        async (path) => {
-            renderWithConnection(path, conn);
-            conn.db.viewMyProfile.seed(profileRow());
-            act(() => conn.applyAll());
-            expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
-            await waitFor(() =>
-                expect(conn.liveQueries()).toEqual([
-                    LAYER0_QUERIES.profile,
-                    LAYER0_QUERIES.lobbies,
-                ]),
-            );
-            expect(isReferenceSetRequested()).toBe(false);
-        },
-    );
+    it('/ with a signed-in member never starts it: only the two Layer 0 subscriptions exist', async () => {
+        renderWithConnection('/', conn);
+        conn.db.viewMyProfile.seed(profileRow());
+        act(() => conn.applyAll());
+        expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+        await waitFor(() =>
+            expect(conn.liveQueries()).toEqual([LAYER0_QUERIES.profile, LAYER0_QUERIES.lobbies]),
+        );
+        expect(isReferenceSetRequested()).toBe(false);
+    });
+
+    // A226 R1 (S14.5a T-task): the rule "`/profile` never triggers the reference set" became "the profile's home
+    // view never does": the home reads only the avatar's character row (a filtered query), never the whole set.
+    it('the profile home with a signed-in member never starts it: Layer 0 and the avatar row only', async () => {
+        renderWithConnection('/profile', conn);
+        conn.db.viewMyProfile.seed(profileRow({ avatarCharacterName: 'kafka' }));
+        act(() => conn.applyAll());
+        expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+        const avatarRow = `SELECT * FROM "hsr_character" WHERE "hsr_character"."name" = 'kafka'`;
+        await waitFor(() =>
+            expect(conn.liveQueries()).toEqual([
+                LAYER0_QUERIES.profile,
+                LAYER0_QUERIES.lobbies,
+                avatarRow,
+            ]),
+        );
+        for (const query of REFERENCE_QUERIES) expect(conn.liveQueries()).not.toContain(query);
+        expect(isReferenceSetRequested()).toBe(false);
+    });
 });

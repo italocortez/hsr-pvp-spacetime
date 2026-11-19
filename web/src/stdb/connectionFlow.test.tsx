@@ -31,7 +31,8 @@ describe('guarded routes and view_my_profile', () => {
         conn.db.viewMyProfile.seed(profileRow({ isGuest: true }));
         act(() => conn.apply(LAYER0_QUERIES.profile));
         expect(await screen.findByText('Profile')).toBeInTheDocument();
-        expect(h1()).toHaveTextContent('Module offline.');
+        // S14.5a: the profile page (its kicker "Profile", the display name as h1), was the standby block.
+        expect(h1()).toHaveTextContent('Kafka');
         expect(router.state.location.pathname).toBe('/profile');
     });
 

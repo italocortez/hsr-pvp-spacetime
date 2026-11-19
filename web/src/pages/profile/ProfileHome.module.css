@@ -1,0 +1,113 @@
+@import "@/styles/media.css";
+
+/*
+ * The profile home (design/mockups/profile.html `.statsBar`, `.featGrid`, `.setGrid`). Snaps: the mockup's 820px
+ * (feature grid two columns) and 720px (stats bar and settings one column) both to --bp-md (768px); 620px (feature
+ * grid one column) to --bp-sm (560px).
+ */
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.statsBar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+
+    @media (--bp-md) {
+        grid-template-columns: 1fr;
+    }
+}
+
+.statCell {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 22px 26px;
+    border-inline-start: 1px solid var(--border-subtle);
+
+    &:first-child {
+        border-inline-start: none;
+    }
+
+    @media (--bp-md) {
+        border-block-start: 1px solid var(--border-subtle);
+        border-inline-start: none;
+
+        &:first-child {
+            border-block-start: none;
+        }
+    }
+}
+
+.statIcon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    inline-size: 44px;
+    block-size: 44px;
+    color: var(--text-muted);
+
+    & svg {
+        inline-size: 30px;
+        block-size: 30px;
+    }
+}
+
+.statMeta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.statName {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.statValue {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-primary);
+    font-size: 30px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1.05;
+}
+
+.featGrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-block-start: 2px;
+
+    @media (--bp-md) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (--bp-sm) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.setGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+
+    @media (--bp-md) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

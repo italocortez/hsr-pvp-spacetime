@@ -1,0 +1,141 @@
+/*
+ * The character picker (S14.5a), from profile.html's avatar picker: 760px wide (`--dialog-width`; a full-screen
+ * sheet at 560px and below, the shared `sheet` size), an italic title with an iris word, the search, a grid of
+ * 116px-minimum square tiles; the current tile has the iris border, tint and the ticked badge.
+ */
+
+.dialog {
+    --dialog-width: min(760px, calc(100vw - 32px));
+    --dialog-title-size: clamp(20px, 2.6vw, 26px);
+    --dialog-title-weight: 800;
+
+    & h2 {
+        font-style: italic;
+        letter-spacing: -0.02em;
+    }
+
+    & h2 em {
+        color: var(--color-iris);
+    }
+}
+
+.search {
+    padding-block-end: 4px;
+}
+
+.status {
+    padding: 18px 4px 22px;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+    gap: 12px;
+    padding-block: 12px 4px;
+    list-style: none;
+}
+
+.tile {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    inline-size: 100%;
+    padding: 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-elevated);
+    color: inherit;
+    text-align: center;
+    cursor: pointer;
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        transform var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        border-color: rgba(126, 112, 224, 0.5);
+    }
+
+    &[aria-pressed="true"] {
+        border-color: var(--color-iris);
+        background: rgba(126, 112, 224, 0.12);
+    }
+
+    &[aria-disabled="true"] {
+        cursor: progress;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .tile:hover {
+        transform: translateY(-2px);
+    }
+
+    .tile:active {
+        transform: translateY(1px);
+    }
+}
+
+.portrait {
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--bg-card);
+
+    [aria-pressed="true"] &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 2px solid var(--color-iris);
+        border-radius: 8px;
+        pointer-events: none;
+    }
+}
+
+.image {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: top center;
+}
+
+.check {
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 6px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 20px;
+    block-size: 20px;
+    border-radius: 50%;
+    background: var(--color-iris);
+    color: var(--color-snow);
+    box-shadow: 0 0 10px rgba(126, 112, 224, 0.6);
+}
+
+.checkIcon {
+    inline-size: 12px;
+    block-size: 12px;
+}
+
+.name {
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+}

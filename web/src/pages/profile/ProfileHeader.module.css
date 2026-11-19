@@ -1,0 +1,293 @@
+@import "@/styles/media.css";
+
+/*
+ * The profile's header band (design/mockups/profile.html `.profileTop`, `.identity`, `.uidCluster`). The mockup's
+ * 620px step (the UID cluster takes the full width) snaps to --bp-sm (560px).
+ */
+
+.band {
+    position: relative;
+    border-block-end: 1px solid var(--border-subtle);
+    background:
+        radial-gradient(ellipse 60% 120% at 12% 50%, rgba(126, 112, 224, 0.1) 0%, transparent 62%),
+        var(--bg-nav);
+}
+
+.inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    max-inline-size: 1440px;
+    margin: 0 auto;
+    padding: clamp(20px, 3.4vh, 32px) clamp(20px, 4vw, 48px);
+
+    @media (--bp-sm) {
+        padding-inline: 16px;
+    }
+}
+
+.identity {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-inline-size: 0;
+}
+
+.avatar {
+    position: relative;
+    flex-shrink: 0;
+    inline-size: 64px;
+    block-size: 64px;
+    padding: 2px;
+    border: none;
+    border-radius: 50%;
+    background: conic-gradient(
+        from 210deg,
+        var(--color-iris),
+        var(--color-periwinkle),
+        var(--color-amethyst),
+        var(--color-iris)
+    );
+    box-shadow: 0 0 18px rgba(126, 112, 224, 0.28);
+    cursor: pointer;
+    appearance: none;
+    transition:
+        transform var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-fast) var(--ease-out);
+
+    &:hover:not(:disabled) {
+        box-shadow: 0 0 24px rgba(126, 112, 224, 0.5);
+    }
+
+    &:disabled {
+        cursor: default;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .avatar:hover:not(:disabled) {
+        transform: scale(1.03);
+    }
+}
+
+.avatarImage,
+.avatarInitial {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 100%;
+    block-size: 100%;
+    border: 2px solid var(--bg-nav);
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: top center;
+    background: var(--bg-card);
+}
+
+.avatarInitial {
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.avatarBadge {
+    position: absolute;
+    inset-block-end: -3px;
+    inset-inline-end: -3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 22px;
+    block-size: 22px;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    background: var(--bg-elevated);
+    color: var(--text-body);
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    .avatar:hover:not(:disabled) & {
+        border-color: rgba(126, 112, 224, 0.6);
+        color: var(--color-iris-hover);
+    }
+}
+
+.avatarBadgeIcon {
+    inline-size: 12px;
+    block-size: 12px;
+}
+
+.nameBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.kicker {
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+}
+
+.name,
+.nameInput {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: clamp(24px, 3vw, 34px);
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+}
+
+.badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.badge {
+    padding: 2px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+
+    &[data-tone="role"] {
+        border-color: rgba(201, 169, 97, 0.45);
+        color: var(--color-prestige);
+    }
+}
+
+/* The username cluster. */
+.uid {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+
+    @media (--bp-sm) {
+        inline-size: 100%;
+    }
+}
+
+.uidRule {
+    align-self: stretch;
+    inline-size: 1px;
+    min-block-size: 34px;
+    background: var(--border-subtle);
+
+    @media (--bp-sm) {
+        display: none;
+    }
+}
+
+.uidBody {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.uidLabel {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.verified {
+    display: inline-flex;
+    color: var(--color-prestige);
+}
+
+.verifiedIcon {
+    inline-size: 15px;
+    block-size: 15px;
+}
+
+.uidHint {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    padding: 6px 8px 6px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--text-body);
+    font-family: var(--font-primary);
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.pillText {
+    overflow-wrap: anywhere;
+}
+
+.usernameInput {
+    color: var(--text-heading);
+    font-family: var(--font-primary);
+    font-size: 14px;
+}
+
+.copy {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    inline-size: 26px;
+    block-size: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        background: rgba(126, 112, 224, 0.12);
+        color: var(--color-iris-hover);
+    }
+
+    &[data-state="copied"] {
+        color: var(--color-success);
+    }
+
+    &[data-state="failed"] {
+        color: var(--color-warning);
+    }
+}
+
+.copyIcon {
+    inline-size: 15px;
+    block-size: 15px;
+}

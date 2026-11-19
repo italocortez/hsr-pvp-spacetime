@@ -21,6 +21,11 @@ import { Route as AuthedCalendarRouteImport } from './routes/_authed/calendar'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as AuthedTournamentsRouteImport } from './routes/_authed/tournaments'
 import { Route as AuthedLobbyLobbyIdRouteImport } from './routes/_authed/lobby.$lobbyId'
+import { Route as AuthedProfileIndexRouteImport } from './routes/_authed/profile/index'
+import { Route as AuthedProfileAchievementsRouteImport } from './routes/_authed/profile/achievements'
+import { Route as AuthedProfileHistoryRouteImport } from './routes/_authed/profile/history'
+import { Route as AuthedProfileRosterRouteImport } from './routes/_authed/profile/roster'
+import { Route as AuthedProfileStatsRouteImport } from './routes/_authed/profile/stats'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -80,6 +85,32 @@ const AuthedLobbyLobbyIdRoute = AuthedLobbyLobbyIdRouteImport.update({
   path: '/lobby/$lobbyId',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedProfileIndexRoute = AuthedProfileIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthedProfileRoute,
+} as any)
+const AuthedProfileAchievementsRoute =
+  AuthedProfileAchievementsRouteImport.update({
+    id: '/achievements',
+    path: '/achievements',
+    getParentRoute: () => AuthedProfileRoute,
+  } as any)
+const AuthedProfileHistoryRoute = AuthedProfileHistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => AuthedProfileRoute,
+} as any)
+const AuthedProfileRosterRoute = AuthedProfileRosterRouteImport.update({
+  id: '/roster',
+  path: '/roster',
+  getParentRoute: () => AuthedProfileRoute,
+} as any)
+const AuthedProfileStatsRoute = AuthedProfileStatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => AuthedProfileRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -89,9 +120,14 @@ export interface FileRoutesByFullPath {
   '/teambuilder': typeof TeambuilderRoute
   '/admin': typeof AdminAdminRoute
   '/calendar': typeof AuthedCalendarRoute
-  '/profile': typeof AuthedProfileRoute
+  '/profile': typeof AuthedProfileRouteWithChildren
   '/tournaments': typeof AuthedTournamentsRoute
   '/lobby/$lobbyId': typeof AuthedLobbyLobbyIdRoute
+  '/profile/achievements': typeof AuthedProfileAchievementsRoute
+  '/profile/history': typeof AuthedProfileHistoryRoute
+  '/profile/roster': typeof AuthedProfileRosterRoute
+  '/profile/stats': typeof AuthedProfileStatsRoute
+  '/profile/': typeof AuthedProfileIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -101,9 +137,13 @@ export interface FileRoutesByTo {
   '/teambuilder': typeof TeambuilderRoute
   '/admin': typeof AdminAdminRoute
   '/calendar': typeof AuthedCalendarRoute
-  '/profile': typeof AuthedProfileRoute
   '/tournaments': typeof AuthedTournamentsRoute
   '/lobby/$lobbyId': typeof AuthedLobbyLobbyIdRoute
+  '/profile/achievements': typeof AuthedProfileAchievementsRoute
+  '/profile/history': typeof AuthedProfileHistoryRoute
+  '/profile/roster': typeof AuthedProfileRosterRoute
+  '/profile/stats': typeof AuthedProfileStatsRoute
+  '/profile': typeof AuthedProfileIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -116,9 +156,14 @@ export interface FileRoutesById {
   '/teambuilder': typeof TeambuilderRoute
   '/_admin/admin': typeof AdminAdminRoute
   '/_authed/calendar': typeof AuthedCalendarRoute
-  '/_authed/profile': typeof AuthedProfileRoute
+  '/_authed/profile': typeof AuthedProfileRouteWithChildren
   '/_authed/tournaments': typeof AuthedTournamentsRoute
   '/_authed/lobby/$lobbyId': typeof AuthedLobbyLobbyIdRoute
+  '/_authed/profile/achievements': typeof AuthedProfileAchievementsRoute
+  '/_authed/profile/history': typeof AuthedProfileHistoryRoute
+  '/_authed/profile/roster': typeof AuthedProfileRosterRoute
+  '/_authed/profile/stats': typeof AuthedProfileStatsRoute
+  '/_authed/profile/': typeof AuthedProfileIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -133,6 +178,11 @@ export interface FileRouteTypes {
     | '/profile'
     | '/tournaments'
     | '/lobby/$lobbyId'
+    | '/profile/achievements'
+    | '/profile/history'
+    | '/profile/roster'
+    | '/profile/stats'
+    | '/profile/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -142,9 +192,13 @@ export interface FileRouteTypes {
     | '/teambuilder'
     | '/admin'
     | '/calendar'
-    | '/profile'
     | '/tournaments'
     | '/lobby/$lobbyId'
+    | '/profile/achievements'
+    | '/profile/history'
+    | '/profile/roster'
+    | '/profile/stats'
+    | '/profile'
   id:
     | '__root__'
     | '/'
@@ -159,6 +213,11 @@ export interface FileRouteTypes {
     | '/_authed/profile'
     | '/_authed/tournaments'
     | '/_authed/lobby/$lobbyId'
+    | '/_authed/profile/achievements'
+    | '/_authed/profile/history'
+    | '/_authed/profile/roster'
+    | '/_authed/profile/stats'
+    | '/_authed/profile/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -257,6 +316,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedLobbyLobbyIdRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/profile/': {
+      id: '/_authed/profile/'
+      path: '/'
+      fullPath: '/profile/'
+      preLoaderRoute: typeof AuthedProfileIndexRouteImport
+      parentRoute: typeof AuthedProfileRoute
+    }
+    '/_authed/profile/achievements': {
+      id: '/_authed/profile/achievements'
+      path: '/achievements'
+      fullPath: '/profile/achievements'
+      preLoaderRoute: typeof AuthedProfileAchievementsRouteImport
+      parentRoute: typeof AuthedProfileRoute
+    }
+    '/_authed/profile/history': {
+      id: '/_authed/profile/history'
+      path: '/history'
+      fullPath: '/profile/history'
+      preLoaderRoute: typeof AuthedProfileHistoryRouteImport
+      parentRoute: typeof AuthedProfileRoute
+    }
+    '/_authed/profile/roster': {
+      id: '/_authed/profile/roster'
+      path: '/roster'
+      fullPath: '/profile/roster'
+      preLoaderRoute: typeof AuthedProfileRosterRouteImport
+      parentRoute: typeof AuthedProfileRoute
+    }
+    '/_authed/profile/stats': {
+      id: '/_authed/profile/stats'
+      path: '/stats'
+      fullPath: '/profile/stats'
+      preLoaderRoute: typeof AuthedProfileStatsRouteImport
+      parentRoute: typeof AuthedProfileRoute
+    }
   }
 }
 
@@ -270,16 +364,36 @@ const AdminRouteChildren: AdminRouteChildren = {
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
+interface AuthedProfileRouteChildren {
+  AuthedProfileAchievementsRoute: typeof AuthedProfileAchievementsRoute
+  AuthedProfileHistoryRoute: typeof AuthedProfileHistoryRoute
+  AuthedProfileRosterRoute: typeof AuthedProfileRosterRoute
+  AuthedProfileStatsRoute: typeof AuthedProfileStatsRoute
+  AuthedProfileIndexRoute: typeof AuthedProfileIndexRoute
+}
+
+const AuthedProfileRouteChildren: AuthedProfileRouteChildren = {
+  AuthedProfileAchievementsRoute: AuthedProfileAchievementsRoute,
+  AuthedProfileHistoryRoute: AuthedProfileHistoryRoute,
+  AuthedProfileRosterRoute: AuthedProfileRosterRoute,
+  AuthedProfileStatsRoute: AuthedProfileStatsRoute,
+  AuthedProfileIndexRoute: AuthedProfileIndexRoute,
+}
+
+const AuthedProfileRouteWithChildren = AuthedProfileRoute._addFileChildren(
+  AuthedProfileRouteChildren,
+)
+
 interface AuthedRouteChildren {
   AuthedCalendarRoute: typeof AuthedCalendarRoute
-  AuthedProfileRoute: typeof AuthedProfileRoute
+  AuthedProfileRoute: typeof AuthedProfileRouteWithChildren
   AuthedTournamentsRoute: typeof AuthedTournamentsRoute
   AuthedLobbyLobbyIdRoute: typeof AuthedLobbyLobbyIdRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCalendarRoute: AuthedCalendarRoute,
-  AuthedProfileRoute: AuthedProfileRoute,
+  AuthedProfileRoute: AuthedProfileRouteWithChildren,
   AuthedTournamentsRoute: AuthedTournamentsRoute,
   AuthedLobbyLobbyIdRoute: AuthedLobbyLobbyIdRoute,
 }

@@ -1,6 +1,9 @@
 import type {
+    AccountRatingConfig,
+    Achievement,
     Archetype,
     CostSet,
+    EloConfig,
     HsrCharacter,
     HsrCharacterArchetype,
     HsrCharacterCost,
@@ -12,9 +15,15 @@ import type {
     MyLinkRequestRow,
     MyLoadoutRow,
     MyLobbyListRow,
+    MyMmrRatingRow,
+    MyPlayerStatRow,
     MyProfileRow,
+    MyRosterAccountRow,
     MySuspensionRow,
     PartnerServer,
+    PlayerCardRow,
+    Season,
+    UserByUsernameRow,
 } from '@bindings/types';
 import type { CreateLobbyParams } from '@bindings/types/reducers';
 
@@ -92,10 +101,22 @@ export interface LobbyReducersLike {
     leaveLobby(args: { lobbyId: number }): Promise<void>;
 }
 
+/**
+ * S14.5a: the profile's own edits (docs/auth/architecture.md, `profile.ts`): the display name, the username (verified
+ * users), the avatar character, and deleting the account. Optional on the connection as the loadout reducers.
+ */
+export interface ProfileReducersLike {
+    updateDisplayName(args: { newDisplayName: string }): Promise<void>;
+    updateUsername(args: { newUsername: string }): Promise<void>;
+    updateAvatar(args: { characterName: string }): Promise<void>;
+    deleteMyAccount(params: Record<string, never>): Promise<void>;
+}
+
 /** Every reducer the app may find on the connection. */
 export type AppReducersLike = ReducersLike &
     Partial<LoadoutReducersLike> &
-    Partial<LobbyReducersLike>;
+    Partial<LobbyReducersLike> &
+    Partial<ProfileReducersLike>;
 
 export interface StdbConnectionLike {
     subscriptionBuilder(): SubscriptionBuilderLike;
@@ -145,5 +166,20 @@ export interface StdbConnectionLike {
          */
         viewLobbyPresets?: TableLike<LobbyPresetViewRow>;
         viewMyLobbyMembers?: TableLike<LobbyMemberViewRow>;
+        /*
+         * S14.5a: the profile page. Per-caller views (no primary key in the bindings, so typed keyless; the player
+         * cards carry a key, `relation`), the public rows it filters (season, the Elo and account rating settings,
+         * one achievement), and the exact username lookup (an argument view). Optional as `reducers`, so the test
+         * doubles of the earlier steps still fit.
+         */
+        viewMyMmrRatings?: KeylessTableLike<MyMmrRatingRow>;
+        viewMyPlayerStats?: KeylessTableLike<MyPlayerStatRow>;
+        viewMyRoster?: KeylessTableLike<MyRosterAccountRow>;
+        viewMyPlayerCards?: KeylessTableLike<PlayerCardRow>;
+        viewUserByUsername?: KeylessTableLike<UserByUsernameRow>;
+        season?: TableLike<Season>;
+        eloConfigTable?: TableLike<EloConfig>;
+        accountRatingConfig?: TableLike<AccountRatingConfig>;
+        achievement?: TableLike<Achievement>;
     };
 }

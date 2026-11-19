@@ -1,0 +1,115 @@
+/* A profile sub-view's bar and stub (design/mockups/profile.html `.panelBar`, `.backBtn`, `.panelStub`). */
+
+.view {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(22px, 3vh, 32px);
+}
+
+.bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.back {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: var(--text-body);
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        transform var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        border-color: rgba(126, 112, 224, 0.5);
+        color: var(--color-iris-hover);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .back:hover {
+        transform: translateX(-2px);
+    }
+}
+
+.backIcon {
+    inline-size: 20px;
+    block-size: 20px;
+}
+
+.kicker {
+    margin-block-end: 4px;
+    color: var(--color-prestige);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+}
+
+.title {
+    margin: 0;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: clamp(22px, 2.6vw, 30px);
+    font-style: italic;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+
+    & em {
+        color: var(--color-iris);
+        font-style: italic;
+    }
+}
+
+.stub {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 64px 24px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+    text-align: center;
+}
+
+.stubIcon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 56px;
+    block-size: 56px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: var(--bg-elevated);
+    color: var(--color-prestige);
+
+    & svg {
+        inline-size: 26px;
+        block-size: 26px;
+    }
+}
+
+.stubTitle {
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.stubText {
+    max-inline-size: 48ch;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.55;
+}

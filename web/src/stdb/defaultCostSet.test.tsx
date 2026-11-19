@@ -160,9 +160,17 @@ describe('the default cost set in the reference set', () => {
         conn.db.viewMyProfile.seed(profileRow());
         act(() => conn.applyAll());
         expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+        // S14.5a: the profile home adds route subscriptions of its own (the avatar's character row); none is a cost
+        // query. `/` still has Layer 0 only.
         await waitFor(() =>
-            expect(conn.liveQueries()).toEqual([LAYER0_QUERIES.profile, LAYER0_QUERIES.lobbies]),
+            expect(conn.liveQueries().slice(0, 2)).toEqual([
+                LAYER0_QUERIES.profile,
+                LAYER0_QUERIES.lobbies,
+            ]),
         );
+        if (path === '/')
+            expect(conn.liveQueries()).toEqual([LAYER0_QUERIES.profile, LAYER0_QUERIES.lobbies]);
+        for (const query of DEFAULT_COST_QUERIES) expect(conn.liveQueries()).not.toContain(query);
         expect(isDefaultCostSetRequested()).toBe(false);
     });
 

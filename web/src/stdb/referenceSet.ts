@@ -17,7 +17,8 @@ import type { KeylessTableLike, StdbConnectionLike, SubscriptionHandleLike } fro
 /*
  * The public reference set (docs/frontend/subscriptions.md Decision 1): started by the first
  * caller of `useReferenceSet()`, then kept for the whole session and never stopped. `/` and
- * `/profile` never call it.
+ * the profile's home view never call it (A226 R1, S14.5a: the home reads only the avatar's row;
+ * the avatar picker, the roster and the stats views start it when opened).
  *
  * Two groups, each started once per session by the first route that needs it and carried over
  * to every new connection object:

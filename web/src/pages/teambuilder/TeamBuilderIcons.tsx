@@ -55,24 +55,17 @@ export function LinkIcon({ className }: IconProps) {
     );
 }
 
-/** S14.3c: a pencil (the mockup's loadout name affordance). */
-export function PencilIcon({ className }: IconProps) {
-    return (
-        <svg
-            className={className}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-        </svg>
-    );
-}
+/**
+ * S14.3c: a pencil (the mockup's loadout name affordance), a check mark (the active loadout in the menu; saved
+ * states), two sheets (the mockup's Duplicate) and a bin (the mockup's Delete). S14.5a: their one copy is in
+ * `@/components/Icons`, shared with the profile page.
+ */
+export {
+    CheckIcon,
+    CopyIcon as DuplicateIcon,
+    PencilIcon,
+    TrashIcon,
+} from '@/components/Icons/Icons';
 
 /** S14.3c: a down caret (the loadout menu button). */
 export function CaretIcon({ className }: IconProps) {
@@ -92,24 +85,6 @@ export function CaretIcon({ className }: IconProps) {
     );
 }
 
-/** S14.3c: a check mark (the active loadout in the menu; saved states). */
-export function CheckIcon({ className }: IconProps) {
-    return (
-        <svg
-            className={className}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            <path d="M20 6 9 17l-5-5" />
-        </svg>
-    );
-}
-
 /**
  * S14.3g: a floppy disk, the save indicator's resting state (saved). save-floppy from SVG Repo, supplied by the user;
  * the source's group translation (-152, -515) is applied to the coordinates, so the path sits in 0 0 32 32 as is.
@@ -124,45 +99,6 @@ export function FloppyIcon({ className }: IconProps) {
             aria-hidden="true"
         >
             <path d="M19 10c.552 0 1-.447 1-1V5c0-.553-.448-1-1-1s-1 .447-1 1v4c0 .553.448 1 1 1Zm11 18c0 1.104-.896 2-2 2H4c-1.104 0-2-.896-2-2V4c0-1.104.896-2 2-2h2v10c0 1.104.896 2 2 2h16c1.104 0 2-.896 2-2V2h2c1.104 0 2 .896 2 2v24ZM8 2h16v9c0 .553-.448 1-1 1H9c-.552 0-1-.447-1-1V2Zm20-2H4C1.791 0 0 1.791 0 4v24c0 2.209 1.791 4 4 4h24c2.209 0 4-1.791 4-4V4c0-2.209-1.791-4-4-4Z" />
-        </svg>
-    );
-}
-
-/** S14.3c: two sheets (the mockup's Duplicate). */
-export function DuplicateIcon({ className }: IconProps) {
-    return (
-        <svg
-            className={className}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            <rect x="9" y="9" width="11" height="11" rx="2" />
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-        </svg>
-    );
-}
-
-/** S14.3c: a bin (the mockup's Delete). */
-export function TrashIcon({ className }: IconProps) {
-    return (
-        <svg
-            className={className}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            <path d="M3 6h18" />
-            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
         </svg>
     );
 }

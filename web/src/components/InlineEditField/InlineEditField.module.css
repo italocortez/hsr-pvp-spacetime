@@ -1,0 +1,194 @@
+/*
+ * The in-place edit field (S14.5a). The pencil is the mockup's `.editName` (profile.html); the inline form's field
+ * takes the caller's text look through `inputClassName`, with the mockup's iris underline while editing; the panel
+ * form is a boxed field with the counter and Save / Cancel under the look of the site's other fields.
+ */
+
+.root {
+    min-inline-size: 0;
+}
+
+.view {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+}
+
+.edit {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    inline-size: 30px;
+    block-size: 30px;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        border-color: rgba(126, 112, 224, 0.5);
+        color: var(--color-iris-hover);
+    }
+
+    &:active {
+        transform: translateY(1px);
+    }
+}
+
+.editIcon {
+    inline-size: 15px;
+    block-size: 15px;
+}
+
+.editor {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+}
+
+/* The panel form's field (the site's boxed input). */
+.input {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+    max-inline-size: 26rem;
+    padding: 10px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 1rem;
+
+    &:focus-visible {
+        border-color: var(--color-iris);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(126, 112, 224, 0.16);
+    }
+
+    &[aria-invalid="true"] {
+        border-color: var(--color-error);
+    }
+}
+
+/* The inline form: the caller's class gives the text's font; the box goes, the mockup's underline comes. */
+[data-form="inline"] .input {
+    flex: 0 1 auto;
+    inline-size: min(100%, 18ch);
+    max-inline-size: 100%;
+    padding: 0 0 2px;
+    border: 0;
+    border-block-end: 2px solid var(--color-iris);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: 0 8px 16px -14px rgba(126, 112, 224, 0.9);
+    caret-color: var(--color-iris);
+
+    &:focus-visible {
+        border-block-end-color: var(--color-iris-hover);
+        box-shadow: 0 8px 16px -14px rgba(126, 112, 224, 0.9);
+    }
+
+    &[aria-invalid="true"] {
+        border-block-end-color: var(--color-error);
+    }
+}
+
+.actions {
+    display: flex;
+    gap: 8px;
+}
+
+.button {
+    min-block-size: 40px;
+    padding: 8px 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-body);
+    font-family: var(--font-secondary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+        border-color: rgba(126, 112, 224, 0.5);
+        color: var(--text-heading);
+    }
+
+    &[aria-disabled="true"] {
+        opacity: 0.6;
+        cursor: default;
+    }
+}
+
+.primary {
+    border-color: var(--color-iris);
+    background: var(--color-iris);
+    color: var(--color-snow);
+
+    &:hover {
+        border-color: var(--color-iris-hover);
+        background: var(--color-iris-hover);
+        color: var(--color-snow);
+    }
+}
+
+.lines {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-family: var(--font-primary);
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.counter {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.error {
+    color: var(--color-error);
+}
+
+.note {
+    color: var(--text-muted);
+
+    &[data-tone="ok"] {
+        color: var(--color-success);
+    }
+
+    &[data-tone="error"] {
+        color: var(--color-error);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .edit:active {
+        transform: none;
+    }
+}

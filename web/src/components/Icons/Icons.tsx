@@ -1,0 +1,110 @@
+/*
+ * Glyphs used by more than one page or shared component, one source each (component-hygiene Rule 6). All decorative
+ * (`aria-hidden`): the control or text that holds one carries the name. S14.5a: the pencil, check and trash moved
+ * here from the team builder's icons, the right chevron from the costs page's (both files re-export them), for the
+ * profile page and the shared edit field, picker and confirmation dialog.
+ */
+
+import type { ReactNode } from 'react';
+
+type IconProps = { className?: string };
+
+function Stroke({
+    className,
+    width = 2,
+    children,
+}: IconProps & { width?: number | string; children: ReactNode }) {
+    return (
+        <svg
+            className={className}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={width}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            {children}
+        </svg>
+    );
+}
+
+/** A pencil: rename, edit in place. */
+export function PencilIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </Stroke>
+    );
+}
+
+/** A tick: done, chosen. */
+export function CheckIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M20 6 9 17l-5-5" />
+        </Stroke>
+    );
+}
+
+/** A bin: delete. */
+export function TrashIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M3 6h18" />
+            <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+        </Stroke>
+    );
+}
+
+/** A right chevron: an expander (rotated when open), a card that leads somewhere. */
+export function ChevronRightIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className} width="2.4">
+            <path d="m9 18 6-6-6-6" />
+        </Stroke>
+    );
+}
+
+/** A left arrow: back to the page above. */
+export function ArrowLeftIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+        </Stroke>
+    );
+}
+
+/** Two sheets: copy, duplicate (the team builder's Duplicate until S14.5a). */
+export function CopyIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </Stroke>
+    );
+}
+
+/** A tick in a circle: verified, linked. */
+export function CheckCircleIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+            <path d="M22 4 12 14.01l-3-3" />
+        </Stroke>
+    );
+}
+
+/** A camera: change a picture. */
+export function CameraIcon({ className }: IconProps) {
+    return (
+        <Stroke className={className}>
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+        </Stroke>
+    );
+}

@@ -1,0 +1,214 @@
+/*
+ * The action card (S14.5a): profile.html `.featCard` (variant feature) and `.setCard` (variant setting), with the
+ * mockup's Discord and danger tones and the gold icon well of the title card.
+ */
+
+.card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: 22px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
+    background: var(--bg-card);
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    appearance: none;
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        transform var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+
+    &[data-interactive] {
+        cursor: pointer;
+    }
+
+    &[data-variant="feature"][data-interactive]:hover {
+        border-color: rgba(126, 112, 224, 0.45);
+        background: var(--bg-elevated);
+    }
+
+    &[data-variant="setting"] {
+        gap: 14px;
+        padding: 18px 20px;
+    }
+
+    &[data-variant="setting"][data-interactive]:hover {
+        border-color: var(--border-strong);
+        background: var(--bg-elevated);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .card[data-variant="feature"][data-interactive]:hover {
+        transform: translateY(-2px);
+    }
+
+    .card[data-interactive]:active {
+        transform: translateY(1px);
+    }
+}
+
+.icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+
+    & svg {
+        inline-size: 22px;
+        block-size: 22px;
+    }
+
+    [data-variant="feature"] & {
+        inline-size: 52px;
+        block-size: 52px;
+        overflow: hidden;
+        border: 1px solid var(--border-subtle);
+        border-radius: 50%;
+        background: var(--bg-elevated);
+        transition:
+            color var(--duration-fast) var(--ease-out),
+            border-color var(--duration-fast) var(--ease-out);
+
+        & svg {
+            inline-size: 24px;
+            block-size: 24px;
+        }
+    }
+
+    [data-variant="feature"][data-interactive]:hover & {
+        border-color: rgba(126, 112, 224, 0.4);
+        color: var(--color-iris-hover);
+    }
+
+    [data-tone="gold"] & {
+        border-color: rgba(201, 169, 97, 0.35);
+        color: var(--color-prestige);
+    }
+
+    [data-tone="gold"][data-interactive]:hover & {
+        border-color: rgba(201, 169, 97, 0.5);
+        color: var(--color-prestige-hover);
+    }
+
+    [data-tone="discord"] & {
+        color: #7d86f2;
+    }
+}
+
+.body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-inline-size: 0;
+
+    [data-variant="setting"] & {
+        gap: 2px;
+    }
+}
+
+.label {
+    color: var(--text-muted);
+    font-family: var(--font-primary);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+
+    [data-variant="setting"] & {
+        font-size: 10px;
+        letter-spacing: 0.12em;
+    }
+}
+
+.value {
+    overflow: hidden;
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    [data-variant="setting"] & {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0;
+    }
+
+    [data-tone="ok"] &,
+    [data-positive] & {
+        color: var(--color-success);
+    }
+}
+
+.hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-block-start: 3px;
+    color: var(--color-iris-hover);
+    font-family: var(--font-primary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+
+    [data-interactive]:hover & {
+        color: var(--color-iris);
+    }
+
+    :not([data-interactive]) > .body > & {
+        color: var(--text-muted);
+    }
+}
+
+.end {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--text-muted);
+
+    & svg {
+        inline-size: 18px;
+        block-size: 18px;
+    }
+
+    [data-tone="ok"] &,
+    [data-positive] & {
+        color: var(--color-success);
+    }
+}
+
+/* The mockup's Discord accent and danger variant. */
+.card[data-tone="discord"][data-interactive]:hover {
+    border-color: rgba(88, 101, 242, 0.5);
+}
+
+.card[data-tone="danger"] {
+    border-color: rgba(216, 90, 90, 0.28);
+
+    & .icon,
+    & .label,
+    & .value,
+    & .end {
+        color: var(--color-error);
+    }
+
+    &[data-interactive]:hover {
+        border-color: rgba(216, 90, 90, 0.6);
+        background: rgba(216, 90, 90, 0.06);
+    }
+}
+
+@media (forced-colors: active) {
+    .card {
+        border-color: CanvasText;
+    }
+}

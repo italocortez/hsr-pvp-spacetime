@@ -74,12 +74,15 @@ describe('which screens render inside the shell', () => {
         ['/admin', ADMIN],
     ])('%s: one main, one h1, the named Primary nav, a banner header', async (path, auth) => {
         renderWithRouter(path, auth);
+        // S14.5a: /profile is the profile page, its h1 the viewer's display name (was the standby block).
         expect(await headline()).toHaveTextContent(
             path === '/'
                 ? 'IPC Battlegrounds'
                 : path === '/lobby/123'
                   ? 'Opening the lobby.'
-                  : 'Module offline.',
+                  : path === '/profile'
+                    ? 'Trailblazer'
+                    : 'Module offline.',
         );
         expect(screen.getAllByRole('main')).toHaveLength(1);
         expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
