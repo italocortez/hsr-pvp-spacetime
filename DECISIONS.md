@@ -2466,3 +2466,41 @@ The product and architecture decisions of `hsr-pvp-spacetime`, one entry per dec
   4. On first show the lines draw in and the bars and columns grow, once; nothing moves under reduced motion (L7 option A).
 - **Why:** user, 2026-11-18, on the options shown at `/dev/charts` and `tmp/pw/s14-5d1/compare.html`: "keep the ockup colours"; "lets keep the mockup coors"; "agree with the smooth curves, lets go A"; "lets go with A here as well". The orchestrator had recommended the team builder's mode colours for 1 and 2.
 - **Where implemented:** the options exist as switches in the dev demo; the stats view takes these four (S14.5d2).
+
+### A233 — Profile review rulings, group by group
+
+- **Date:** 2026-11-26 · **Status:** decided; not built (the profile page as built predates these)
+- **Decision:**
+  - **Profile home and the bar**
+    1. A guest cannot sign out while in a lobby: sign-out is refused until they leave it.
+    2. Leaving a name field with the Tab key saves, like a click elsewhere.
+    3. Account actions live only under the avatar chip. On phones the chip is the avatar picture alone, without the username beside it. Orchestrator's reading: a guest's chip on a phone also drops the "Guest" label.
+    4. The corrected rating sentence stays ("Older DPS characters lose the most weight, then supports, then sustains.").
+    5. `web/src/pages/profile/profileVariants.ts` is deleted (done).
+  - **Roster**
+    6. The backend tells the page exactly which game account a lobby has locked, and the page marks that account (replaces A231 item 13's general notice).
+    7. Deleting a game account uses a dialog.
+    8. On phones the account chips are one row that scrolls sideways.
+    9. The account name is an always-open field. Orchestrator: it saves on Enter or a click elsewhere.
+    10. The character card is the mockup's row card.
+    11. The save state is a text line, and unsent changes are sent at once when the user leaves the page.
+    12. Adding a UID the user already has is refused by the backend as well.
+    13. "Copy roster to": out of the shown account into one the user picks. Orchestrator: the confirmation's numbers describe the account copied into.
+    14. Renaming a game account has no hourly limit.
+    15. No "Leave page?" prompt on closing the tab.
+  - **Stats and titles**
+    16. Under the Mode filter the tiles stay as built (the Global tile follows the filter).
+    17. An unplayed mode counts at the starting rating in the Global rating.
+    18. The titles list is one list, earned first.
+    19. No Equip or Unequip buttons on any screen: the card of an earned title is the control. A press equips it, a press on the equipped card takes it off; the equipped card shows its state through its look and a short animation. The user does not require a screen reader treatment for this part.
+    20. In the opened player card the name stays above the portrait.
+    21. A player's full list of titles becomes private: the player sees their own, others see only the worn title. Staff keep access (orchestrator).
+  - **Backend and tests**
+    22. The old `view_user_by_username` is removed with the next publish that disconnects clients.
+    23. An account waiting to be deleted counts as "taken".
+    24. The flawed login test is fixed without weakening what it tests.
+    25. Promoting a user to Admin is server only.
+    26. Banning or deleting an Admin is server only.
+  - **Confirmed choices of the orchestrator** (asked as one group, answered "fine"): the lowercase command's order; `user_` reserved; existing guests keep "Guest_" in their display name; a Discord sign-in clears a guest's display name wait; the username box lowercases while typing; undoing an unsent removal restores the eidolon level; the 15 second cap and group actions sent at once; the matchup axis fixed at 0 to 100%; not-owned cards dim only the portrait; gold stays on the team picture's pairing chips; a cancelled Discord sign-in leaves its guest account.
+- **Why:** user, 2026-11-26, answering one group at a time: "for 2.1 yes refuse until they leave. For 2.2 yes keep. ... For 2.4, Keep. For 2.5, we can delete if not needed"; "we can accept account actions only under the avatar chip. When on mobile, we can just keep the character chip on the navbar instead of also printing the username"; "For 3.1 lets do B. For 3.2 use a dialog. For 3.3, would prefer one scrollablo row so B. For 3.4, lets go with B. For 3.5 lets go with A. For 3.6 we can do your text line but also meke sure that we try to save inmediadtly if they leave the page. For 3.7, yes. For 3.8, Copy roster To (B). For 3.9, leave. For 3.10, A."; "for 4.1, do A. For 4.2, A. For 4.3, A. For 4.4, make clicking again the equipped button unequip the title, so we have one less button, make the \"equipped\" button seem like it can be pressed again. For 4.5, A. For 4.6, B."; "in mobile, if you are already equipping a title, make the card that hols the title tell us that is equppied based on animation/UI. It doesnt need another equip button - therefore if we press it again it will unequip it."; "For group 4, then yeah lets make them behave the same, i dont care about the screen reader on this part specifically. For group 5: For 5.1 do B, For 5.2 is Yes, For 5.3, try to fix the test without compromising what it intents to test, For 5.4, server only, For 5.5, server only"; "fine".
+- **Where implemented:** not yet. Item 5 done. Items 6, 12, 21, 22, 25, 26 need a backend step; 21 and 22 change or remove live pieces, so that publish disconnects clients once (A223).
