@@ -28,7 +28,7 @@ import { RosterCharacterGrid } from './RosterCharacterGrid';
 import { gridCharacters } from './rosterGridModel';
 import { ROSTER_TEXT as TEXT } from './rosterText';
 import { useMyProfile } from './useProfileData';
-import { useRosterEditing } from './useRosterEditing';
+import { copyUnsavedText, useRosterEditing } from './useRosterEditing';
 
 /*
  * `/profile/roster` (S14.5b2, S14.5b3): the sub-view's bar, the game accounts panel and the character grid. The rows
@@ -40,7 +40,7 @@ import { useRosterEditing } from './useRosterEditing';
  * S14.5w (A233 item 6): the route's one subscription of its own is `view_my_locked_accounts` (`useAccountLocks`, for
  * a verified viewer, dropped on leaving): once it answers, the locked account is marked and the controls the module
  * would refuse are held back up front; until then, or when it fails (not on the live database before the publish),
- * the panel keeps the general lobby notice.
+ * the panel keeps the general lobby notice (fix pass L2: not in the first LOCKS_WAIT_MS while the answer is awaited).
  *
  * Each account action is one reducer call (`RosterReducersLike`): create, rename (the privacy flags sent back
  * unchanged, A226 R5), set active, delete, copy (`mode: 'copy'` only, A231 item 15; out of the shown account into the
@@ -87,7 +87,8 @@ export function RosterView() {
         () => (current ? { id: current.id, code: current.joinCode } : undefined),
         [current],
     );
-    // A233 item 6: which account is locked (undefined until the view answers; the panel then keeps the notice).
+    // A233 item 6: which account is locked (undefined until the view answers; the panel then keeps the notice, held
+    // back while the first answer is awaited for a short time: fix pass, review L2).
     const locks = useAccountLocks(profile !== undefined && !isGuest);
 
     // The leave guard: an open changed name saves, and unsent character edits are sent, before an in-app navigation
@@ -159,7 +160,7 @@ export function RosterView() {
             // sent now (no connection, too quick, a server failure), nothing is copied and the dialog says so (fix S3).
             copy: async (source, target) => {
                 const sent = await queue.flushAndWait([source.id, target.id], COPY_WAIT_MS);
-                if (!sent) return TEXT.copyUnsaved;
+                if (!sent) return copyUnsavedText(queue.getState(), source, target);
                 return run(() => copy(source, target));
             },
         };
@@ -178,7 +179,8 @@ export function RosterView() {
                 accounts={editing.accounts}
                 ratingConfig={frame.ratingConfig}
                 lobby={lobby}
-                locks={locks}
+                locks={locks.locks}
+                locksPending={locks.pending}
                 actions={actions}
                 onLinkDiscord={(trigger) => openSignInDialog(trigger)}
                 renameFlushRef={renameFlush}

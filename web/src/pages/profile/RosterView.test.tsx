@@ -18,7 +18,7 @@ import {
 } from '@/stdb/referenceSet';
 import { resetRosterEditQueueForTests } from '@/stdb/rosterEditQueue';
 import type { RosterReducersLike } from '@/stdb/types';
-import { MY_LOCKED_ACCOUNTS_QUERY } from '@/stdb/useAccountLocks';
+import { LOCKS_WAIT_MS, MY_LOCKED_ACCOUNTS_QUERY } from '@/stdb/useAccountLocks';
 import { CHARACTERS } from '@/test/costFixtures';
 import { MockTable, profileRow } from '@/test/mockConnection';
 import { signInConnection } from '@/test/mockSignIn';
@@ -969,6 +969,80 @@ describe('/profile/roster: the character grid', () => {
         expect(upsertOrder).toBeLessThan(copyOrder);
     });
 
+    // T-S14.5w fix pass (review test gap 4): the target's edits on their way are waited for before migrate_roster.
+    it('copy waits for the target’s edits on their way, then migrate_roster (call order)', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        const flight = deferred();
+        reducers.batchUpsertCharacters.mockImplementationOnce(() => flight.promise);
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        await screen.findByRole('list', { name: 'Characters of Alt' });
+        await user.click(screen.getByRole('button', { name: 'Raise Clara’s eidolon' }));
+        // Showing Main again sends Alt's edit at once; it stays on its way.
+        await user.click(screen.getByRole('radio', { name: /Main/ }));
+        await waitFor(() =>
+            expect(reducers.batchUpsertCharacters).toHaveBeenCalledWith({
+                hsrAccountId: 2,
+                charactersJson: upsertJson([['clara', 3]]),
+            }),
+        );
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        expect(within(dialog).getByRole('combobox', { name: 'Copy to' })).toHaveValue('2');
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        expect(reducers.migrateRoster).not.toHaveBeenCalled();
+        await act(async () => flight.resolve());
+        await waitFor(() =>
+            expect(reducers.migrateRoster).toHaveBeenCalledWith({
+                sourceAccountId: 1,
+                targetAccountId: 2,
+                mode: 'copy',
+            }),
+        );
+        const upsertOrder = reducers.batchUpsertCharacters.mock.invocationCallOrder[0] as number;
+        const copyOrder = reducers.migrateRoster.mock.invocationCallOrder[0] as number;
+        expect(upsertOrder).toBeLessThan(copyOrder);
+    });
+
+    // T-S14.5w fix pass (review L6, test gap 4): the target's edits held back: the sentence names the target.
+    it('copy: the target’s edits held back by a server failure: nothing is copied and the sentence names the target', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        reducers.batchUpsertCharacters.mockRejectedValue(new InternalError('out of energy'));
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        await screen.findByRole('list', { name: 'Characters of Alt' });
+        await user.click(screen.getByRole('button', { name: 'Raise Clara’s eidolon' }));
+        await user.click(screen.getByRole('radio', { name: /Main/ }));
+        await waitFor(() => expect(reducers.batchUpsertCharacters).toHaveBeenCalledTimes(1));
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        expect(
+            await within(dialog).findByText(
+                'Your latest character changes are not saved yet, so nothing was copied: Alt has changes waiting. Pick Alt above and try again once the line above its characters says “Saved”.',
+            ),
+        ).toBeInTheDocument();
+        expect(reducers.migrateRoster).not.toHaveBeenCalled();
+    });
+
+    // T-S14.5w fix pass (review test gap 3, route level): a changed name is saved to the account being left.
+    it('showing another account with a changed name saves it to the account left, never to the next one', async () => {
+        const user = userEvent.setup();
+        const { reducers } = await gridSetup();
+        const field = within(detailsOf('Main')).getByRole('textbox', { name: 'Account name' });
+        await user.type(field, ' EU');
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        await waitFor(() =>
+            expect(reducers.updateHsrAccount).toHaveBeenCalledWith(
+                expect.objectContaining({ hsrAccountId: 1, displayLabel: 'Main EU' }),
+            ),
+        );
+        expect(reducers.updateHsrAccount).toHaveBeenCalledTimes(1);
+        expect(within(detailsOf('Alt')).getByRole('textbox', { name: 'Account name' })).toHaveValue(
+            'Alt',
+        );
+    });
+
     it('too quickly: the edits stay and the line says when it tries again', async () => {
         const user = userEvent.setup();
         const { reducers } = await gridSetup();
@@ -1135,13 +1209,13 @@ const lobbyLock = (hsrAccountId: number, joinCode = 'K7QX2') =>
         tournamentId: undefined,
         tournamentName: undefined,
     }) as MyLockedAccountRow;
-const tournamentLock = (hsrAccountId: number, name = 'Spring Cup') =>
+const tournamentLock = (hsrAccountId: number, name = 'Spring Cup', tournamentId = 4) =>
     ({
         hsrAccountId,
         kind: { tag: 'Tournament' },
         lobbyId: undefined,
         joinCode: undefined,
-        tournamentId: 4,
+        tournamentId,
         tournamentName: name,
     }) as MyLockedAccountRow;
 
@@ -1307,10 +1381,18 @@ describe('/profile/roster: the locked accounts (T-S14.5w)', () => {
         await waitFor(() => expect(reducers.batchUpsertCharacters).toHaveBeenCalledTimes(1));
     });
 
-    it('until the view answers, and when it fails (not published yet), the general notice stands in', async () => {
+    // T-S14.5w fix pass (review L2, forced): the notice no longer shows at once while the view is awaited; it waits
+    // LOCKS_WAIT_MS (no flash before the lock note), and shows at once when the view fails.
+    it('until the view answers (after a short wait), and when it fails (not published yet), the general notice stands in', async () => {
         const { conn } = lockSetup([lobbyLock(1)]);
         await lockApplied(conn, false);
-        expect(screen.getByText(/You are in lobby K7QX2\./)).toBeInTheDocument();
+        expect(screen.queryByText(/You are in lobby K7QX2\./)).toBeNull();
+        expect(screen.queryByText('In lobby K7QX2')).toBeNull();
+        expect(
+            await screen.findByText(/You are in lobby K7QX2\./, undefined, {
+                timeout: LOCKS_WAIT_MS + 1000,
+            }),
+        ).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Delete account' })).not.toHaveAttribute(
             'aria-disabled',
         );
@@ -1322,6 +1404,33 @@ describe('/profile/roster: the locked accounts (T-S14.5w)', () => {
         expect(screen.getByText(/You are in lobby K7QX2\./)).toBeInTheDocument();
         expect(screen.queryByText('In lobby K7QX2')).toBeNull();
         expect(screen.getByRole('radio', { name: /Main/ })).not.toHaveAccessibleName(/Locked/);
+    });
+
+    // T-S14.5w fix pass (review L2): the view's answer within the wait shows the lock note with no notice before it.
+    it('the view answers within the wait: the lock note, and the general notice never showed', async () => {
+        const { conn } = lockSetup([lobbyLock(1)]);
+        await lockApplied(conn, false);
+        expect(screen.queryByText(/You are in lobby K7QX2\./)).toBeNull();
+        act(() => conn.apply(MY_LOCKED_ACCOUNTS_QUERY));
+        expect(await within(detailsOf('Main')).findByText('In lobby K7QX2')).toBeInTheDocument();
+        expect(screen.queryByText(/You are in lobby K7QX2\./)).toBeNull();
+    });
+
+    // T-S14.5w fix pass (review L1, test gap 6): a failed subscription, then a good replay (a reconnect): the marks
+    // come back in the same visit.
+    it('a failure, then a good replay: the lock marks come back and the notice goes', async () => {
+        const { conn } = lockSetup([lobbyLock(1)]);
+        await lockApplied(conn, false);
+        const sub = conn.live().find((s) => s.query === MY_LOCKED_ACCOUNTS_QUERY);
+        act(() => sub?.fail('replay refused'));
+        expect(await screen.findByText(/You are in lobby K7QX2\./)).toBeInTheDocument();
+        act(() => sub?.apply());
+        expect(await within(detailsOf('Main')).findByText('In lobby K7QX2')).toBeInTheDocument();
+        expect(screen.queryByText(/You are in lobby K7QX2\./)).toBeNull();
+        expect(screen.getByRole('button', { name: 'Delete account' })).toHaveAttribute(
+            'aria-disabled',
+            'true',
+        );
     });
 
     it('the lock ends: the marks go and the actions come back', async () => {
@@ -1353,6 +1462,110 @@ describe('/profile/roster: the locked accounts (T-S14.5w)', () => {
         expect(within(dialog).getByRole('option', { name: /Alt.*in lobby K7QX2/ })).toBeDisabled();
         expect(within(dialog).getByRole('combobox', { name: 'Copy to' })).toHaveValue('3');
         await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        await waitFor(() =>
+            expect(reducers.migrateRoster).toHaveBeenCalledWith({
+                sourceAccountId: 1,
+                targetAccountId: 3,
+                mode: 'copy',
+            }),
+        );
+    });
+
+    // T-S14.5w fix pass (review M1, test gap 1): two tournament locks on one account, two notes with their own ids.
+    it('two tournaments lock one account: two notes, unique ids, Delete described by the first; no duplicate key', async () => {
+        const errors = vi.spyOn(console, 'error');
+        const { conn } = lockSetup([
+            tournamentLock(1, 'Spring Cup', 4),
+            tournamentLock(1, 'Autumn Cup', 5),
+        ]);
+        await lockApplied(conn);
+        const main = detailsOf('Main');
+        expect(within(main).getByText('Registered in tournament Autumn Cup')).toBeInTheDocument();
+        expect(within(main).getByText('Registered in tournament Spring Cup')).toBeInTheDocument();
+        const ids = [...main.querySelectorAll('[id]')].map((el) => el.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        const remove = within(main).getByRole('button', { name: 'Delete account' });
+        expect(remove).toHaveAccessibleDescription(/Registered in tournament Autumn Cup/);
+        expect(remove).not.toHaveAccessibleDescription(/Spring Cup/);
+        expect(errors.mock.calls.some((args) => String(args[0]).includes('same key'))).toBe(false);
+        errors.mockRestore();
+    });
+
+    // T-S14.5w fix pass (review L3): the lobby lock's line on the active account says what applies there.
+    it('the lobby lock’s line: the active account cannot be switched away from; another account cannot be made active', async () => {
+        const user = userEvent.setup();
+        const active = lockSetup([lobbyLock(1)]);
+        await lockApplied(active.conn);
+        const main = detailsOf('Main');
+        expect(
+            within(main).getByText(
+                'While you are in it, you can’t switch your active account away from this one, this account can’t be deleted or copied to or from, and its characters can’t be changed.',
+            ),
+        ).toBeInTheDocument();
+        expect(within(main).queryByText(/can’t be made active/)).toBeNull();
+        active.unmount();
+
+        const other = lockSetup([lobbyLock(2)]);
+        await lockApplied(other.conn);
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        expect(
+            within(detailsOf('Alt')).getByText(
+                'While you are in it, this account can’t be made active, deleted or copied to or from, and its characters can’t be changed.',
+            ),
+        ).toBeInTheDocument();
+    });
+
+    // T-S14.5w fix pass (review L5a, test gap 5): opened with every target locked, a lock that ends offers the target.
+    it('copy dialog: every target locked at opening, then the lock ends: the account is chosen and the copy goes', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers, viewMyLockedAccounts } = lockSetup([lobbyLock(2)]);
+        await lockApplied(conn);
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        expect(
+            within(dialog).getByText(
+                'Every other account is in a lobby right now, so there is no account to copy into. Leave the lobby first.',
+            ),
+        ).toBeInTheDocument();
+        act(() => viewMyLockedAccounts.delete(viewMyLockedAccounts.rows[0] as MyLockedAccountRow));
+        await waitFor(() =>
+            expect(within(dialog).getByRole('combobox', { name: 'Copy to' })).toHaveValue('2'),
+        );
+        const confirm = within(dialog).getByRole('button', { name: 'Copy roster' });
+        expect(confirm).not.toHaveAttribute('aria-disabled');
+        expect(within(dialog).getByText(/^This adds .* to Alt/)).toBeInTheDocument();
+        await user.click(confirm);
+        await waitFor(() =>
+            expect(reducers.migrateRoster).toHaveBeenCalledWith({
+                sourceAccountId: 1,
+                targetAccountId: 2,
+                mode: 'copy',
+            }),
+        );
+    });
+
+    // T-S14.5w fix pass (review L5b, test gap 5): the chosen account becomes locked while the dialog is open.
+    it('copy dialog: the chosen account becomes locked while open: held back with the reason, another can be picked', async () => {
+        const user = userEvent.setup();
+        const THIRD = row({ accountId: 3, displayLabel: 'Third', uid: '612345678' }, 'seele', 1);
+        const { conn, reducers, viewMyLockedAccounts } = lockSetup([], [...GRID_ROWS, THIRD]);
+        await lockApplied(conn);
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        expect(within(dialog).getByRole('combobox', { name: 'Copy to' })).toHaveValue('2');
+        act(() => viewMyLockedAccounts.insert(lobbyLock(2)));
+        expect(
+            await within(dialog).findByText(
+                'Alt is in lobby K7QX2 now, so nothing can be copied into it. Pick another account, or leave the lobby first.',
+            ),
+        ).toBeInTheDocument();
+        const confirm = within(dialog).getByRole('button', { name: 'Copy roster' });
+        expect(confirm).toHaveAttribute('aria-disabled', 'true');
+        await user.click(confirm);
+        expect(reducers.migrateRoster).not.toHaveBeenCalled();
+        await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Copy to' }), '3');
+        expect(within(dialog).getByText(/^This adds .* to Third/)).toBeInTheDocument();
+        await user.click(confirm);
         await waitFor(() =>
             expect(reducers.migrateRoster).toHaveBeenCalledWith({
                 sourceAccountId: 1,

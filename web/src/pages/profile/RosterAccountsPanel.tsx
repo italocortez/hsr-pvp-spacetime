@@ -65,7 +65,9 @@ import { ROSTER_TEXT as TEXT } from './rosterText';
  *   them): set as active or switching away, delete, copy to or from, and the character grid (the caller's `grid` gets
  *   the lobby lock). Until it answers (not published yet, or its subscription failed), the general lobby notice of A231
  *   item 13 stands in (`lobby`: Layer 0's `view_my_lobbies`, the row `noticeLobbyOf` picks), worded to be true
- *   whether or not an account is selected there; the module's refusal still shows on an attempt either way.
+ *   whether or not an account is selected there; the module's refusal still shows on an attempt either way. While the
+ *   first answer is awaited for a short time (`locksPending`, fix pass L2) neither shows, so the notice never flashes
+ *   before the lock note. Each lock's note has its own id (the lobby's or tournament's id; fix pass M1).
  * - The delete and copy dialogs act on the account they were opened for (`subject`); if it leaves the list meanwhile
  *   they close and say so. After a deletion focus goes to the shown account's chip (`fallbackFocus`).
  * - States: loading, failed, guest (Link Discord), no accounts (an inviting empty card with the create action).
@@ -96,6 +98,7 @@ export function RosterAccountsPanel({
     ratingConfig,
     lobby,
     locks,
+    locksPending = false,
     actions,
     onLinkDiscord,
     renameFlushRef,
@@ -110,6 +113,8 @@ export function RosterAccountsPanel({
     lobby: RosterLobby | undefined;
     /** The locked accounts (`view_my_locked_accounts`); undefined until that view answers. */
     locks?: AccountLocks;
+    /** The locks' first answer is still awaited, for a short time (`useAccountLocks`): the fallback notice waits. */
+    locksPending?: boolean;
     actions: RosterActions;
     onLinkDiscord: (trigger: HTMLElement | null) => void;
     /** The page's leave guard reads the name field's flush here. */
@@ -337,7 +342,7 @@ export function RosterAccountsPanel({
     // One tree for both forms, so the status line and the create dialog stay mounted when the first account arrives.
     return (
         <div className={styles.panel}>
-            {lobby && shown && locks === undefined && (
+            {lobby && shown && locks === undefined && !locksPending && (
                 <p className={styles.notice} role="note">
                     <ExclamationIcon className={styles.noticeIcon} />
                     <span>
@@ -504,7 +509,13 @@ function AccountDetails({
     // What the module would refuse here (nothing while the locks are not known).
     const own = locks ? locksOf(locks, account.id) : [];
     const refusals = locks ? refusalsOf(locks, account, active?.id) : undefined;
-    const lockId = (lock: AccountLock) => `${id}-lock-${lock.kind}`;
+    // One id per lock (fix pass M1): an account can hold two locks of one kind (two tournaments, or two lobbies awaiting
+    // a result), so the lobby's or tournament's id is part of it; the lock's place in the list stands in when it is
+    // unknown (the "i" keeps it apart from a real id).
+    const lockId = (lock: AccountLock) => {
+        const key = lock.kind === 'lobby' ? lock.lobbyId : lock.tournamentId;
+        return `${id}-lock-${lock.kind}-${key ?? `i${own.indexOf(lock)}`}`;
+    };
     const setActiveLock = refusals?.setActive;
     const setActiveBy =
         setActiveLock === undefined
@@ -584,9 +595,11 @@ function AccountDetails({
                             }
                             action={<LockLink lock={lock} />}
                             detail={
-                                lock.kind === 'lobby'
-                                    ? TEXT.lockLobbyDetail
-                                    : TEXT.lockTournamentDetail
+                                lock.kind === 'tournament'
+                                    ? TEXT.lockTournamentDetail
+                                    : account.isActive
+                                      ? TEXT.lockLobbyDetailActive
+                                      : TEXT.lockLobbyDetail
                             }
                         />
                     ))}

@@ -11,8 +11,10 @@ import { ROSTER_TEXT as TEXT } from './rosterText';
  * keeps), read from the same rows the module will copy. A source with no characters leaves nothing to send.
  *
  * An account a lobby locks (`locked`, from `view_my_locked_accounts`) is listed but not offered (a disabled option
- * that says why); if none is left, the dialog says so. The module's refusals (an account selected in a lobby, the rate
- * limit) show in the dialog's error region.
+ * that says why); if none is left, the dialog says so. While it is open (fix pass, review L5): a lock that ends when
+ * nothing could be chosen chooses the first account offered; a lock that starts on the chosen account holds the button
+ * back and says why (the choice stays; another can be picked). The module's refusals (an account selected in a lobby,
+ * the rate limit) show in the dialog's error region.
  */
 
 export function CopyRosterDialog({
@@ -60,6 +62,13 @@ export function CopyRosterDialog({
         setError(null);
     }, [open]);
 
+    // Fix pass (review L5a): opened with every target locked, nothing was chosen; once a lock ends, the first account
+    // offered is chosen (the select shows it, so the choice must be it too). A chosen account is never replaced.
+    const firstOffered = offered[0]?.id;
+    if (open && !busy && targetId === undefined && firstOffered !== undefined) {
+        setTargetId(firstOffered);
+    }
+
     // No fall-back to another account: a chosen one that is gone leaves nothing to send until the caller closes.
     const target = targets.find((t) => t.id === targetId);
     if (target) chosen.current = target;
@@ -83,13 +92,17 @@ export function CopyRosterDialog({
         if (result !== null) setError(result);
     };
 
+    // Fix pass (review L5b): a chosen account that a lobby locks meanwhile says why the button is held back.
+    const isOutcome = !empty && offered.length > 0 && !targetLocked && !!target && !!outcome;
     const note = empty
         ? TEXT.copyEmpty(source.label)
         : offered.length === 0
           ? TEXT.copyNoTarget
-          : target && outcome && !targetLocked
-            ? TEXT.copyOutcome(outcome.adds, outcome.changes, outcome.keeps, target.label)
-            : null;
+          : target && targetLocked
+            ? TEXT.copyChosenLocked(target.label, locked?.get(target.id))
+            : target && outcome
+              ? TEXT.copyOutcome(outcome.adds, outcome.changes, outcome.keeps, target.label)
+              : null;
 
     return (
         <Dialog
@@ -156,7 +169,7 @@ export function CopyRosterDialog({
                 <p>{TEXT.copyRule(source.label)}</p>
             </div>
             <p id={`${id}-outcome`} className={styles.note} aria-live="polite">
-                {note && !empty && offered.length > 0 ? <strong>{note}</strong> : note}
+                {isOutcome ? <strong>{note}</strong> : note}
             </p>
         </Dialog>
     );

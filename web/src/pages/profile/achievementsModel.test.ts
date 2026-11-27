@@ -5,11 +5,13 @@ import {
     countEarned,
     filterItems,
     formatEarnedDate,
-    groupByRarity,
     MY_ACHIEVEMENTS_QUERY,
 } from './achievementsModel';
 
-/* T-S14.5e: the achievements view's model: the join, the mockup's order, the filter, the groups, the query text. */
+/*
+ * T-S14.5e: the achievements view's model: the join, the mockup's order, the filter, the query text. T-S14.5w fix pass
+ * (A233 item 18): the rarity groups' case went with `groupByRarity` (one titles list).
+ */
 
 function achievement(
     id: number,
@@ -66,7 +68,7 @@ describe('achievementItems', () => {
     });
 });
 
-describe('filter and groups', () => {
+describe('filter', () => {
     const items = achievementItems(DEFS, [award(1, 1), award(3, 2)]);
 
     it('All, Earned and Locked', () => {
@@ -74,11 +76,6 @@ describe('filter and groups', () => {
         expect(filterItems(items, 'earned').map((i) => i.id)).toEqual([3, 1]);
         expect(filterItems(items, 'locked').map((i) => i.id)).toEqual([4, 2, 5]);
         expect(countEarned(items)).toBe(2);
-    });
-
-    it('groups by rarity, rarest first, leaving out empty groups', () => {
-        const groups = groupByRarity(filterItems(items, 'earned'));
-        expect(groups.map((g) => g.rarity)).toEqual(['Legendary', 'Rare']);
     });
 });
 

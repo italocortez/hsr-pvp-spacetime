@@ -15,6 +15,13 @@ export const ADMIN_BAN_FROM_APP_TEXT = 'An Admin cannot be banned from the app.'
  */
 export const ADMIN_DELETE_FROM_APP_TEXT = 'An Admin cannot be deleted from the app.';
 
+/**
+ * S14.5w fix pass (review-v L1): server_set_role, the one path that grants Admin, refuses an account pending deletion
+ * (`deletedAt` set), so its deletion job cannot remove a freshly promoted Admin.
+ */
+export const ROLE_PENDING_DELETION_TEXT =
+    'This account is pending deletion, so its role cannot be changed.';
+
 /** True for an Admin and for the SYSTEM user (whose role is Admin; checked by name too, as everywhere else). */
 export function isProtectedAdmin(user: any): boolean {
     return user.username === 'SYSTEM' || isRoleAtLeast(user.role, 'Admin');

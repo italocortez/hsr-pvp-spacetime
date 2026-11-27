@@ -5,12 +5,14 @@
 //
 // T-suspension-s1: admin_update_user refuses a role change whose target is another Admin; an Admin's own role change
 // and every non-role edit of an Admin stay as before; server_set_role still changes an Admin's role (not SYSTEM's).
-// mod_promote_to_host / mod_demote_from_host already refuse any target that is not User / TournamentHost. Everything
-// runs in the in-memory datastore; nothing reaches maincloud.
+// mod_promote_to_host / mod_demote_from_host already refuse any target that is not User / TournamentHost. T-S14.5w
+// fix pass (review-v L1): server_set_role refuses an account pending deletion. Everything runs in the in-memory
+// datastore; nothing reaches maincloud.
 import { describe, expect, it } from 'vitest';
+import { ROLE_PENDING_DELETION_TEXT } from '@module/helpers/identity/adminProtection';
 import { ADMIN_PROMOTION_SERVER_ONLY_TEXT, ADMIN_ROLE_SERVER_ONLY_TEXT } from '@module/reducers/admin/admin';
-import { M, guest, newHarness, rejection, tx, type Actor, type Harness } from '../fixtures/harness';
-import { admin, host, moderator, verified } from '../fixtures/identity';
+import { M, guest, newHarness, rejection, snap, tx, type Actor, type Harness } from '../fixtures/harness';
+import { admin, fireDeletionJob, host, jobsFor, moderator, providerOf, verified } from '../fixtures/identity';
 
 const userOf = (test: Harness, a: Actor) => test.db.User.id.find(a.userId)!;
 const update = (userId: number, displayName: string, username: string, roleTag: string) =>
@@ -115,6 +117,44 @@ describe('A233 item 25: nobody is made an Admin from the app; the server does it
         const o = userOf(test, other);
         tx(test, boss, update(other.userId, 'Still An Admin', o.username, 'Admin'));
         expect(userOf(test, other)).toMatchObject({ displayName: 'Still An Admin', role: { tag: 'Admin' } });
+    });
+
+    // T-S14.5w fix pass (review-v L1): the server's one path to the Admin role refuses an account pending deletion, so
+    // the deletion job that follows never removes a freshly promoted Admin.
+    it.each([
+        ['an admin deletion', (test: Harness, boss: Actor, target: Actor) =>
+            tx(test, boss, (ctx) => M.admin_delete_row(ctx, { tableName: 'User', primaryKeyJson: String(target.userId) }))],
+        ['a ban', (test: Harness, boss: Actor, target: Actor) => {
+            // Read before the transaction: the test's own table reads do not run inside a reducer's.
+            const providerId = providerOf(test, target)!;
+            tx(test, boss, (ctx) => M.admin_ban_user(ctx, { banTypeTag: 'DiscordId', providerId, reason: 'abuse' }));
+        }],
+    ] as const)('server_set_role refuses an account pending deletion after %s, by name and by id; nothing is written and the job still deletes it', (_case, pend) => {
+        const test = newHarness();
+        const boss = admin(test, 'boss');
+        const target = moderator(test, 'doomed');
+        pend(test, boss, target);
+        const before = snap(userOf(test, target));
+        expect(userOf(test, target).deletedAt).toBeDefined();
+        for (const ref of [userOf(test, target).username, `id:${target.userId}`]) {
+            for (const roleTag of ['Admin', 'Moderator', 'User']) {
+                expect(rejection(test, 'internal', (ctx) => M.server_set_role(ctx, { username: ref, roleTag })), `${ref} ${roleTag}`)
+                    .toBe(ROLE_PENDING_DELETION_TEXT);
+            }
+        }
+        expect(snap(userOf(test, target))).toBe(before);
+        expect(jobsFor(test, target.userId)).toHaveLength(1);
+        fireDeletionJob(test, target.userId);
+        expect(test.db.User.id.find(target.userId)).toBeFalsy();
+    });
+
+    it('an account not pending deletion is still promoted by the server; SYSTEM keeps its own refusal first', () => {
+        const test = newHarness();
+        const target = verified(test, 'fine');
+        tx(test, 'internal', (ctx) => M.server_set_role(ctx, { username: `id:${target.userId}`, roleTag: 'Admin' }));
+        expect(userOf(test, target).role.tag).toBe('Admin');
+        expect(rejection(test, 'internal', (ctx) => M.server_set_role(ctx, { username: 'SYSTEM', roleTag: 'Admin' })))
+            .toBe('The SYSTEM user cannot be changed.');
     });
 
     it('the tournament host path is no side door: mod_promote_to_host sets TournamentHost only, and only from User', () => {

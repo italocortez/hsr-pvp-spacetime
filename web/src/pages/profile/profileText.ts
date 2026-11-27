@@ -196,6 +196,8 @@ export const PROFILE_TEXT = {
         manual: 'Awarded by organizers',
         earned: (date: string) => `Earned ${date}`,
         locked: 'Locked',
+        // S14.5w fix pass (review M3): the quiet line under the filter that says what a press does.
+        pressHint: 'Press a title you earned to wear it. Press it again to take it off.',
         // S14.5w (A233 item 19): the card is the control, no Equip or Unequip button; the mark on the worn card, and
         // its words while a press is on its way.
         equipped: 'Equipped',

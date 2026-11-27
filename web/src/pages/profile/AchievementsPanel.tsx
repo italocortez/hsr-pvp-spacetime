@@ -1,9 +1,13 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LockIcon, MedalIcon, StarIcon } from '@/components/Icons/Icons';
 import { InfoPopover } from '@/components/InfoPopover/InfoPopover';
-import { SectionLabel } from '@/components/SectionLabel/SectionLabel';
 import { SegmentedControl } from '@/components/SegmentedControl/SegmentedControl';
-import { ToggleCard, ToggleCardControl, ToggleCardMark } from '@/components/ToggleCard/ToggleCard';
+import {
+    ToggleCard,
+    ToggleCardControl,
+    ToggleCardMark,
+    ToggleCardRing,
+} from '@/components/ToggleCard/ToggleCard';
 import { useAnnouncement } from '@/lib/useAnnouncement';
 import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './AchievementsPanel.module.css';
@@ -13,7 +17,6 @@ import {
     countEarned,
     filterItems,
     formatEarnedDate,
-    groupByRarity,
 } from './achievementsModel';
 import { PROFILE_TEXT } from './profileText';
 
@@ -31,14 +34,16 @@ const TEXT = PROFILE_TEXT.achievements;
  * Space, `aria-pressed`) whose hit area is the whole card; the "Unique" info button inside stays usable. The worn card
  * shows it by its look (the iris border with a soft glow and the "Equipped" check mark) and a short animation when it
  * changes (none under reduced motion); an earned card that is not worn has the hover and focus states and the pointer
- * of a control; a locked card has none of them, and neither has a guest's (a guest cannot wear a title). The worn title
+ * of a control, and on every screen the resting ring in the mark's place, and one quiet line under the filter says
+ * what a press does (fix pass, review M3); a locked card has none of them, and neither has a guest's (a guest cannot
+ * wear a title, and sees no line). The worn title
  * is the profile row's (`equippedId`), never a copy kept here, so the home's title card follows the same row. One call
  * at a time: while one is in flight every card is `aria-disabled` and the pressed one's mark says "Equipping…" or
  * "Removing…". The result is one polite status line under the filter: the new title, or the module's refusal. A card's
  * button stays the same element when its state turns, so focus stays on it. No more announcement than that line (the
  * user: no special screen reader treatment for this part).
  *
- * Look question L1 (S14.5e): `layout` `list` (A, the mockup's one list) or `groups` (B, a section per rarity).
+ * One list (A233 item 18: look question L1 ruled; the "groups" layout of S14.5e is gone).
  *
  * A call that never answers (review L3): the SDK rejects every pending call when it sees the connection drop
  * (`UnknownCallResultError`, `#failInFlightCalls` in SDK 2.15.0, checked), but a socket that dies without closing is
@@ -76,7 +81,6 @@ export type AchievementsPanelProps = {
     errorText: (error: unknown) => string;
     /** A guest's "Link Discord" (opens the shell's sign-in dialog). */
     onLinkDiscord?: (trigger: HTMLElement | null) => void;
-    layout?: 'list' | 'groups';
     /** The time limit on one call's answer (ANSWER_WAIT_MS; shorter in tests). */
     answerWaitMs?: number;
 };
@@ -91,7 +95,6 @@ export function AchievementsPanel({
     onEquip,
     errorText,
     onLinkDiscord,
-    layout = 'list',
     answerWaitMs = ANSWER_WAIT_MS,
 }: AchievementsPanelProps) {
     const [filter, setFilter] = useState<AchievementFilter>('all');
@@ -153,23 +156,6 @@ export function AchievementsPanel({
         return <p className={styles.note}>{TEXT.noneDefined}</p>;
     }
 
-    // Layout B puts the rows under an `h3` group label, so its row names are `h4` (review L5).
-    const rows = (list: readonly AchievementItem[]) => (
-        <ul className={styles.list}>
-            {list.map((item) => (
-                <Row
-                    key={item.id}
-                    item={item}
-                    nameLevel={layout === 'groups' ? 4 : 3}
-                    equipped={item.id === equippedId}
-                    canEquip={canEquip}
-                    busy={busy}
-                    onAct={(equip) => void act(item, equip)}
-                />
-            ))}
-        </ul>
-    );
-
     return (
         <div className={styles.panel}>
             {!canEquip && (
@@ -209,6 +195,8 @@ export function AchievementsPanel({
                     ]}
                 />
             </div>
+            {/* Fix pass (review M3): what a press does, for a viewer who can wear a title and has one to wear. */}
+            {canEquip && earned > 0 && <p className={styles.hint}>{TEXT.pressHint}</p>}
             <p
                 className={styles.status}
                 data-tone={status?.kind}
@@ -224,47 +212,32 @@ export function AchievementsPanel({
                 <p className={styles.note}>
                     {filter === 'earned' ? TEXT.noneEarnedFiltered : TEXT.noneLocked}
                 </p>
-            ) : layout === 'groups' ? (
-                groupByRarity(shown).map((group) => (
-                    <GroupSection key={group.rarity} rarity={group.rarity}>
-                        {rows(group.items)}
-                    </GroupSection>
-                ))
             ) : (
-                rows(shown)
+                <ul className={styles.list}>
+                    {shown.map((item) => (
+                        <Row
+                            key={item.id}
+                            item={item}
+                            equipped={item.id === equippedId}
+                            canEquip={canEquip}
+                            busy={busy}
+                            onAct={(equip) => void act(item, equip)}
+                        />
+                    ))}
+                </ul>
             )}
         </div>
     );
 }
 
-function GroupSection({
-    rarity,
-    children,
-}: {
-    rarity: AchievementItem['rarity'];
-    children: ReactNode;
-}) {
-    const id = useId();
-    return (
-        <section className={styles.group} aria-labelledby={id}>
-            <SectionLabel id={id} level={3}>
-                {TEXT.rarity[rarity]}
-            </SectionLabel>
-            {children}
-        </section>
-    );
-}
-
 function Row({
     item,
-    nameLevel,
     equipped,
     canEquip,
     busy,
     onAct,
 }: {
     item: AchievementItem;
-    nameLevel: 3 | 4;
     equipped: boolean;
     canEquip: boolean;
     busy: { id: number; equip: boolean } | null;
@@ -273,7 +246,6 @@ function Row({
     const isEarned = item.earnedAt !== undefined;
     const pressable = isEarned && canEquip;
     const mine = busy?.id === item.id;
-    const Name = nameLevel === 4 ? 'h4' : 'h3';
     return (
         <ToggleCard
             as="li"
@@ -289,7 +261,7 @@ function Row({
                 {isEarned ? <MedalIcon /> : <LockIcon />}
             </span>
             <div className={styles.main}>
-                <Name className={styles.name}>
+                <h3 className={styles.name}>
                     {pressable ? (
                         <ToggleCardControl
                             pressed={equipped}
@@ -301,7 +273,7 @@ function Row({
                     ) : (
                         item.name
                     )}
-                </Name>
+                </h3>
                 <p className={styles.desc}>{item.description}</p>
                 <div className={styles.meta}>
                     <span className={styles.rarityChip}>{TEXT.rarity[item.rarity]}</span>
@@ -328,14 +300,17 @@ function Row({
                     </span>
                 </div>
             </div>
-            {isEarned && (mine || equipped) && (
+            {isEarned && (mine || equipped || pressable) && (
                 <div className={styles.actions}>
                     {mine ? (
                         <ToggleCardMark busy>
                             {busy?.equip ? TEXT.equipping : TEXT.unequipping}
                         </ToggleCardMark>
-                    ) : (
+                    ) : equipped ? (
                         <ToggleCardMark>{TEXT.equipped}</ToggleCardMark>
+                    ) : (
+                        // Fix pass (review M3): the resting cue of a title that can be worn.
+                        <ToggleCardRing />
                     )}
                 </div>
             )}

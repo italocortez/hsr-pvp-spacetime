@@ -19,8 +19,7 @@ import {
     type RosterPanelState,
 } from '@/pages/profile/RosterAccountsPanel';
 import { RosterCharacterGrid } from '@/pages/profile/RosterCharacterGrid';
-import { ROSTER_TEXT } from '@/pages/profile/rosterText';
-import { useRosterEditing } from '@/pages/profile/useRosterEditing';
+import { copyUnsavedText, useRosterEditing } from '@/pages/profile/useRosterEditing';
 import { AppShell } from '@/shell/AppShell';
 import { setConnectionStatus } from '@/stdb/connectionStatus';
 import { setMyLobbies } from '@/stdb/myLobbies';
@@ -330,7 +329,7 @@ function DemoBody() {
         },
         copy: async (source, target) => {
             if (!(await editing.flushAndWait([source.id, target.id], 10_000)))
-                return ROSTER_TEXT.copyUnsaved;
+                return copyUnsavedText(store.getState(), source, target);
             await wait();
             if (inLobby && state !== 'locks') return LOBBY_REFUSALS.copy;
             setAccounts((list) =>
@@ -438,20 +437,22 @@ function prepareShell(): void {
         },
     });
     const state = params.get('state') ?? '';
-    if (['lobby', 'lobbyEmpty', 'locked', 'locks'].includes(state)) {
-        setMyLobbies(
-            [
-                {
-                    id: 42,
-                    joinCode: 'K7QX2',
-                    name: 'Scrim',
-                    stage: { tag: 'Waiting' },
-                    isAway: false,
-                } as MyLobbyListRow,
-            ],
-            true,
-        );
-    }
+    // The lobbies view has answered (no lobby outside the lobby states): a guest's Sign out shows its normal form, or,
+    // with `pill=1` (reconnecting), says the lobby state is being checked (fix pass M2).
+    setMyLobbies(
+        ['lobby', 'lobbyEmpty', 'locked', 'locks'].includes(state)
+            ? [
+                  {
+                      id: 42,
+                      joinCode: 'K7QX2',
+                      name: 'Scrim',
+                      stage: { tag: 'Waiting' },
+                      isAway: false,
+                  } as MyLobbyListRow,
+              ]
+            : [],
+        true,
+    );
     setConnectionStatus(
         params.get('pill') === '1'
             ? { state: 'reconnecting', reason: 'fixture' }

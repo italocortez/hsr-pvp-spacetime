@@ -191,6 +191,32 @@ describe('/profile/achievements', () => {
         });
     });
 
+    // T-S14.5w fix pass (review M3): an earned card that is not worn looks pressable on every screen: the line under the
+    // filter and the resting ring in the mark's place (decorative); not on the worn card, a locked one or a guest's.
+    it('the line that says what a press does, and the resting ring on an earned card that is not worn', async () => {
+        const { conn } = setup();
+        await loaded(conn);
+        expect(
+            screen.getByText('Press a title you earned to wear it. Press it again to take it off.'),
+        ).toBeInTheDocument();
+        const ring = (name: string) => rowOf(name).querySelector('[data-toggle-ring]');
+        expect(ring('Veteran')).toHaveAttribute('aria-hidden', 'true');
+        expect(ring('Solar First')).toBeNull();
+        expect(ring('MMR Elite')).toBeNull();
+    });
+
+    it('a guest sees neither the line nor a ring', async () => {
+        const { conn } = setup({
+            isGuest: true,
+            hasDiscordLinked: false,
+            username: 'guest_0a1b2c3d',
+            displayedAchievementId: undefined,
+        });
+        await loaded(conn);
+        expect(screen.queryByText(/Press a title you earned/)).toBeNull();
+        expect(document.querySelector('[data-toggle-ring]')).toBeNull();
+    });
+
     it('a press on the worn card takes the title off (no id)', async () => {
         const user = userEvent.setup();
         const { conn, setDisplayedAchievement } = setup();

@@ -4,7 +4,8 @@
  * The chip row (S14.5w, A233 item 8): wraps on wide screens; at --bp-sm (560px) and below one row that scrolls
  * sideways with snap points, room below for the thin scrollbar and the chosen chip's outline, and the edge fades of
  * web-guidance scrollability-affordance-hints.md (a mask whose two bands grow from 0 as the row scrolls away from each
- * end; a row that fits has an inactive timeline and no fade). The gap is settable: --chip-gap (10px).
+ * end; a row that fits has an inactive timeline and no fade; only where scroll-driven animations exist, the fix pass).
+ * The gap is settable: --chip-gap (10px).
  */
 
 @property --fade-start {
@@ -39,25 +40,37 @@
         scroll-padding-inline: var(--fade-size);
         scroll-snap-type: x proximity;
         scrollbar-width: thin;
-        mask:
-            linear-gradient(black, black) no-clip subtract,
-            linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat
-            no-clip,
-            linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat
-            no-clip;
-        animation:
-            chip-fade-start linear both,
-            chip-fade-end linear both;
-        animation-timeline: scroll(self inline);
-        animation-range:
-            0 var(--fade-size),
-            calc(100% - var(--fade-size)) 100%;
 
         /* The items: the row's children, or those of a group that adds no box (a fieldset of radios). */
         & > *,
         & > :where(fieldset, [role="group"], [role="radiogroup"]) > * {
             flex: none;
             scroll-snap-align: start;
+        }
+    }
+}
+
+/*
+ * The edge fades, only where scroll-driven animations exist (fix pass, review L7). Without them the animations would
+ * run at once with `both` and leave the start fade on for good, over the first chip; there the thin scrollbar alone is
+ * the cue (no fade is better than a wrong fade).
+ */
+@supports (animation-timeline: scroll()) {
+    @media (--bp-sm) {
+        .scroller {
+            mask:
+                linear-gradient(black, black) no-clip subtract,
+                linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat
+                no-clip,
+                linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100%
+                no-repeat no-clip;
+            animation:
+                chip-fade-start linear both,
+                chip-fade-end linear both;
+            animation-timeline: scroll(self inline);
+            animation-range:
+                0 var(--fade-size),
+                calc(100% - var(--fade-size)) 100%;
         }
     }
 }

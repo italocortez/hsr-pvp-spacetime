@@ -4,11 +4,33 @@ import type { RosterEditStore } from '@/lib/rosterEditStore';
 import {
     effectiveCharacters,
     hasPending,
+    isAllSent,
+    type RosterEdits,
     type RosterSaveStatus,
     restoreLevel,
     statusOf,
     type Want,
 } from '@/lib/rosterEdits';
+import { ROSTER_TEXT } from './rosterText';
+
+/**
+ * The sentence of a copy held back by unsent edits (S14.5w fix pass, review L6): it names the account whose changes
+ * wait, read from the queue after the wait (the target's may be the ones a server failure holds back). For the route
+ * and the dev fixture.
+ */
+export function copyUnsavedText(
+    state: RosterEdits,
+    source: GameAccount,
+    target: GameAccount,
+): string {
+    const sourceWaits = !isAllSent(state, [source.id]);
+    const targetWaits = !isAllSent(state, [target.id]);
+    return ROSTER_TEXT.copyUnsaved(
+        source.label,
+        target.label,
+        sourceWaits && targetWaits ? 'both' : targetWaits ? 'target' : 'source',
+    );
+}
 
 /*
  * The roster view's side of the save queue (S14.5b3), for the route (`RosterView`, the real queue) and the dev

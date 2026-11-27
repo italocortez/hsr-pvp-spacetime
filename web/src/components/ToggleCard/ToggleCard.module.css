@@ -3,8 +3,10 @@
  * caller's. Nothing here changes a size (card.md: draw state with colour, outline and shadow), so a press never moves
  * the list. The accent: --toggle-accent (iris).
  *
- * - Interactive: the pointer cursor; hover lifts the border and tints the surface a little; keyboard focus draws an
- *   accent outline around the whole card (the control's own ring is moved to the card).
+ * - Interactive: the pointer cursor; hover (only where the device hovers) lifts the border, tints the surface a little
+ *   and lights the resting ring; keyboard focus draws an accent outline around the whole card (the control's own ring
+ *   is moved to the card).
+ * - Off and pressable: the resting ring (ToggleCardRing) in the mark's place, on every screen.
  * - Pressed: the accent border, a 7% accent tint and a soft glow (the card's ::before, an outset shadow only, so it
  *   covers nothing inside), and the mark.
  * - The change: "on" swells the glow and pops the mark in, "off" lets the glow go; transform and opacity only, and
@@ -33,15 +35,6 @@
         cursor: pointer;
     }
 
-    &[data-interactive]:hover:not([data-busy]) {
-        border-color: color-mix(
-            in srgb,
-            var(--toggle-accent, var(--color-iris)) 55%,
-            var(--border-subtle)
-        );
-        background: color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 5%, var(--bg-card));
-    }
-
     &:has(.control:focus-visible) {
         outline: 2px solid var(--toggle-accent, var(--color-iris));
         outline-offset: 3px;
@@ -56,13 +49,73 @@
         }
     }
 
-    &[data-pressed][data-interactive]:hover:not([data-busy]) {
+    &[data-busy] {
+        cursor: progress;
+    }
+}
+
+/*
+ * Hover only where the device hovers (fix pass, review M3): on a touch screen `:hover` stays on the last card tapped,
+ * so a card a tap just turned off would keep a half-pressed look until the next tap elsewhere.
+ */
+@media (hover: hover) {
+    .card[data-interactive]:hover:not([data-busy]) {
+        border-color: color-mix(
+            in srgb,
+            var(--toggle-accent, var(--color-iris)) 55%,
+            var(--border-subtle)
+        );
+        background: color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 5%, var(--bg-card));
+
+        & .ring {
+            border-color: var(--toggle-accent, var(--color-iris));
+            color: var(--color-iris-hover);
+        }
+
+        & .ringIcon {
+            opacity: 1;
+        }
+    }
+
+    .card[data-pressed][data-interactive]:hover:not([data-busy]) {
         border-color: var(--toggle-accent, var(--color-iris));
         background: color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 10%, var(--bg-card));
     }
+}
 
-    &[data-busy] {
-        cursor: progress;
+/*
+ * The resting cue of an off card that can be pressed (ToggleCardRing): an empty ring with a faint check, the size of
+ * the mark's height, in the mark's place. Keyboard focus lights it like hover.
+ */
+.ring {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    inline-size: 26px;
+    block-size: 26px;
+    border: 1.5px solid
+        color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 60%, var(--border-subtle));
+    border-radius: 999px;
+    color: var(--text-body);
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
+
+    .card:has(.control:focus-visible) & {
+        border-color: var(--toggle-accent, var(--color-iris));
+        color: var(--color-iris-hover);
+    }
+}
+
+.ringIcon {
+    inline-size: 13px;
+    block-size: 13px;
+    opacity: 0.55;
+    transition: opacity var(--duration-fast) var(--ease-out);
+
+    .card:has(.control:focus-visible) & {
+        opacity: 1;
     }
 }
 
@@ -212,7 +265,8 @@
         outline-offset: 2px;
     }
 
-    .mark {
+    .mark,
+    .ring {
         border-color: CanvasText;
     }
 }

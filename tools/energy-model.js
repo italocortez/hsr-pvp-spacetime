@@ -96,7 +96,8 @@ const TABLES = [
   { name: 'character_stats', vis: 'public', bytes: 4 + strBytes('medium') + 1 + 1 + 4 + 1 + 1 + 4 + 4 + 4 + AUDIT_BYTES, growth: 'bounded', category: 'users' }, // ~74 bytes
   // mmr_rating PK: [userId, gameMode, seasonId]
   { name: 'mmr_rating', vis: 'public', bytes: 4 + 1 + 4 + 4 + 4 + optionalBytes(4) + optionalBytes(4) + AUDIT_BYTES, growth: 'bounded', category: 'users' },
-  { name: 'user_achievement', vis: 'public', bytes: 4 + 4 + 4 + 4 + 1 + AUDIT_BYTES, growth: 'bounded', category: 'users' },
+  // S14.5v (A233 item 21): private; the owner reads it through view_my_achievements, staff through view_admin_user_achievements
+  { name: 'user_achievement', vis: 'private', bytes: 4 + 4 + 4 + 4 + 1 + AUDIT_BYTES, growth: 'bounded', category: 'users' },
   // S11a: category, rank u16, userId, displayName + avatarCharacterName (A77 card), rating, matchesPlayed, wins, seasonId
   { name: 'leaderboard', vis: 'public', bytes: strBytes('short') + 2 + 4 + strBytes('medium') + strBytes('medium') + 4 + 4 + 4 + 4 + AUDIT_BYTES, growth: 'bounded', category: 'users' },
   { name: 'global_character_stat', vis: 'public', bytes: 34 + 1 + 1 + 1 + 4 + 4 + 4 + 4 + 4 + 4 + 4 + 4 + 4 + AUDIT_BYTES, growth: 'bounded', category: 'users' }, // ~107 bytes

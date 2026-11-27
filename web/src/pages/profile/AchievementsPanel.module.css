@@ -5,7 +5,9 @@
  * Rarity colours are the mockup's: Rare periwinkle, Epic amethyst, Legendary prestige gold. Snap: the mockup's 620px
  * step (the mark goes under the text) to --bp-sm (560px). Additions: locked rows (dimmed, a padlock in the medal's
  * place), the filter, the status line, the guest banner and the empty-state invitation. S14.5w (A233 item 19): the
- * mockup's `.equipBtn` is gone; an earned card is the shared `ToggleCard` (its pressed look, hover, focus, the mark).
+ * mockup's `.equipBtn` is gone; an earned card is the shared `ToggleCard` (its pressed look, hover, focus, the mark,
+ * and since the fix pass the resting ring of a card that can be worn, with the line under the filter). One list (A233
+ * item 18: the rarity groups are gone).
  */
 
 .panel {
@@ -36,6 +38,14 @@
         border-color: rgba(216, 90, 90, 0.35);
         color: var(--color-snow);
     }
+}
+
+/* What a press does (fix pass, review M3): one quiet line under the filter. */
+.hint {
+    margin: 0;
+    color: var(--text-body);
+    font-size: 0.8125rem;
+    line-height: 1.45;
 }
 
 /*
@@ -142,12 +152,6 @@
     color: var(--text-body);
     font-size: 0.8125rem;
     line-height: 1.5;
-}
-
-.group {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
 }
 
 .list {

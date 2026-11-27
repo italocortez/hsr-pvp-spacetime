@@ -22,6 +22,7 @@ import {
 import { DISCORD_LOGIN_METHOD } from '@module/helpers/lobby/banHelper';
 import { liftSuspension, suspendUser } from '@module/helpers/identity/suspensionActions';
 import { findUserByReference, lowercaseAllUsernames } from '@module/helpers/identity/usernames';
+import { ROLE_PENDING_DELETION_TEXT } from '@module/helpers/identity/adminProtection';
 
 /**
  * Guard: the caller is a trusted server identity (Owner or Delegate, §C.4). A Linker (M5a3) is refused with the same
@@ -267,6 +268,12 @@ export const server_set_role = spacetimedb.reducer({
     // S10e (identity audit #9): the server identities' admin rights come from the SYSTEM user's role.
     if (targetUser.username === 'SYSTEM') {
         throw new SenderError('The SYSTEM user cannot be changed.');
+    }
+    // S14.5w fix pass (review-v L1): an account pending deletion (an admin deletion or a ban set `deletedAt`; its
+    // scheduled run_user_deletion follows in 5 s) is not given a role, so the job never removes a freshly promoted
+    // Admin. The same line as admin_update_user (S10r, A122(1)).
+    if (targetUser.deletedAt !== undefined) {
+        throw new SenderError(ROLE_PENDING_DELETION_TEXT);
     }
 
     ctx.db.User.id.update(updateWithAudit(ctx, targetUser, {

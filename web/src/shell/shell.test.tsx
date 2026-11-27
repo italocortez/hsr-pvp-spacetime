@@ -11,6 +11,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AuthSnapshot, setAuthSnapshot } from '@/auth/authStore';
 import { loadSignInPage } from '@/pages/sign-in/signInPanel';
+import {
+    connectionStatusStore,
+    resetConnectionStatus,
+    setConnectionStatus,
+} from '@/stdb/connectionStatus';
 import { setMyLobbies } from '@/stdb/myLobbies';
 import { AUTH, renderWithRouter } from '@/test/renderWithRouter';
 import { accountActions, initialOf } from './AccountArea';
@@ -510,6 +515,17 @@ describe('account menu', () => {
 
 /* T-S14.5a2 (A231 item 8): the guest's chip, its menu, and the sign-out warning. */
 describe('guest account menu', () => {
+    // T-S14.5w fix pass (review M2, forced): the warning's sign-out form needs the lobbies view's answer on an open
+    // connection (no lobby); before it the dialog says it is checking (the cases below the next describe).
+    beforeEach(() => {
+        setMyLobbies([], true);
+        setConnectionStatus({ state: 'connected' });
+    });
+    afterEach(() => {
+        setMyLobbies([], false);
+        resetConnectionStatus();
+    });
+
     async function setup() {
         const user = userEvent.setup();
         const r = renderWithRouter('/costs', GUEST);
@@ -608,8 +624,13 @@ describe('guest account menu in a lobby', () => {
         >[0][number];
     const item = (name: string) => screen.getByRole('menuitem', { name });
 
+    // T-S14.5w fix pass (review M2, forced): an open connection, as in the app once Layer 0 answered.
+    beforeEach(() => {
+        setConnectionStatus({ state: 'connected' });
+    });
     afterEach(() => {
         setMyLobbies([], false);
+        resetConnectionStatus();
     });
 
     it('the warning says to leave the lobby first, offers Go to lobby and Link Discord, and no Sign out', async () => {
@@ -652,6 +673,143 @@ describe('guest account menu in a lobby', () => {
     it('a member in a lobby signs out at once, as before', async () => {
         const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
         setMyLobbies([lobby('Drafting')], true);
+        const user = userEvent.setup();
+        renderWithRouter('/costs', MEMBER);
+        await headline();
+        await user.click(screen.getByRole('button', { name: 'Trailblazer' }));
+        await user.click(item('Sign out'));
+        expect(signOut).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+});
+
+/*
+ * T-S14.5w fix pass (review M2, test gap 2; the orchestrator's choice on the reviewer's question 1): the rule fails
+ * closed. While `view_my_lobbies` has not answered on an open connection (connecting, reconnecting with the last rows,
+ * just after a reload, a failed connection), a guest's warning offers no Sign out: it says the lobby state is being
+ * checked, with Try again and Cancel; once the view answers, the right form shows in the same dialog. A member is
+ * unaffected.
+ */
+describe('guest account menu while the lobby state is not known', () => {
+    const item = (name: string) => screen.getByRole('menuitem', { name });
+
+    afterEach(() => {
+        setMyLobbies([], false);
+        resetConnectionStatus();
+    });
+
+    async function openWarning() {
+        const user = userEvent.setup();
+        const r = renderWithRouter('/costs', GUEST);
+        await headline();
+        await user.click(screen.getByRole('button', { name: 'Guest 0001 Guest' }));
+        await user.click(item('Sign out'));
+        const dialog = await screen.findByRole('dialog', { name: 'Checking your lobby' });
+        return { user, r, dialog };
+    }
+
+    it.each([
+        [
+            'the view has not answered (just after a reload)',
+            () => setConnectionStatus({ state: 'connected' }),
+        ],
+        ['the connection is still connecting', () => setMyLobbies([], true)],
+        [
+            'the connection dropped (reconnecting, the last rows kept)',
+            () => {
+                setMyLobbies([], true);
+                setConnectionStatus({ state: 'reconnecting', reason: 'socket closed' });
+            },
+        ],
+    ])('%s: no Sign out, the checking form with Try again first', async (_case, arrange) => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        arrange();
+        const { dialog } = await openWarning();
+        expect(
+            within(dialog).getByText(
+                'A guest can sign out only outside a lobby, and the page is still checking whether you are in one. This needs the connection to the server.',
+            ),
+        ).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: 'Try again' })).toHaveFocus();
+        expect(within(dialog).queryByRole('button', { name: 'Sign out' })).toBeNull();
+        expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+        expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('the answer arrives while it is open: the sign-out form (no lobby) or the lobby form, in the same dialog', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        setConnectionStatus({ state: 'connected' });
+        const { user, dialog } = await openWarning();
+        act(() => setMyLobbies([], true));
+        expect(await screen.findByRole('dialog', { name: 'Sign out of this guest account?' })).toBe(
+            dialog,
+        );
+        act(() => setConnectionStatus({ state: 'reconnecting', reason: 'socket closed' }));
+        expect(await screen.findByRole('dialog', { name: 'Checking your lobby' })).toBe(dialog);
+        act(() => {
+            setConnectionStatus({ state: 'connected' });
+            setMyLobbies(
+                [
+                    {
+                        id: 9,
+                        joinCode: 'K7QX2',
+                        name: 'Scrim',
+                        stage: { tag: 'Waiting' },
+                        isAway: false,
+                    } as Parameters<typeof setMyLobbies>[0][number],
+                ],
+                true,
+            );
+        });
+        expect(await screen.findByRole('dialog', { name: 'Leave the lobby to sign out' })).toBe(
+            dialog,
+        );
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('a lobby in the last rows still holds it while reconnecting (the lobby form, not the checking one)', async () => {
+        setMyLobbies(
+            [
+                {
+                    id: 9,
+                    joinCode: 'K7QX2',
+                    name: 'Scrim',
+                    stage: { tag: 'Drafting' },
+                    isAway: false,
+                } as Parameters<typeof setMyLobbies>[0][number],
+            ],
+            true,
+        );
+        setConnectionStatus({ state: 'reconnecting', reason: 'socket closed' });
+        const user = userEvent.setup();
+        renderWithRouter('/costs', GUEST);
+        await headline();
+        await user.click(screen.getByRole('button', { name: 'Guest 0001 Guest' }));
+        await user.click(item('Sign out'));
+        expect(
+            await screen.findByRole('dialog', { name: 'Leave the lobby to sign out' }),
+        ).toBeInTheDocument();
+    });
+
+    it('Try again while still not known says so, leaves a live connection alone and offers no Sign out', async () => {
+        setMyLobbies([], true);
+        setConnectionStatus({ state: 'reconnecting', reason: 'socket closed' });
+        const { user, dialog } = await openWarning();
+        const generation = connectionStatusStore.getSnapshot().generation;
+        await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+        expect(
+            await within(dialog).findByText(
+                'Still checking: the connection to the server is not back yet.',
+            ),
+        ).toBeInTheDocument();
+        // The SDK is reconnecting on its own: no new connection is built for it.
+        expect(connectionStatusStore.getSnapshot().generation).toBe(generation);
+        expect(within(dialog).queryByRole('button', { name: 'Sign out' })).toBeNull();
+    });
+
+    it('a member is not asked: Sign out at once, the lobby state unknown', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
         const user = userEvent.setup();
         renderWithRouter('/costs', MEMBER);
         await headline();

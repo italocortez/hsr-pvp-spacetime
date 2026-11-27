@@ -98,6 +98,7 @@ Admin and server operations handle privileged actions: server identity registrat
 | Missing username | "username is required" |
 | Invalid role | "Invalid role \"{roleTag}\". Must be one of: User, Moderator, TournamentHost, Admin" |
 | User not found | "User \"{username}\" not found" |
+| Account pending deletion (`deletedAt` set) | "This account is pending deletion, so its role cannot be changed." _(Phase S14.5w fix pass execution, scenario S14.5w-AD4)_ |
 
 ### server_delete_user
 
@@ -462,6 +463,13 @@ Partner servers: the public `partner_server` table behind the landing page's par
 **When** another Admin calls `admin_delete_row('User', <id>)`, or deletes the last identity of a guest who is an Admin with `admin_delete_row('UserIdentity', ...)`, or the Admin calls `delete_my_account`, or a server identity calls `delete_my_account`
 **Then** "An Admin cannot be deleted from the app." Nothing changes (SYSTEM keeps its own "The SYSTEM user cannot be deleted." in `admin_delete_row`). A Moderator is still deleted from the app; `server_delete_user` (`manage-user delete`) deletes an Admin.
 
+## Acceptance Scenarios (Phase S14.5w fix pass execution)
+
+### S14.5w-AD4 The server gives no role to an account pending deletion (review-v L1)
+**Given** an account pending deletion: an Admin deleted it (`admin_delete_row('User', <id>)`) or banned its Discord id, and its deletion job is scheduled
+**When** the server calls `server_set_role` for it (`manage-user set-role`, by username or `id:<n>`), with any role, Admin included
+**Then** "This account is pending deletion, so its role cannot be changed." Nothing changes, and the job still deletes the account, so it never deletes a freshly promoted Admin. The SYSTEM user keeps its own refusal first; an account not pending deletion is promoted as before.
+
 ## Phase History
 
 | Decision | Source | Date |
@@ -497,3 +505,4 @@ Partner servers: the public `partner_server` table behind the landing page's par
 | Scenarios S14.4p-P1..P6 and edge cases: the `description` column (brief's addition), link forms normalised to the code, refusal texts, 12-row limit, callers, the nuke keeps the table | Phase S14.4p execution | 2026-11-17 |
 | Maintenance mode can be switched by a server identity: `server_set_maintenance(on)` is callable by the Owner or a Delegate only (any other caller, an Admin client and the Linker included, gets "Forbidden: caller is not a registered server identity."); it writes `AbuseConfig.maintenanceMode` with the system actor and has exactly the effect of the Admin's switch (no socket is dropped; new non-Admin connections and the actions of connected non-Admins are refused while it is on); setting the value it already has succeeds and writes nothing. While maintenance is on, server identities still connect and their reducers still run. Script: `npm run stdb:maintenance -- --target test|prod on|off|status` | Phase MNT1 execution (user ruling 2026-11-18) | 2026-11-18 |
 | Scenarios S14.5v-AD1 to AD3. User decisions: A233 item 25 (promotion to Admin server only), item 26 (banning or deleting an Admin server only). Execution choices: the texts, `delete_my_account` of an Admin's own account refused as well, the guest Admin's last identity, no server ban built (none existed) | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |
+| Scenario S14.5w-AD4: `server_set_role` refuses an account pending deletion, for every role ("This account is pending deletion, so its role cannot be changed."), after the SYSTEM check. Execution choices (review-v L1): the text, and every role refused rather than Admin only (the same line as `admin_update_user`, which edits no account pending deletion) | Phase S14.5w fix pass execution | 2026-11-26 |

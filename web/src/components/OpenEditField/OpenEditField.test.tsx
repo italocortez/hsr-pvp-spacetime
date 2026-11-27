@@ -11,7 +11,8 @@ import { OpenEditField } from './OpenEditField';
  * T-S14.5w (A233 items 2 and 9): the shared always-open field and the pencil field's guards: Enter and leaving save,
  * Escape puts the saved value back, unchanged text and a refused rule send nothing, a shown refusal is not resent by
  * leaving, the window's return click does not save (the next click elsewhere does), a blur while the window lost
- * focus saves nothing, and the leave guard's flush saves a changed draft and waits for a save in flight.
+ * focus saves nothing, and the leave guard's flush saves a changed draft and waits for a save in flight. T-S14.5w fix
+ * pass (review M4): without a change typed since focus the draft follows the saved value and leaving saves nothing.
  */
 
 const blank = (draft: string) => (draft.trim() ? null : 'Display label cannot be empty');
@@ -108,6 +109,97 @@ describe('OpenEditField', () => {
         await waitPastGrace();
         await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
         expect(onSave).toHaveBeenCalledWith('Main2');
+        expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    // T-S14.5w fix pass (review M4, test gap 3): a rename made elsewhere while the field has focus and nothing was typed
+    // replaces the draft, and leaving sends nothing (the old name is never sent back over the new one).
+    it('a new saved value while focused with nothing typed: the draft follows it; Tab and the leave guard send nothing', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn(async (_: string) => null as string | null);
+        const flush: { current: InlineEditFlush | null } = { current: null };
+        const view = (value: string) => (
+            <>
+                <span id="label">Account name</span>
+                <OpenEditField
+                    labelledBy="label"
+                    value={value}
+                    maxLength={32}
+                    validate={blank}
+                    onSave={onSave}
+                    flushRef={flush}
+                />
+                <button type="button">Elsewhere</button>
+            </>
+        );
+        const { rerender } = render(view('Main'));
+        const field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.click(field);
+        expect(field).toHaveFocus();
+        rerender(view('Renamed elsewhere'));
+        expect(field).toHaveValue('Renamed elsewhere');
+        expect(await flush.current?.()).toBe(true);
+        await user.tab();
+        await user.click(field);
+        await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('typing back to the saved value is no change: a new saved value still replaces it', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn(async (_: string) => null as string | null);
+        const view = (value: string) => (
+            <>
+                <span id="label">Account name</span>
+                <OpenEditField labelledBy="label" value={value} maxLength={32} onSave={onSave} />
+            </>
+        );
+        const { rerender } = render(view('Main'));
+        const field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.type(field, '2{Backspace}');
+        expect(field).toHaveValue('Main');
+        rerender(view('Renamed elsewhere'));
+        expect(field).toHaveValue('Renamed elsewhere');
+        await user.tab();
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('with a change typed, a new saved value does not replace the draft; leaving saves the typed name (as before)', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn(async (_: string) => null as string | null);
+        const view = (value: string) => (
+            <>
+                <span id="label">Account name</span>
+                <OpenEditField labelledBy="label" value={value} maxLength={32} onSave={onSave} />
+            </>
+        );
+        const { rerender } = render(view('Main'));
+        const field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.type(field, ' EU');
+        rerender(view('Renamed elsewhere'));
+        expect(field).toHaveValue('Main EU');
+        await user.tab();
+        expect(onSave).toHaveBeenCalledWith('Main EU');
+    });
+
+    it('after a save, a later rename elsewhere replaces the draft again while the field keeps focus', async () => {
+        const user = userEvent.setup();
+        const onSave = vi.fn(async (_: string) => null as string | null);
+        const view = (value: string) => (
+            <>
+                <span id="label">Account name</span>
+                <OpenEditField labelledBy="label" value={value} maxLength={32} onSave={onSave} />
+            </>
+        );
+        const { rerender } = render(view('Main'));
+        const field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.type(field, ' EU{Enter}');
+        expect(onSave).toHaveBeenCalledWith('Main EU');
+        rerender(view('Main EU'));
+        rerender(view('Renamed elsewhere'));
+        expect(field).toHaveFocus();
+        expect(field).toHaveValue('Renamed elsewhere');
+        await user.tab();
         expect(onSave).toHaveBeenCalledTimes(1);
     });
 

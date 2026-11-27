@@ -42,6 +42,10 @@ export const ROSTER_TEXT = {
     lockLobby: (code: string | undefined) => (code ? `In lobby ${code}` : 'In a lobby'),
     lockLobbyDetail:
         'While you are in it, this account can’t be made active, deleted or copied to or from, and its characters can’t be changed.',
+    // Fix pass (review L3): the same lock on the active account, which is already active: what is held back there is
+    // switching to another account.
+    lockLobbyDetailActive:
+        'While you are in it, you can’t switch your active account away from this one, this account can’t be deleted or copied to or from, and its characters can’t be changed.',
     lockTournament: (name: string | undefined) =>
         name ? `Registered in tournament ${name}` : 'Registered in a tournament',
     lockTournamentDetail:
@@ -157,12 +161,20 @@ export const ROSTER_TEXT = {
     copyEmpty: (name: string) => `${name} has no characters: there is nothing to copy.`,
     copyNoTarget:
         'Every other account is in a lobby right now, so there is no account to copy into. Leave the lobby first.',
+    // Fix pass (review L5b): the chosen account became locked while the dialog was open.
+    copyChosenLocked: (name: string, code: string | undefined) =>
+        `${name} is ${code ? `in lobby ${code}` : 'in a lobby'} now, so nothing can be copied into it. Pick another account, or leave the lobby first.`,
     copyConfirm: 'Copy roster',
     copying: 'Copying…',
     copied: (source: string, target: string) => `Copied ${source}’s roster into ${target}.`,
-    // S14.5b3 fix S3: the unsent character edits of the two accounts could not be saved first.
-    copyUnsaved:
-        'Your latest character changes are not saved yet, so nothing was copied. Try again once the line above the characters says “Saved”.',
+    // S14.5b3 fix S3: the unsent character edits of the two accounts could not be saved first. S14.5w fix pass (review
+    // L6): the sentence names the account whose changes wait (the source is the one shown; the target is picked above).
+    copyUnsaved: (source: string, target: string, waiting: 'source' | 'target' | 'both') =>
+        waiting === 'source'
+            ? `Your latest character changes are not saved yet, so nothing was copied. Try again once the line above ${source}’s characters says “Saved”.`
+            : waiting === 'target'
+              ? `Your latest character changes are not saved yet, so nothing was copied: ${target} has changes waiting. Pick ${target} above and try again once the line above its characters says “Saved”.`
+              : `Your latest character changes are not saved yet, so nothing was copied: ${source} and ${target} both have changes waiting. Try again once the line above each one’s characters says “Saved”.`,
 
     // Delete dialog
     deleteTitle: 'Delete this game account?',

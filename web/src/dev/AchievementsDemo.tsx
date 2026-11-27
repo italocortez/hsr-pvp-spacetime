@@ -33,8 +33,8 @@ import {
  *
  * Address parameters: `view` = achievements (default) | cards. Achievements: `data` = some (default) | none | all;
  * `state` = ready | loading | failed; `guest=1`; `refuse=1` (every equip answers with the module's refusal);
- * `delay` = the fake call's time in ms (default 600; e.g. 60000 to shoot a title being equipped); `layout` = list (A,
- * default) | groups (B, look question L1). Cards: `open` = the key of a card whose peek is open on load (ally,
+ * `delay` = the fake call's time in ms (default 600; e.g. 60000 to shoot a title being equipped); one list only (A233
+ * item 18: the `layout=groups` switch is gone). Cards: `open` = the key of a card whose peek is open on load (ally,
  * nemesis, long, unbroken, guest, missing, anonymous, loading). Example: `/dev/achievements?data=none&guest=1`,
  * `/dev/achievements?view=cards&open=long`.
  */
@@ -52,7 +52,6 @@ const LINKS: readonly (readonly [string, string])[] = [
     ['guest, none', '?guest=1&data=none'],
     ['refused', '?refuse=1'],
     ['slow equip', '?delay=60000'],
-    ['L1 B: groups', '?layout=groups'],
     ['cards', '?view=cards'],
     ['peek long', '?view=cards&open=long'],
     ['peek guest', '?view=cards&open=guest'],
@@ -75,7 +74,6 @@ function readParams() {
         guest: params.get('guest') === '1',
         refuse: params.get('refuse') === '1',
         delay: Number.isFinite(delay) && delay >= 0 ? delay : 600,
-        layout: params.get('layout') === 'groups' ? ('groups' as const) : ('list' as const),
         open: params.get('open') ?? '',
     };
 }
@@ -115,7 +113,6 @@ function AchievementsFixturePage({ p }: { p: ReturnType<typeof readParams> }) {
                     e instanceof Error && e.name === 'SenderError' ? e.message : TEXT.failed
                 }
                 onLinkDiscord={() => {}}
-                layout={p.layout}
             />
         </ProfileSubview>
     );

@@ -31,7 +31,9 @@ import styles from './OpenEditField.module.css';
  *   not changed since, is not sent again by leaving; Enter sends it again on purpose.
  * - `flushRef`: the page's leave guard (`useSaveBeforeLeaving`) asks before a navigation; a save in flight is waited
  *   for, a changed draft is saved as leaving would save it. It answers false only for a refusal of that save (shown).
- * - A new saved value from the server replaces the draft while the field is not being edited.
+ * - A new saved value from the server replaces the draft while the field is not being edited: unless the person typed
+ *   a change since (fix pass, review M4), focus alone is not editing, and leaving a field with nothing typed never
+ *   saves, so a rename made in another tab or by a moderator is not sent back over.
  * - `onSave` should never reject; if it does, it counts as a refusal with `texts.failed`.
  */
 
@@ -98,11 +100,20 @@ export function OpenEditField({
         };
     }, []);
 
-    // A new saved value shows while the person is not editing (no focus, nothing parked or refused).
+    // Fix pass (review M4): the draft holds a change the person typed (set by typing that makes it differ from the
+    // saved value; cleared by a save, Escape, or the draft taking a new saved value). Without one the field only shows
+    // the saved value: a new one replaces the draft even while the field has focus, and leaving never saves, so a
+    // rename made elsewhere is never sent back over by a field that was merely clicked into.
+    const typed = useRef(false);
+
+    // A new saved value shows while the person is not editing (no change typed in the focused or parked field, no
+    // refusal shown).
     const editingRef = useRef(false);
-    editingRef.current = focused.current || parked.current || error !== null;
+    editingRef.current = ((focused.current || parked.current) && typed.current) || error !== null;
     useEffect(() => {
-        if (!editingRef.current) setDraft(value);
+        if (editingRef.current) return;
+        typed.current = false;
+        setDraft(value);
     }, [value]);
 
     const ruleError = validate ? validate(draft) : null;
@@ -112,7 +123,10 @@ export function OpenEditField({
     const save = (fromLeave: boolean): Promise<boolean> => {
         if (inFlight.current) return inFlight.current;
         parked.current = false;
+        // Nothing typed (fix pass M4): leaving never saves; the draft is the saved value, or a refusal already shown.
+        if (fromLeave && !typed.current) return Promise.resolve(true);
         if (draft.trim() === value.trim()) {
+            typed.current = false;
             setError(null);
             setShowRule(false);
             return Promise.resolve(true);
@@ -122,6 +136,7 @@ export function OpenEditField({
             setShowRule(true);
             return Promise.resolve(true);
         }
+        typed.current = false;
         setSaving(true);
         setError(null);
         const sent = draft;
@@ -212,6 +227,8 @@ export function OpenEditField({
     }, [flushRef]);
 
     const onChange = (next: string) => {
+        // Typing back to the saved value is no change (a new saved value then still replaces the draft).
+        typed.current = next !== value;
         setDraft(next);
         setError(null);
         setShowRule(false);
@@ -232,6 +249,7 @@ export function OpenEditField({
             if (inFlight.current) return;
             event.preventDefault();
             clearTimeout(pause.current);
+            typed.current = false;
             setDraft(value);
             setError(null);
             setShowRule(false);

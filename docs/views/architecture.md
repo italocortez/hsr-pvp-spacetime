@@ -637,9 +637,14 @@ window):**
 | view | `view_admin_user_achievements(userId)` | new |
 | view | `view_my_locked_accounts` | new (with the new type `AccountLockKind`) |
 
-No reducer changes its parameters; the new refusals are behaviour only (A233 items 12, 25, 26). The live test
-`test/live/scheduler-chains.test.ts` still subscribes `view_user_by_username` (lines 36 to 53) and needs a T-task
-before the next live run; `test/live/outsider-isolation.test.ts` does not list the three new views yet.
+No reducer changes its parameters; the new refusals are behaviour only (A233 items 12, 25, 26). The live tests follow
+the change (T-S14.5v, not run yet): `test/live/scheduler-chains.test.ts` reads the name check through
+`view_username_taken`, and `test/live/outsider-isolation.test.ts` lists `view_my_achievements` and
+`view_my_locked_accounts` among the per-sender views; `view_admin_user_achievements(<id>)` over the wire is an open
+`todo` in `profile-and-stats-views.test.ts` (live residue). _Fix pass (review-v S2): this paragraph said the live tests
+still needed a T-task; that T-task was done in the same tree._ The S14.5w fix pass adds one more behaviour-only
+refusal (`server_set_role` refuses an account pending deletion, [../admin/architecture.md](../admin/architecture.md));
+the publish delta's shape is unchanged.
 
 ## Phase History
 

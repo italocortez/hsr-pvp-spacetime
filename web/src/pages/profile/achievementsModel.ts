@@ -100,16 +100,6 @@ export function countEarned(items: readonly AchievementItem[]): number {
     return items.filter((i) => i.earnedAt !== undefined).length;
 }
 
-/** The rarity groups (look question L1, variant B), rarest first; empty groups left out. */
-export function groupByRarity(
-    items: readonly AchievementItem[],
-): { rarity: Rarity; items: AchievementItem[] }[] {
-    const order: Rarity[] = ['Legendary', 'Epic', 'Rare'];
-    return order
-        .map((rarity) => ({ rarity, items: items.filter((i) => i.rarity === rarity) }))
-        .filter((g) => g.items.length > 0);
-}
-
 const MONTHS = [
     'Jan',
     'Feb',

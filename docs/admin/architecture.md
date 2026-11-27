@@ -60,6 +60,7 @@ Register inserts a `ServerIdentity` row of kind `Linker` and no `UserIdentity` r
 4. `User.id.update()` with new role
 Phase S10e execution (identity audit #9): the SYSTEM user is rejected after the lookup ("The SYSTEM user cannot be changed."); the server identities' admin rights come from its role.
 S11a rulings pass (A163(2)): a change from Moderator or Admin to a role below Moderator then runs `handOverMatchEventsOfFormerStaff` (audit actor SYSTEM); see `docs/calendar/architecture.md` "Phase S11a execution".
+Phase S14.5w fix pass execution (review-v L1): after the SYSTEM check, an account pending deletion (`deletedAt` set by an admin deletion or a ban; its `run_user_deletion` job follows in 5 s) is refused with `ROLE_PENDING_DELETION_TEXT` ("This account is pending deletion, so its role cannot be changed.", `helpers/identity/adminProtection.ts`), whatever the role asked, so the job never deletes a freshly promoted Admin. Nothing is written; the job runs as before. It is the server's only path that grants Admin (A233 item 25), so no other path needs the check. Behaviour only: no parameter, table or view changes, and the publish delta of S14.5v keeps its shape.
 
 ### server_delete_user(username)
 1. `requireServer(ctx)` -- validate caller has a ServerIdentity row (Owner or Delegate)
@@ -446,10 +447,11 @@ guest becomes an Admin only through the server. Tests: `spacetimedb/src/__tests_
 | New `server_refresh_system_preset()` (`requireServer`; `refreshSystemLobbyPreset` brings a never-edited system preset to the constants, leaves an Admin's edit, logs the outcome); `stdb:system-preset` script (`refresh`, `--dry-run`); init item 6 corrected (the seed also refreshes) | Phase S14.4s execution (user ruling 2026-11-18) | 2026-11-18 |
 | `admin_update_user` refuses a promotion to Admin ("Only the server can make a user an Admin."); `server_set_role` keeps it | Phase S14.5v execution (DECISIONS.md A233 item 25) | 2026-11-26 |
 | `admin_ban_user`, `admin_delete_row('User')`, `admin_delete_row('UserIdentity')` (a guest's last identity) and `delete_my_account` refuse an Admin or SYSTEM ("An Admin cannot be banned from the app." / "An Admin cannot be deleted from the app."; `helpers/identity/adminProtection.ts`); `server_delete_user` keeps the power; no server ban reducer exists | Phase S14.5v execution (DECISIONS.md A233 item 26) | 2026-11-26 |
+| `server_set_role` refuses an account pending deletion ("This account is pending deletion, so its role cannot be changed."), so a deletion job never removes a freshly promoted Admin (review-v L1); behaviour only | Phase S14.5w fix pass execution | 2026-11-26 |
 
 ---
 
-*Last updated: 2026-11-26 (S14.5v)*
+*Last updated: 2026-11-26 (S14.5w fix pass)*
 *Feature owner: Phase 01 / Phase 09 / Phase 12 / Phase 15*
 
 **Behavior specification** (acceptance scenarios, edge cases, phase history): See [contract.md](contract.md)

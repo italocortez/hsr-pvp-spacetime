@@ -142,8 +142,9 @@ export function checkAndAwardAchievements(ctx: any, userId: number): void {
         if (!allPassed) continue;
 
         // Award the achievement
-        // S9b (R2(3), A37): auto-awards write SYSTEM_USER_ID as awardedById and audit actor; the public
-        // UserAchievement row must not carry the finalizing player's id (anonymous lobbies).
+        // S9b (R2(3), A37): auto-awards write SYSTEM_USER_ID as awardedById and audit actor; the UserAchievement
+        // row must not carry the finalizing player's id (anonymous lobbies). Private since S14.5v (A233 item 21): the
+        // owner reads it through view_my_achievements, staff through view_admin_user_achievements.
         ctx.db.UserAchievement.insert(insertWithAudit(ctx, {
             id: 0,
             userId,

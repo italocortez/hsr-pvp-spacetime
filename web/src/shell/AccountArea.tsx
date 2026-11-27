@@ -21,7 +21,18 @@ import {
     preloadSignInDialogWhenIdle,
 } from '@/pages/sign-in/signInDialogState';
 import { useAvatarCharacter } from '@/stdb/avatarCharacter';
-import { currentLobbyOf, useMyLobbies } from '@/stdb/myLobbies';
+import {
+    type ConnectionStatus,
+    connectionStatusStore,
+    retryConnection,
+    useConnectionStatus,
+} from '@/stdb/connectionStatus';
+import {
+    currentLobbyOf,
+    getMyLobbies,
+    type MyLobbiesState,
+    useMyLobbiesState,
+} from '@/stdb/myLobbies';
 import styles from './AccountArea.module.css';
 
 export { initialOf } from '@/components/AvatarImage/AvatarImage';
@@ -54,6 +65,30 @@ export function loadGuestSignOutDialog(): Promise<GuestDialogType> {
 }
 
 /**
+ * What holds a guest's sign-out (A233 item 1; fix pass, review M2, the orchestrator's choice on question 1): the lobby
+ * the guest is in now (`currentLobbyOf`: not finished, not left; a lobby the guest left, `isAway`, does not hold it),
+ * or `checking` while that is not known, so the rule fails closed: the lobbies view has not answered on the current
+ * connection, or the connection is not open (connecting, reconnecting with the last rows, failed). A lobby in the last
+ * rows still shows as the lobby. Read from the stores at the moment (`hold`), or from the hooks' values in a render.
+ */
+export type GuestHold =
+    | { kind: 'free' }
+    | { kind: 'checking' }
+    | { kind: 'lobby'; id: number; code: string };
+
+export function guestHoldOf(lobbies: MyLobbiesState, status: ConnectionStatus): GuestHold {
+    const row = currentLobbyOf(lobbies.rows);
+    if (row) return { kind: 'lobby', id: row.id, code: row.joinCode };
+    if (!lobbies.ready || status.state !== 'connected') return { kind: 'checking' };
+    return { kind: 'free' };
+}
+
+/** The hold now, read from the stores (a handler that runs after the render it was made in). */
+function holdNow(): GuestHold {
+    return guestHoldOf(getMyLobbies(), connectionStatusStore.getSnapshot().status);
+}
+
+/**
  * A plain click on "Sign in" opens the sign-in dialog over the page (S14.4b, A221 R1) instead of following the link.
  * A modified or middle click still opens the full-screen panel (`/?login=1&next=…`) in a new tab or window, and a
  * plain click goes there too if the dialog's chunk cannot be loaded (`SignInDialogHost`).
@@ -78,7 +113,10 @@ function openDialogInstead(event: MouseEvent<HTMLAnchorElement>): void {
  * `--nav-menu`) the chip is the avatar picture alone, the name and the "Guest" mark kept as the
  * button's name only (CSS); the menu is unchanged. A guest in a lobby (Layer 0's `view_my_lobbies`,
  * `currentLobbyOf`, the roster's pick) cannot sign out: the warning says to leave the lobby first,
- * with "Go to lobby" and "Link Discord" and no "Sign out". A member's Sign out is unchanged.
+ * with "Go to lobby" and "Link Discord" and no "Sign out". While that is not known (fix pass M2:
+ * the view has not answered, or the connection is not open) the warning says the lobby state is
+ * being checked, with "Try again" and "Cancel" and no "Sign out" (`guestHoldOf`). A member's Sign
+ * out is unchanged.
  */
 export function AccountArea({ auth }: { auth: AuthSnapshot }) {
     const href = useRouterState({ select: (s) => s.location.href });
@@ -132,9 +170,11 @@ export function AccountArea({ auth }: { auth: AuthSnapshot }) {
 function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
     const avatar = useAvatarCharacter();
     const navigate = useNavigate();
-    // A233 item 1: the lobby a guest is in now holds their sign-out (members are not asked).
-    const lobbyRow = currentLobbyOf(useMyLobbies());
-    const guestLobby = isGuest ? lobbyRow : undefined;
+    // A233 item 1: the lobby a guest is in now holds their sign-out, and so does not knowing yet (fix pass M2); members
+    // are not asked.
+    const hold = guestHoldOf(useMyLobbiesState(), useConnectionStatus());
+    const guestHold: GuestHold = isGuest ? hold : { kind: 'free' };
+    const guestLobby = guestHold.kind === 'lobby' ? guestHold : undefined;
     const [open, setOpen] = useState(false);
     const [Warning, setWarning] = useState<GuestDialogType | null>(() => guestDialog ?? null);
     const [warnOpen, setWarnOpen] = useState(false);
@@ -215,15 +255,24 @@ function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
             },
             () => {
                 // The dialog's chunk did not load: the browser's own confirmation, so the warning is never skipped;
-                // in a lobby only the browser's notice (no sign-out to confirm).
-                if (guestLobby) {
+                // in a lobby, or while that is not known, only the browser's notice (no sign-out to confirm).
+                const now = holdNow();
+                if (now.kind === 'lobby') {
                     window.alert(
-                        `${GUEST_SIGN_OUT_TEXT.inLobbyTitle}\n\n${GUEST_SIGN_OUT_TEXT.inLobbyBody(guestLobby.joinCode)}`,
+                        `${GUEST_SIGN_OUT_TEXT.inLobbyTitle}\n\n${GUEST_SIGN_OUT_TEXT.inLobbyBody(now.code)}`,
                     );
                     return;
                 }
-                if (window.confirm(`${GUEST_SIGN_OUT_TEXT.title}\n\n${GUEST_SIGN_OUT_TEXT.body}`))
-                    accountActions.signOut();
+                if (now.kind === 'checking') {
+                    window.alert(
+                        `${GUEST_SIGN_OUT_TEXT.checkingTitle}\n\n${GUEST_SIGN_OUT_TEXT.checkingBody}`,
+                    );
+                    return;
+                }
+                if (!window.confirm(`${GUEST_SIGN_OUT_TEXT.title}\n\n${GUEST_SIGN_OUT_TEXT.body}`))
+                    return;
+                // The answer may have changed while the browser's dialog was up.
+                if (holdNow().kind === 'free') accountActions.signOut();
             },
         );
     };
@@ -351,7 +400,13 @@ function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
                     open={warnOpen}
                     onCancel={() => setWarnOpen(false)}
                     returnFocus={triggerRef}
-                    lobby={guestLobby ? { code: guestLobby.joinCode } : undefined}
+                    lobby={guestLobby ? { code: guestLobby.code } : undefined}
+                    checking={guestHold.kind === 'checking'}
+                    onRetry={() => {
+                        // A failed connection is built again; otherwise the dialog follows the answer by itself.
+                        if (connectionStatusStore.getSnapshot().status.state === 'failed')
+                            retryConnection();
+                    }}
                     onGoToLobby={() => {
                         setWarnOpen(false);
                         if (!guestLobby) return;
@@ -366,8 +421,9 @@ function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
                     }}
                     onSignOut={() => {
                         setWarnOpen(false);
-                        // Never while in a lobby (the dialog does not offer it then; the rows may have changed).
-                        if (guestLobby) return;
+                        // Never in a lobby or while that is not known (the dialog does not offer it then; the stores
+                        // are read again here, as they may have changed since the render).
+                        if (holdNow().kind !== 'free') return;
                         accountActions.signOut();
                     }}
                 />
