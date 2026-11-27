@@ -5,8 +5,10 @@ import {
     connectionStatusStore,
     describeError,
     failConnection,
+    INVALID_SERVER_MESSAGE,
     setConnectionStatus,
 } from './connectionStatus';
+import { guarded } from './guard';
 import { deleteStoredToken, readStoredToken, storeToken } from './tokenStorage';
 
 const getStatus = () => connectionStatusStore.getSnapshot().status;
@@ -14,9 +16,20 @@ const getStatus = () => connectionStatusStore.getSnapshot().status;
 /*
  * The one `DbConnection` builder of the app. The React provider (`StdbProvider.tsx`) builds the
  * connection from it, forces automatic reconnection on it and replays every registered
- * subscription after a reconnect (spacetimedb 2.15.0 `sdk/connection_manager.ts`,
+ * subscription after a reconnect (spacetimedb 2.16.3 `sdk/connection_manager.ts`,
  * `sdk/db_connection_impl.ts` `#replaySubscriptions`); nothing here reconnects by itself.
  */
+
+/**
+ * True for the SDK's "Invalid server message" ending (`INVALID_SERVER_MESSAGE`, 2.16.1+): the
+ * module now sends data this tab's generated bindings cannot read, so the tab's code is out of
+ * date. The SDK ends the connection and does not retry. Its class (`WebSocketProtocolError`) is not
+ * exported and has no name of its own, so the message is what identifies it. The same class with a
+ * "WebSocket closed (code ...)" message (close codes 1002, 1003, 1007, 1008) is not this case.
+ */
+export function isUnreadableServerMessage(error: unknown): boolean {
+    return error instanceof Error && error.message === INVALID_SERVER_MESSAGE;
+}
 
 /**
  * True when the server refused the stored token at the token exchange
@@ -63,56 +76,82 @@ function closedByApp(ctx: unknown): boolean {
 }
 
 /**
+ * A tab whose code is out of date (an unreadable server message): the "new version" splash
+ * (`kind: 'outdated'`, `OutdatedPage`) whose action reloads the page, which fetches the current
+ * build. The connection is closed so the provider's manager stops rebuilding it: every rebuild
+ * would download Layer 0 and the reference set again and fail the same way. This callback runs
+ * before the manager's, and a connection the app asked to close is dropped without a rebuild
+ * (`connection_manager.ts` `#scheduleRebuild`).
+ */
+function failOutOfDate(ctx: unknown, error: Error): void {
+    failConnection(error, 'reload', 'outdated');
+    closeConnection(ctx);
+}
+
+/**
  * Maps the SDK's lifecycle callbacks onto the status store and saves the token. A defined
  * `nextAttempt` means the SDK is retrying inside the same connection (`reconnecting`); undefined
- * means it will not retry this connection (`failed`).
+ * means it will not retry this connection (`failed`). Each callback goes through the guard
+ * (`guard.ts`): a throw in a status listener is logged in dev and does not reach the SDK.
  */
 export function wireConnectionEvents<B extends ConnectionEventsLike>(
     builder: B,
     tokenStorageKey: string,
 ): B {
-    const connected = (_conn: unknown, _identity: unknown, token: string) => {
+    const connected = guarded('onConnect', (_conn: unknown, _identity: unknown, token: string) => {
         storeToken(tokenStorageKey, token);
         setConnectionStatus({ state: 'connected' });
-    };
+    });
     builder.onConnect(connected);
     builder.onAutomaticReconnect(connected);
-    builder.onConnectError((ctx, error, nextAttempt) => {
-        // Defensive only: in SDK 2.15.0 `connectError` is never emitted for a connection the app
-        // closed (`disconnect()` ends it first, and every later attempt path returns early on
-        // `#connectionEnded`), so this branch is unreachable today and is not tested.
-        if (closedByApp(ctx)) return;
-        if (nextAttempt !== undefined) {
-            setConnectionStatus({
-                state: 'reconnecting',
-                reason: describeError(error, 'Reconnect failed'),
-            });
-        } else if (isRefusedToken(error)) {
-            // The stored token is dead; the provider's manager keeps it for its rebuilds, so only
-            // a reload (which reads the now empty key) gets a fresh anonymous identity.
-            deleteStoredToken(tokenStorageKey);
-            failConnection(error, 'reload');
-            // Stop the provider's manager from rebuilding with the dead token every 1 to 30 s
-            // while the tab sits on the splash: this callback runs before the manager's, and a
-            // connection the app asked to close is dropped without a rebuild
-            // (`connection_manager.ts` `#scheduleRebuild`). The manager's own connectError
-            // handler then finds no current connection and does nothing.
-            closeConnection(ctx);
-        } else failConnection(error);
-    });
-    builder.onDisconnect((ctx, error, nextAttempt) => {
-        if (closedByApp(ctx)) return;
-        if (nextAttempt !== undefined) {
-            setConnectionStatus({
-                state: 'reconnecting',
-                reason: describeError(error, 'Connection lost'),
-            });
-        } else if (error || getStatus().state !== 'failed') {
-            // A close without an error after a failure (Layer 0 closing the connection itself)
-            // keeps the first reason.
-            failConnection(error ?? new Error('Connection closed'));
-        }
-    });
+    builder.onConnectError(
+        guarded('onConnectError', (ctx: unknown, error: Error, nextAttempt?: number) => {
+            // Defensive only: in SDK 2.15.0 and 2.16.3 `connectError` is never emitted for a
+            // connection the app closed (`disconnect()` ends it first, and every later attempt
+            // path returns early on `#connectionEnded`), so this branch is unreachable today and
+            // is not tested.
+            if (closedByApp(ctx)) return;
+            if (nextAttempt !== undefined) {
+                setConnectionStatus({
+                    state: 'reconnecting',
+                    reason: describeError(error, 'Reconnect failed'),
+                });
+            } else if (isRefusedToken(error)) {
+                // The stored token is dead; the provider's manager keeps it for its rebuilds, so
+                // only a reload (which reads the now empty key) gets a fresh anonymous identity.
+                deleteStoredToken(tokenStorageKey);
+                failConnection(error, 'reload');
+                // Stop the provider's manager from rebuilding with the dead token every 1 to 30 s
+                // while the tab sits on the splash: this callback runs before the manager's, and a
+                // connection the app asked to close is dropped without a rebuild
+                // (`connection_manager.ts` `#scheduleRebuild`). The manager's own connectError
+                // handler then finds no current connection and does nothing.
+                closeConnection(ctx);
+            } else if (isUnreadableServerMessage(error)) {
+                // Before the handshake finished (the SDK reports it here, not on disconnect).
+                failOutOfDate(ctx, error);
+            } else failConnection(error);
+        }),
+    );
+    builder.onDisconnect(
+        guarded('onDisconnect', (ctx: unknown, error?: Error, nextAttempt?: number) => {
+            if (closedByApp(ctx)) return;
+            if (nextAttempt !== undefined) {
+                setConnectionStatus({
+                    state: 'reconnecting',
+                    reason: describeError(error, 'Connection lost'),
+                });
+            } else if (error && isUnreadableServerMessage(error)) {
+                // `closeConnection` makes the SDK report the close once more, without an error:
+                // the branch below then keeps this failure.
+                failOutOfDate(ctx, error);
+            } else if (error || getStatus().state !== 'failed') {
+                // A close without an error after a failure (Layer 0 closing the connection itself)
+                // keeps the first reason.
+                failConnection(error ?? new Error('Connection closed'));
+            }
+        }),
+    );
     return builder;
 }
 

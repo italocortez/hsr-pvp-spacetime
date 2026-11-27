@@ -13,13 +13,22 @@ import { authStore, setAuthSnapshot } from '@/auth/authStore';
  *   failed, the SDK closed it after a subscription error). When the SDK reported the failure
  *   itself, the React provider's manager may still rebuild in the background (1 s doubling to
  *   30 s), so `failed` can turn into `connected` without a click; Retry makes the next attempt
- *   immediate. `recovery: 'reload'` (a refused stored token) makes Retry reload the page.
+ *   immediate. `recovery: 'reload'` (a refused stored token, or an out-of-date tab with
+ *   `kind: 'outdated'`) makes Retry reload the page.
  */
 
 /** Exact text of the module's maintenance refusal (`client_connected`, spacetimedb/src/index.ts). */
 export const MAINTENANCE_REFUSAL = 'Maintenance mode: connections are not accepted right now.';
 
-export type FailureKind = 'offline' | 'maintenance';
+/**
+ * The SDK's error message when a server message could not be decoded or applied (2.16.1+,
+ * `#handleProtocolError` in `sdk/db_connection_impl.ts`); recognised in `connection.ts`. Here, not
+ * there, so the dev helper can force the state without importing the SDK.
+ */
+export const INVALID_SERVER_MESSAGE = 'Invalid server message';
+
+/** `outdated` (UPG1): this tab's code cannot read what the module sends; only a reload helps. */
+export type FailureKind = 'offline' | 'maintenance' | 'outdated';
 
 /** How Retry recovers: a fresh builder, or a page reload (a builder cannot drop the provider's token). */
 export type Recovery = 'retry' | 'reload';

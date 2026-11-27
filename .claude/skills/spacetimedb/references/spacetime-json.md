@@ -1,14 +1,14 @@
 <!-- Sources:
   - SpacetimeDB CLI reference (v2.14.1 tag; upstream moved it from 00300-resources/01000-reference/ after 1a1fe78): https://github.com/clockworklabs/SpacetimeDB/blob/a0bf6be10a146b03acbe3f4f9ad7fe20f114988d/docs/docs/00300-resources/00100-cli-reference/00300-spacetime-json.md
   - Environment-variable config: https://github.com/clockworklabs/SpacetimeDB/blob/a0bf6be10a146b03acbe3f4f9ad7fe20f114988d/docs/docs/00200-core-concepts/00100-databases/00700-environment-variables.md
-  - Publish flags cross-checked against the then-installed 2.6.1 CLI (`spacetime publish --help`); the active CLI is now 2.15.0 (same `--help` as 2.14.1), whose `publish`/`generate --help` list `--parent`, `--bindings`, `--import-extension` and the env flags
+  - Publish flags cross-checked against the then-installed 2.6.1 CLI (`spacetime publish --help`); the active CLI is now 2.16.3 (`--help` last read on 2.15.0, same as 2.14.1; `publish.rs` identical at the v2.15.0 and v2.16.3 tags), whose `publish`/`generate --help` list `--parent`, `--bindings`, `--import-extension` and the env flags
 -->
 
 # spacetime.json Configuration Reference
 
-The `spacetime.json` file provides project-level configuration for the SpacetimeDB CLI, eliminating repetitive flags for `publish`, `generate`, and `dev`. Commands that act on an already-published database (`spacetime call`, `sql`, `logs`) also resolve their database/server from it. From CLI v2.10.1 (#5883), `spacetime list`, `rename`, and `mcp` use the config's `server` too, when it is unambiguous; before that they fell back to the CLI's global default server. This repo's active CLI is 2.15.0, but the repo rule still applies: pass `--server maincloud --no-config` explicitly on every call.
+The `spacetime.json` file provides project-level configuration for the SpacetimeDB CLI, eliminating repetitive flags for `publish`, `generate`, and `dev`. Commands that act on an already-published database (`spacetime call`, `sql`, `logs`) also resolve their database/server from it. From CLI v2.10.1 (#5883), `spacetime list`, `rename`, and `mcp` use the config's `server` too, when it is unambiguous; before that they fell back to the CLI's global default server. This repo's active CLI is 2.16.3, but the repo rule still applies: pass `--server maincloud --no-config` explicitly on every call.
 
-**Version tags:** fields and flags marked `(vX+)` or "post-2.6.1" arrived after the old 2.6.1 baseline. All of them exist in the active 2.15.0 CLI; adding one to `spacetime.json` is still a config change to make only when a task needs it.
+**Version tags:** fields and flags marked `(vX+)` or "post-2.6.1" arrived after the old 2.6.1 baseline. All of them exist in the active 2.16.3 CLI; adding one to `spacetime.json` is still a config change to make only when a task needs it.
 
 ---
 
@@ -22,7 +22,7 @@ The `spacetime.json` file provides project-level configuration for the Spacetime
 | `js-path` | string | Yes* | Bundled JavaScript file path |
 | `server` | string | Yes | Server nickname, domain, or URL |
 | `build-options` | string | Yes | Flags passed to build command |
-| `break-clients` | boolean | Yes | Allow breaking changes |
+| `break-clients` | boolean | Yes | Allow breaking changes: skips the "The above changes will BREAK existing clients" question, asked when the server's plan disconnects every client (an appended column, a changed or removed view, a removed table, a row filter or event-table change; SKILL.md "Dangerous schema changes"). Never set in this repo's config; test publishes pass `--yes=break-clients`, prod never does |
 | `num-replicas` | number | Yes | Database replica count |
 | `anonymous` | boolean | Yes | Use anonymous identity |
 | `organization` | string | Yes | Organization name/identity |

@@ -7,9 +7,17 @@ import {
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConnectionGate } from '@/stdb/ConnectionGate';
+import {
+    INVALID_SERVER_MESSAGE,
+    pageReload,
+    resetConnectionStatus,
+    setConnectionStatus,
+} from '@/stdb/connectionStatus';
 import { MaintenancePage } from './MaintenancePage';
 import { OfflinePage } from './OfflinePage';
+import { OutdatedPage } from './OutdatedPage';
 
 /*
  * The two connection splashes (M6 brief item 8). Each renders the brand link, so it is mounted as
@@ -63,5 +71,52 @@ describe('connection splashes', () => {
             screen.getByText('The site is in maintenance. Please try again later.'),
         ).toBeInTheDocument();
         expect(document.title).toBe('Under maintenance — IPC Battlegrounds');
+    });
+});
+
+/*
+ * UPG1 (user ruling 2026-11-27): a tab that gets "Invalid server message" from the SDK shows its
+ * own text on the same splash, and the action is labelled Reload.
+ */
+describe('the out-of-date splash', () => {
+    afterEach(() => {
+        resetConnectionStatus();
+        vi.restoreAllMocks();
+    });
+
+    it('one main, one h1, the ruled text, and a Reload action', async () => {
+        const onRetry = vi.fn();
+        renderPage(<OutdatedPage onRetry={onRetry} />);
+        const heading = await screen.findByRole('heading', { level: 1 });
+        expect(heading).toHaveTextContent('A new version is available');
+        expect(screen.getAllByRole('main')).toHaveLength(1);
+        expect(
+            screen.getByText('This tab is out of date. Reload to continue.'),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+        expect(onRetry).toHaveBeenCalledTimes(1);
+        expect(document.title).toBe('A new version is available — IPC Battlegrounds');
+    });
+
+    it('the root gate shows it for kind outdated, and its action reloads the page', async () => {
+        const reload = vi.spyOn(pageReload, 'run').mockImplementation(() => {});
+        setConnectionStatus({
+            state: 'failed',
+            kind: 'outdated',
+            reason: INVALID_SERVER_MESSAGE,
+            recovery: 'reload',
+        });
+        renderPage(
+            <ConnectionGate>
+                <p>routes</p>
+            </ConnectionGate>,
+        );
+        expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+            'A new version is available',
+        );
+        expect(screen.queryByText('routes')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+        expect(reload).toHaveBeenCalledTimes(1);
     });
 });

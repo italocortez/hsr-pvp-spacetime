@@ -88,7 +88,7 @@ Note: Client disconnection behavior is currently "undefined" — the client sees
 SpacetimeDB 2.0 removed global reducer callbacks in favor of two patterns:
 
 ### Per-call results (the call's Promise)
-For observing results of YOUR OWN reducer calls only. On this repo's 2.15.0 the call returns `Promise<void>`, which resolves on commit and rejects with `SenderError` / `InternalError` / `DisconnectedError` / `UnknownCallResultError` (no `_then()` exists in 2.15.0; checked against `dist/sdk/index.mjs` and the typings; see SKILL.md "Reducer calls and errors on the client"):
+For observing results of YOUR OWN reducer calls only. On this repo's 2.16.3 the call returns `Promise<void>`, which resolves on commit and rejects with `SenderError` / `InternalError` / `DisconnectedError` / `UnknownCallResultError` (no `_then()` exists in 2.16.3; checked against `dist/sdk/index.mjs` and the typings; see SKILL.md "Reducer calls and errors on the client"):
 ```typescript
 try {
   await conn.reducers.createItem({ title: 'Hello' });  // settles for THIS call only
@@ -101,8 +101,11 @@ try {
 For cross-client notifications. Event tables:
 - **Are included in blanket subscriptions.** `subscribeToAllTables()` subscribes to every table in the bindings, event tables included (verified: 2.6.1 `dist/index.mjs:5464`; 2.14.1 skips only views that take arguments; the upstream TS reference says "including public event tables"). An earlier version of this skill wrongly said they were excluded. A blanket subscriber receives **every** lobby's events.
 - Remain empty outside transactions — never accumulate rows in client caches
-- Only `onInsert` callbacks are generated
+- Only `onInsert` callbacks are generated; no delete is ever delivered
+- Give late joiners and reconnecting clients nothing from before (the replay has no rows to send)
 - Are transactionally consistent with the reducer that wrote them
+- Are still written to the commit log (upstream doc), though no row is kept; whether that counts toward billed storage is not verified
+- Keep their `event` flag for good (changing it is a migration error), and any schema change of one disconnects every client
 
 ```typescript
 // Subscribe to event tables FILTERED by their addressing column, so each client only gets its own events
@@ -114,7 +117,7 @@ conn.subscriptionBuilder().subscribe(
 conn.db.LobbyCursorEvent.onInsert((ctx, ev) => { /* move the cursor */ });
 ```
 
-**A filter is not access control.** It cuts egress, but any SDK client can subscribe without it, and views can't wrap event tables. The row filter (`clientVisibilityFilter`, § Row Level Security) exists in SDK 2.15.0 but is experimental, and whether it restricts event-table rows is not verified (A111's test on `LobbyCursorEvent` has not been run yet). Never put data meant only for specific recipients in a public event table; anything in it is readable by every connected client that asks.
+**A filter is not access control.** It cuts egress, but any SDK client can subscribe without it, and views can't wrap event tables. The row filter (`clientVisibilityFilter`, § Row Level Security) exists in SDK 2.16.3 but is experimental, and whether it restricts event-table rows is not verified (A111's test on `LobbyCursorEvent` has not been run yet). Never put data meant only for specific recipients in a public event table; anything in it is readable by every connected client that asks.
 
 This project uses `LobbyCursorEvent` as an event table (rows carry the lobby id, the sender's seat, x, y and a timestamp; no user id, A96). The client subscribes it filtered to its own lobby, only once the lobby stage is past Waiting, and reads it via `onInsert` (CLAUDE.md §4). A111: it stays public for now.
 
@@ -174,7 +177,7 @@ spacetime login show --token
 
 ### Transport: v3 protocol (v2.3.0)
 
-The WebSocket client transport uses the **v3 protocol**, which **batches and pipelines** responses — significantly reducing per-message overhead under high load compared to sending one message per update. This project's SDK (2.15.0) uses it with no project code involved; it's the reason egress dominates the energy budget less per-message than a naive one-frame-per-update transport would, and it matters directly for the maincloud energy/egress budget (see SKILL.md "Energy budget & bandwidth rules").
+The WebSocket client transport uses the **v3 protocol**, which **batches and pipelines** responses — significantly reducing per-message overhead under high load compared to sending one message per update. This project's SDK (2.16.3) uses it with no project code involved; it's the reason egress dominates the energy budget less per-message than a naive one-frame-per-update transport would, and it matters directly for the maincloud energy/egress budget (see SKILL.md "Energy budget & bandwidth rules").
 
 ### Publishing
 ```bash
@@ -183,8 +186,10 @@ spacetime publish <db-name> --server maincloud
 **This repo:** never call `spacetime publish` by hand; use `npm run stdb:publish:test` / `stdb:publish:test:clear` / `stdb:publish:prod` (`scripts/stdb/publish.ts`, CLAUDE.md §3 rule 7), and every publish is a user gate (ROADMAP hard gates). The generic notes below explain what the scripts do.
 - `spacetime login` authenticates with GitHub or Google; databases then appear on the dashboard
 - Compiles module, uploads, runs `init` reducer
-- Subsequent deploys **hot-swap code without disconnecting clients** (some migrations, e.g. removing a table, do disconnect clients so they reconnect against the new schema)
-- Reset data: `spacetime publish <db-name> --server maincloud --delete-data` (2.6.1, 2.14.1 and 2.15.0 CLI: `--delete-data[=always|on-conflict|never]`; `on-conflict` wipes only when the schema change is breaking; short form `-c`)
+- Subsequent deploys **hot-swap code**. A publish that only changes reducer or view bodies, or adds tables, views, reducers or indexes, disconnects nobody; an appended column, a changed or removed view (an enum value added to a type a view returns included), a removed table, a row filter change or any event-table schema change disconnects every client, and the CLI asks "The above changes will BREAK existing clients" first (full list: SKILL.md "Dangerous schema changes")
+- Reset data: `spacetime publish <db-name> --server maincloud --delete-data` (2.6.1 to 2.16.3 CLI: `--delete-data[=always|on-conflict|never]`; `on-conflict` wipes only when the schema change is breaking; short form `-c`)
+- Server-side checks (#6547): creating a database by name needs a logged-in SpacetimeDB account; a deleted database's name can be recreated only by its namespace owner; publishing to an identity with no database is refused; `--delete-data` is refused for a locked database
+- Limits: Maincloud keeps at most 24 GiB resident per database (2.16.1 release notes; `cachePolicy` decides which tables may page out). From 2.16.3 servers (#6612), a reducer aborted for lack of energy shows in `spacetime logs`
 
 ### Dashboard
 - URL: `https://spacetimedb.com/<db-name>` or `https://spacetimedb.com/@<username>/<db-name>`
@@ -203,7 +208,7 @@ spacetime delete <db-name> --server maincloud --yes
 
 ## Reconnection
 
-**History (SDK 2.6.1; obsolete on this repo's 2.15.0):** there was no built-in reconnect; the only reliable way is to unmount and remount the `SpacetimeDBProvider` by toggling a key prop:
+**History (SDK 2.6.1; obsolete on this repo's 2.16.3):** there was no built-in reconnect; the only reliable way is to unmount and remount the `SpacetimeDBProvider` by toggling a key prop:
 
 ```typescript
 const [connectionKey, setConnectionKey] = useState(0);
@@ -235,6 +240,8 @@ const builder = DbConnection.builder()
 - `onDisconnect` / `onConnectError` gain `(ctx, error, nextReconnectAttempt?, nextReconnectDelayMs?)` — both `undefined` when no retry is scheduled. Direct connections expose `conn.isReconnecting`.
 - While disconnected, reducer/procedure calls fail immediately (`DisconnectedError`); calls in flight when the socket dropped reject with `UnknownCallResultError` — they **may have executed**, so never auto-retry non-idempotent reducers on that error.
 - `onConnect` fires for the first successful connection only; automatic reconnects call `onAutomaticReconnect(conn, identity, token)` instead (installed 2.14.1 `dist/sdk/db_connection_builder.d.ts`, `onConnect` JSDoc; matches the v2.14.1 TS reference). The official client skill and PR #5927 said `onConnect` re-fires; the installed types say otherwise.
+- **The replay is a full re-download** of everything subscribed, not a delta: a flapping network costs egress on every reconnect. `withAutomaticReconnect({ minDelayMs, maxDelayMs })` set on the app's own builder survives the React provider's call, which passes no options (2.16.3 `db_connection_builder.ts`: options are only replaced when given). The repo sets none today; measure with the dev egress meter before changing it.
+- **2.16.1+ (#6010):** a server message the SDK cannot decode or apply ends the connection with `WebSocketProtocolError("Invalid server message")` (to `onDisconnect`, or to `onConnectError` before the handshake; no next attempt), drops queued messages and rejects calls in flight. It is never retried. The provider's manager then rebuilds every 1 to 30 s, and an old build fails the same way on every rebuild, so `web/src/stdb/connection.ts` closes the connection and shows the "A new version is available" splash with a Reload button. The class is not exported and has no name of its own: match the message. The same class with "WebSocket closed (code 1002/1003/1007/1008)" is a different case.
 
 ---
 
@@ -242,7 +249,7 @@ const builder = DbConnection.builder()
 
 **Experimental and unstable; use Views instead.** The v2.14.1 upstream RLS page is headed "Experimental Feature - Use Views Instead" and says the API may change or be removed. It does not call RLS deprecated, and the installed SDK types carry no `@deprecated` marker on it. See `api-guide.md` section 7 for the recommended view pattern.
 
-Rust/C# need an explicit opt-in; TypeScript needs none. The API exists in the installed SDK 2.15.0 (it was present in 2.6.1 and 2.14.1 too) as a member of the schema object, `clientVisibilityFilter: { sql: (filter: string) => ModuleExport }` (`dist/server/schema.d.ts`); the export it returns adds the SQL to the module's `rowLevelSecurity` list, so it must be a named export of the module entry:
+Rust/C# need an explicit opt-in; TypeScript needs none. The API exists in the installed SDK 2.16.3 (it was present in 2.6.1, 2.14.1 and 2.15.0 too) as a member of the schema object, `clientVisibilityFilter: { sql: (filter: string) => ModuleExport }` (`dist/server/schema.d.ts`); the export it returns adds the SQL to the module's `rowLevelSecurity` list, so it must be a named export of the module entry:
 ```typescript
 export const accountFilter = spacetimedb.clientVisibilityFilter.sql(
   'SELECT * FROM account WHERE account.identity = :sender'
@@ -270,7 +277,7 @@ These fixes landed in v2.1.0 (released 2026-03-24). No client code changes requi
 
 ## Known 2.6.1 TS SDK bugs fixed upstream
 
-History: these were known upstream bugs on the old 2.6.1 baseline. All are fixed in this repo's SDK 2.15.0, and test1 has run 2.15.0 builds since the M5 publishes (2026-11-14); a database keeps a module-side bug until a fixed build is published to it. If one of these symptoms shows up, check the published build before debugging app logic:
+History: the rows are known upstream bugs of the old 2.6.1 baseline, and the last two are 2.15.0 client behaviours. All are fixed in this repo's SDK 2.16.3 (the 2.6.1 ones already in 2.15.0, which test1 has run since the M5 publishes, 2026-11-14); a database keeps a module-side bug until a fixed build is published to it, and a browser tab keeps a client-side one until it loads a fixed build. If one of these symptoms shows up, check the published build before debugging app logic:
 
 | Symptom on 2.6.1 | Fixed in |
 |---|---|
@@ -287,6 +294,8 @@ History: these were known upstream bugs on the old 2.6.1 baseline. All are fixed
 | `t.result()` builder shape doesn't match the serializer | v2.13.0 (#6148) |
 | Generated bindings fail to typecheck (`never` reducers) under `exactOptionalPropertyTypes` | v2.14.0 (#6096) |
 | `Uuid` / branded primitive columns infer as structural records | v2.14.1 (#5971) |
+| (2.15.0) A throwing app callback escapes the socket handler: later callbacks skipped, the rest of the message unapplied, a throw in `onConnect` skips the subscription replay | v2.16.1 (#6010); the app guards every callback anyway (`web/src/stdb/guard.ts`) |
+| (2.15.0) A table or view that gained a trailing column: the old client throws `RangeError` while applying and keeps a half-applied cache | v2.16.1 (#6091); the publish still disconnects every client |
 
 Also SDK-side: from v2.7.1 (#5525) the browser client listens for `visibilitychange`/`focus`/`online`/`pageshow` to tear down dead sockets and reset stalled reconnect backoff. Server-side fixes (maincloud's server version governs these, not the SDK): WebSocket idle-timeout handling (#5517, v2.9.0), JWT impersonation vulnerability (patched v2.10.0, disclosed v2.11.0), HS256 JWTs rejected (v2.12.0).
 
@@ -299,7 +308,7 @@ SpacetimeDB speaks the Model Context Protocol. Status for this repo:
 | Path | Requires | Available here? |
 |---|---|---|
 | `POST /v1/mcp` (host-wide) and `POST /v1/database/<name>/mcp` (scoped) over HTTP | Server v2.10.0+ on maincloud (server-side) | Yes on the maincloud side — MCP is **unstable** |
-| `spacetime mcp` stdio bridge (what the official Claude Code plugin registers) | CLI v2.8.1+ | **Available** — the active CLI is 2.15.0 and lists `mcp` (marked unstable in `--help`); it acts as the CLI identity on maincloud, so CLAUDE.md's energy rules (§2) and maincloud-write pause rule (§8) apply |
+| `spacetime mcp` stdio bridge (what the official Claude Code plugin registers) | CLI v2.8.1+ | **Available** — the active CLI is 2.16.3 and lists `mcp` (marked unstable in `--help`); it acts as the CLI identity on maincloud, so CLAUDE.md's energy rules (§2) and maincloud-write pause rule (§8) apply |
 
 Tools: `list_databases` (host-wide only; databases owned by your identity), `get_schema`, `sql` (optional `confirmed`), `call` (`reducer`, `args` as a positional JSON array), `ping`. Errors come back in-band (`isError: true`) — read the text before retrying.
 - Host-wide servers need a `database` argument on every data tool; scoped servers reject it. Check `tools/list` first.
@@ -337,5 +346,6 @@ it('inserts a record', () => {
 });
 ```
 - `withReducerTx` commits on normal return and rolls back + rethrows on throw — don't catch inside it if you expect rollback. Callbacks must be synchronous.
-- `TestAuth.internal()` represents the database itself; use `TestAuth.fromJwtPayload(JSON.stringify({ iss: 'test', sub: 'alice' }), connectionId)` for client callers. The optional third harness argument sets `clock` (`TestClock`), `rngSeed`, and identity.
+- `TestAuth.internal()` represents the database itself; use `TestAuth.fromJwtPayload(JSON.stringify({ iss: 'test', sub: 'alice' }), connectionId)` for client callers. The optional third harness argument sets `clock` (`TestClock`), `rngSeed`, and identity. `TestAuth.internal()`'s sender is the module identity, `Identity.zero()` by default: the Owner when the fixtures ran `init` as internal, so `requireServer` passes. Also available, unused here: `test.rng.setSeed(...)`, `test.runQuery(query)`, `test.anonymousViewContext()`, `test.procedureContextBuilder(auth).http(responder).build()` (simulated HTTP for procedures).
+- **"RuntimeError: unreachable"** is a Rust panic in the wasm datastore. The known trigger: a second transaction opened while a `withReducerTx` body runs (`test.db`, `test.viewContext(...).db`, a helper that calls `tx()` or `guest()`, `seatOf(test, ...)` with the harness instead of `ctx`). After the trap the wasm instance may be unusable for the rest of that file, so later tests fail too: the first failure is the real one.
 - It does **not** simulate subscriptions, RLS, lifecycle hooks, or the scheduler — call lifecycle/scheduled reducers explicitly and keep live integration tests for those behaviors.

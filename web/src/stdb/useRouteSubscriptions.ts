@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStdbConnection } from './connectionContext';
 import { connectionStatusStore } from './connectionStatus';
+import { guarded } from './guard';
 import type { SubscriptionHandleLike } from './types';
 
 /*
@@ -93,33 +94,39 @@ export function useFreshRouteSubscriptions(
             fresh = new Set();
             setState((s) => (s.fresh ? { ...s, fresh: false } : s));
         });
+        // Both callbacks go through the guard (`guard.ts`, log only).
         const handles: SubscriptionHandleLike[] = list.map((query) =>
             conn
                 .subscriptionBuilder()
-                .onApplied(() => {
-                    // Fires again after each replay (reconnect); the sets make that harmless.
-                    if (!active) return;
-                    applied.add(query);
-                    fresh.add(query);
-                    failed.delete(query);
-                    if (applied.size === list.length && failed.size === 0) {
-                        const all = fresh.size === list.length;
-                        setState((s) => ({ ...s, key, ready: true, fresh: all }));
-                    }
-                })
-                .onError((_ctx, error) => {
-                    // Also after a replay: the query is no longer live, so the route is not ready.
-                    if (!active) return;
-                    applied.delete(query);
-                    fresh.delete(query);
-                    failed.add(query);
-                    setState((s) => ({
-                        key,
-                        ready: false,
-                        fresh: false,
-                        error: s.error ?? `${query}: ${error?.message ?? 'subscription failed'}`,
-                    }));
-                })
+                .onApplied(
+                    guarded('route subscription onApplied', () => {
+                        // Fires again after each replay (reconnect); the sets make that harmless.
+                        if (!active) return;
+                        applied.add(query);
+                        fresh.add(query);
+                        failed.delete(query);
+                        if (applied.size === list.length && failed.size === 0) {
+                            const all = fresh.size === list.length;
+                            setState((s) => ({ ...s, key, ready: true, fresh: all }));
+                        }
+                    }),
+                )
+                .onError(
+                    guarded('route subscription onError', (_ctx: unknown, error?: Error) => {
+                        // Also after a replay: the query is no longer live, so the route is not ready.
+                        if (!active) return;
+                        applied.delete(query);
+                        fresh.delete(query);
+                        failed.add(query);
+                        setState((s) => ({
+                            key,
+                            ready: false,
+                            fresh: false,
+                            error:
+                                s.error ?? `${query}: ${error?.message ?? 'subscription failed'}`,
+                        }));
+                    }),
+                )
                 .subscribe(query),
         );
 

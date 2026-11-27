@@ -1,6 +1,6 @@
 # hsr-pvp-spacetime
 
-Honkai: Star Rail PvP drafting and match site. Vite + React SPA in `web/`, SpacetimeDB 2.15.0 TypeScript module in `spacetimedb/`, static hosting on Vercel Hobby plus one auth function. Decisions: `DECISIONS.md` (append-only). Step status: `ROADMAP.md`.
+Honkai: Star Rail PvP drafting and match site. Vite + React SPA in `web/`, SpacetimeDB 2.16.3 TypeScript module in `spacetimedb/`, static hosting on Vercel Hobby plus one auth function. Decisions: `DECISIONS.md` (append-only). Step status: `ROADMAP.md`.
 
 Migration in progress: `ROADMAP.md` lists which steps have landed; a path or script tagged (Mx)/(Sx) exists only after that step.
 
@@ -33,7 +33,7 @@ Two databases: `hsr-spacetimedb-test1` and `hsr-spacetimedb-prod`. The names liv
 ## 2. Energy rules
 
 - Budget: **100,000 TeV/month**, Free tier with a permanent referral bonus. The cap is hard: no pay-as-you-go, no point-in-time backups (A16, A41).
-- Egress is the dominant cost; every subscription is a bandwidth decision.
+- Reducer calls are the largest cost, and nearly all of them are draft cursor updates (`broadcast_cursor`): about 4,100 TeV a month at 300 matches and 12,400 at 900, by the corrected model (`node tools/energy-model.js`, ENG1; usage figures are assumptions until the match page is measured). Every call is billed, so the client's cursor send rate is the first lever. Egress comes second; every subscription is still a bandwidth decision.
 - No load tests, ever. The live suite runs on test1 only, once per release, never in parallel.
 - `npm test` must never touch maincloud.
 - Page PRs report the dev egress meter numbers.
@@ -85,7 +85,7 @@ Skip it for backend-only edits, pure refactors with no visual delta, and utility
 | Link token (A177) | `STDB_LINK_TOKEN` (+ `STDB_LINK_IDENTITY`) | the auth function's only database secret: it can present a sign-in code and nothing else, but that is enough to sign in as any Discord-linked account, so treat it as a top secret; written by bootstrap, kept across runs, `-- --rotate-linker` mints a new one |
 | Secret files | `.env.test.local`, `.env.prod.local` | gitignored by `.env*.local`; nothing reads `.env.local` |
 | Auth function settings | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `AUTH_SECRET`, `STDB_LINK_TOKEN`; on Vercel also `AUTH_ORIGIN` (the site's own `https://` origin) and `STDB_TARGET=prod` | Vercel project settings for prod; `.env.test.local` for local login tests (no quotes around values); never in the repo; a secret never gets a `VITE_` name |
-| Module env (D-C1) | `STDB_TARGET` declared in `schema({...}, { env: { STDB_TARGET: t.enum('StdbTarget', ['test','prod']) } })` | the publish script spawns `spacetime publish …` with `STDB_TARGET=<target>` in the **process environment** (`publishArgs(...).env`). Note: the CLI's `--env <name>` flag selects a `spacetime.<name>.json` config file, it does not set a value (2.15.0 `publish --help`) |
+| Module env (D-C1) | `STDB_TARGET` declared in `schema({...}, { env: { STDB_TARGET: t.enum('StdbTarget', ['test','prod']) } })` | the publish script spawns `spacetime publish …` with `STDB_TARGET=<target>` in the **process environment** (`publishArgs(...).env`). Note: the CLI's `--env <name>` flag selects a `spacetime.<name>.json` config file, it does not set a value (`publish --help`, unchanged from 2.15.0 to 2.16.3) |
 | npm scripts | `stdb:publish:test`, `stdb:publish:test:clear`, `stdb:publish:prod`, `stdb:bootstrap:<t>`, `stdb:seed:<t>`, `stdb:describe:<t>`, `stdb:generate`, `stdb:manage-user`, `stdb:guest-switch`, `stdb:manage-partners`, `stdb:maintenance` (these take `-- --target …` themselves), `test:integration` (test only), `test:web`, `lint:ci` (`web/`, `shared/`, `scripts/ci/`, `scripts/preview/`; no SVG files), `check:patterns`, `preview` (test only) | the `stdb:*` ones call `scripts/stdb/*.ts`, with `--target …` built in where the name carries the target |
 
 **Never read `.env*.local` values; key names only.** Never delete or commit `.env` / `.env*.local`.

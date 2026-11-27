@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { MaintenancePage } from '@/pages/connection/MaintenancePage';
 import { OfflinePage } from '@/pages/connection/OfflinePage';
+import { OutdatedPage } from '@/pages/connection/OutdatedPage';
 import { retryConnection, useConnectionStatus } from './connectionStatus';
 
 /**
@@ -10,9 +11,7 @@ import { retryConnection, useConnectionStatus } from './connectionStatus';
 export function ConnectionGate({ children }: { children?: ReactNode }) {
     const status = useConnectionStatus();
     if (status.state !== 'failed') return children;
-    return status.kind === 'maintenance' ? (
-        <MaintenancePage onRetry={retryConnection} />
-    ) : (
-        <OfflinePage onRetry={retryConnection} />
-    );
+    if (status.kind === 'maintenance') return <MaintenancePage onRetry={retryConnection} />;
+    if (status.kind === 'outdated') return <OutdatedPage onRetry={retryConnection} />;
+    return <OfflinePage onRetry={retryConnection} />;
 }

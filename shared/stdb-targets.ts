@@ -186,7 +186,8 @@ export interface PublishCommand {
 }
 
 /**
- * `spacetime publish …` for CLI 2.15.0 (`--help` unchanged since 2.14.1): `-c, --delete-data[=always|on-conflict|never]`
+ * `spacetime publish …` for CLI 2.16.3 (`--help` read on 2.15.0, unchanged since 2.14.1; the CLI's `publish.rs` is
+ * identical at the v2.15.0 and v2.16.3 tags): `-c, --delete-data[=always|on-conflict|never]`
  * is the wipe (`--clear-database` is only the placeholder name in `--help`), `--yes=<list>` skips named prompts
  * (repeated `--yes=<value>` flags are accepted).
  * Test publishes always carry `--yes=remote` (skips the "publish to a non-local server?" prompt, so the script and

@@ -30,7 +30,7 @@ export const LINK_SWEEP_SCAN_LIMIT = 64;
 export const LINK_SWEEP_GC_SCAN_LIMIT = 10_000;
 
 // ─── SHA-256 (FIPS 180-4) ─────────────────────────────────────────────────────────────────────────────────────────
-// The module has no crypto API, and ctx.random is seeded from the transaction timestamp alone (SDK 2.15.0:
+// The module has no crypto API, and ctx.random is seeded from the transaction timestamp alone (SDK 2.16.3:
 // makeRandom(ctx.timestamp)), so its output is a function of the commit time. The secrecy of a code therefore rests on
 // the client nonce: 32 bytes from the caller's crypto.getRandomValues (a CSPRNG), sent as the reducer argument, never
 // stored or logged. The caller's connection id (chosen by its SDK at connect; no table or view exposes it) is a second

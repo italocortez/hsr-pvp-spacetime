@@ -147,8 +147,8 @@ Criteria resolution uses a hardcoded resolver map:
   - **`view_admin_user_achievements(userId)`** (Moderator+ through `staffCaller`, per caller): one user's rows, the same
     row type, for staff (A233 item 21: staff keep access). `[]` for anyone below Moderator.
 - The profile's achievements view subscribes `SELECT * FROM view_my_achievements` (`web/src/pages/profile/`).
-- Breaking publish (A223): a public table becomes private and a live view is removed, so connected clients are
-  disconnected once; see [../views/architecture.md](../views/architecture.md) "Phase S14.5v execution".
+- Breaking publish (A223): a public table becomes private and a live view is removed; the removed view (not the
+  table turning private, UPG1 correction) disconnects connected clients once; see [../views/architecture.md](../views/architecture.md) "Phase S14.5v execution".
 
 ## Phase History
 

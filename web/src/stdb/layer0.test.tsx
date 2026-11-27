@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authStore, setAuthSnapshot } from '@/auth/authStore';
 import { MockConnection, MockTable, profileRow } from '@/test/mockConnection';
 import { connectionStatusStore, resetConnectionStatus } from './connectionStatus';
@@ -22,6 +22,7 @@ afterEach(() => {
     stop = undefined;
     setAuthSnapshot({ ready: true });
     resetConnectionStatus();
+    vi.restoreAllMocks();
 });
 
 const auth = () => authStore.getSnapshot();
@@ -224,6 +225,65 @@ describe('startLayer0', () => {
         conn.db.viewMyProfile.seed(profileRow());
         conn.subscriptions[0]?.apply();
         expect(auth()).toEqual({ ready: false });
+    });
+
+    // UPG1 (SpacetimeDB 2.16.3, study question 1): Layer 0's callbacks go through the guard. A throw
+    // in our own code while Layer 0 applies a result never reaches the SDK, and it is treated like a
+    // failed Layer 0 subscription: the app no longer knows who the viewer is.
+    describe('a throw in our own code inside a Layer 0 callback', () => {
+        /** An auth store listener that throws once (a bug in a page's waiter, say). */
+        function throwOnceOnAuthChange() {
+            let armed = true;
+            return authStore.subscribe(() => {
+                if (!armed) return;
+                armed = false;
+                throw new Error('waiter bug');
+            });
+        }
+
+        it('in onApplied: nothing escapes, failed with the thrown reason, connection closed', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            stop = startLayer0(conn);
+            conn.db.viewMyProfile.seed(profileRow());
+            const unsubscribe = throwOnceOnAuthChange();
+            try {
+                expect(() => conn.apply(LAYER0_QUERIES.profile)).not.toThrow();
+            } finally {
+                unsubscribe();
+            }
+            expect(connectionStatusStore.getSnapshot().status).toEqual({
+                state: 'failed',
+                kind: 'offline',
+                reason: 'waiter bug',
+                recovery: 'retry',
+            });
+            expect(auth()).toEqual({ ready: false });
+            // Closed after the SDK's callback returns, as for a subscription error.
+            expect(conn.disconnects).toBe(0);
+            await Promise.resolve();
+            expect(conn.disconnects).toBe(1);
+        });
+
+        it('in a row callback: the same failure; later rows change nothing', async () => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            stop = startLayer0(conn);
+            conn.apply(LAYER0_QUERIES.profile);
+            expect(auth()).toEqual({ ready: true });
+            const unsubscribe = throwOnceOnAuthChange();
+            try {
+                expect(() => conn.db.viewMyProfile.insert(profileRow())).not.toThrow();
+            } finally {
+                unsubscribe();
+            }
+            expect(connectionStatusStore.getSnapshot().status).toMatchObject({
+                state: 'failed',
+                reason: 'waiter bug',
+            });
+            conn.db.viewMyProfile.insert(profileRow({ id: 2 }));
+            expect(auth()).toEqual({ ready: false });
+            await Promise.resolve();
+            expect(conn.disconnects).toBe(1);
+        });
     });
 
     it('the cleanup unsubscribes both handles and removes every row callback', () => {

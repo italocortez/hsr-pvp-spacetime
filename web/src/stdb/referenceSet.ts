@@ -12,6 +12,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useStdbConnection } from './connectionContext';
 import { buildCostLookup, rowsOfSet } from './costLookup';
 import { costQueryList, DEFAULT_COST_SET_ID } from './costQueries';
+import { guarded } from './guard';
 import type { KeylessTableLike, StdbConnectionLike, SubscriptionHandleLike } from './types';
 
 /*
@@ -217,10 +218,10 @@ function startGroup(group: Group, conn: StdbConnectionLike, restart = false): vo
     };
 
     // Inserts and deletes on every source; updates where the handle has them (tables and views
-    // with a primary key).
+    // with a primary key). Every SDK callback goes through the guard (`guard.ts`, log only).
     const callbacks = keys.map((key, i) => {
         const table = tables[i] as AnyTable;
-        const cb = () => markDirty(key);
+        const cb = guarded(`${group.name} row callback`, () => markDirty(key));
         table.onInsert(cb);
         table.onDelete(cb);
         table.onUpdate?.(cb);
@@ -230,20 +231,24 @@ function startGroup(group: Group, conn: StdbConnectionLike, restart = false): vo
         const query = group.queries[i] as string;
         return conn
             .subscriptionBuilder()
-            .onApplied(() => {
-                applied.add(key);
-                markDirty(key);
-            })
-            .onError((_ctx, error) => {
-                if (stopped) return;
-                console.error(`[stdb] ${group.name} subscription failed: ${query}`, error);
-                if (snapshot[group.errorKey] === undefined) {
-                    publish({
-                        ...snapshot,
-                        [group.errorKey]: `${query}: ${error?.message ?? 'subscription failed'}`,
-                    });
-                }
-            })
+            .onApplied(
+                guarded(`${group.name} onApplied`, () => {
+                    applied.add(key);
+                    markDirty(key);
+                }),
+            )
+            .onError(
+                guarded(`${group.name} onError`, (_ctx: unknown, error?: Error) => {
+                    if (stopped) return;
+                    console.error(`[stdb] ${group.name} subscription failed: ${query}`, error);
+                    if (snapshot[group.errorKey] === undefined) {
+                        publish({
+                            ...snapshot,
+                            [group.errorKey]: `${query}: ${error?.message ?? 'subscription failed'}`,
+                        });
+                    }
+                }),
+            )
             .subscribe(query);
     });
 

@@ -46,7 +46,7 @@ const TEXT = PROFILE_TEXT.achievements;
  * One list (A233 item 18: look question L1 ruled; the "groups" layout of S14.5e is gone).
  *
  * A call that never answers (review L3): the SDK rejects every pending call when it sees the connection drop
- * (`UnknownCallResultError`, `#failInFlightCalls` in SDK 2.15.0, checked), but a socket that dies without closing is
+ * (`UnknownCallResultError`, `#failInFlightCalls` in SDK 2.15.0 and 2.16.3, checked), but a socket that dies without closing is
  * not seen while the tab stays visible (the SDK has no keep-alive), so the wait also has a time limit, the pattern of
  * `useEnsureSignedIn` and `useSaveBeforeLeaving`: past ANSWER_WAIT_MS the buttons come back and the status line says
  * the result is unknown; a later answer is dropped (the worn mark follows the profile row anyway).

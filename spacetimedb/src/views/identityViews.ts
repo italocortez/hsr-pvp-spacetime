@@ -114,7 +114,7 @@ export const view_my_profile = spacetimedb.view(
 //      awaitingConfirm      true once the auth function presented the code (confirm_link is the next step)
 //      pendingProviderName  the Discord name about to be linked (only while awaiting confirmation)
 //    Never confirmHash, never pendingProviderId. No primary key: one row per caller, and `code` is optional. A view has
-//    no clock (ViewCtx carries no timestamp in SDK 2.15.0), so an expired row is still returned until the sweep removes
+//    no clock (ViewCtx carries no timestamp in SDK 2.16.3), so an expired row is still returned until the sweep removes
 //    it; the client compares expiresAt with its own clock, and the reducers refuse an expired row anyway. No row at all
 //    when the caller's user is gone, not a guest, linked or soft-deleted (M5a2 review).
 // ---------------------------------------------------------------------------

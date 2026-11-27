@@ -1,4 +1,9 @@
-import { MAINTENANCE_REFUSAL, retryConnection, setConnectionStatus } from '@/stdb/connectionStatus';
+import {
+    INVALID_SERVER_MESSAGE,
+    MAINTENANCE_REFUSAL,
+    retryConnection,
+    setConnectionStatus,
+} from '@/stdb/connectionStatus';
 import { setSuspended } from '@/stdb/suspensionStatus';
 
 /*
@@ -24,6 +29,14 @@ const STATES = {
             kind: 'maintenance',
             reason: MAINTENANCE_REFUSAL,
             recovery: 'retry',
+        }),
+    // UPG1: the "new version" splash of a tab that cannot read the module's data; its action reloads.
+    outdated: () =>
+        setConnectionStatus({
+            state: 'failed',
+            kind: 'outdated',
+            reason: INVALID_SERVER_MESSAGE,
+            recovery: 'reload',
         }),
     retry: retryConnection,
     // SUS2: the suspended page without a real suspension; `lifted` takes it down. Only the flag

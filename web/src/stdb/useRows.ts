@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer } from 'react';
 import { useStdbConnection } from './connectionContext';
+import { guarded } from './guard';
 import type { KeylessTableLike, StdbConnectionLike, TableLike } from './types';
 
 /*
@@ -33,14 +34,15 @@ export function useRows<Row>(
         if (!table) return;
         let active = true;
         let scheduled = false;
-        const schedule = () => {
+        // Through the guard (`guard.ts`, log only); wrapped once so the removal finds it.
+        const schedule = guarded('useRows row callback', () => {
             if (scheduled) return;
             scheduled = true;
             queueMicrotask(() => {
                 scheduled = false;
                 if (active) bump();
             });
-        };
+        });
         table.onInsert(schedule);
         table.onDelete(schedule);
         const keyed = 'onUpdate' in table ? (table as TableLike<Row>) : undefined;

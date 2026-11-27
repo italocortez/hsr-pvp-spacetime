@@ -84,7 +84,7 @@ Each subscription lives at the highest layout that all its consumers share. Layo
 
 **Asset delivery is a separate budget:** portraits and other images come from the image CDN (UploadThing), not from SpacetimeDB egress.
 
-**Energy:** model changes with `tools/energy-model.js` (`node tools/energy-model.js --scenario current|growth|peak`) and keep its subscription assumptions in line with the placement above. If real usage approaches the ceiling, shed subscription weight first; there is no paid plan (A41).
+**Energy:** model changes with `tools/energy-model.js` (`node tools/energy-model.js` for the three presets side by side, `--scenario today|growth|worst` for one in detail; `--help` names every input and its source) and keep its subscription assumptions in line with the placement above. If real usage approaches the ceiling, shed subscription weight first; there is no paid plan (A41). _ENG1 (2026-11-26): the corrected model takes its session egress from the cold loads measured above. On its numbers the subscriptions are small (about 20 kB a session; session loads and reconnects about 60 TeV a month at 900 matches, 0.06% of the budget); the largest item is the `broadcast_cursor` reducer calls, then the cursor events' egress, so the cursor send rate is the first lever (decided with the lobby room and match page, ROADMAP S14.7)._
 
 ---
 

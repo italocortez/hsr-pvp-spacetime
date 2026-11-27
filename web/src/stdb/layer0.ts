@@ -3,6 +3,7 @@ import type { MyProfileRow } from '@bindings/types';
 import { toSql } from 'spacetimedb';
 import { type AuthSnapshot, authStore, setAuthSnapshot } from '@/auth/authStore';
 import { failConnection } from './connectionStatus';
+import { asError, guarded } from './guard';
 import { setMyLobbies } from './myLobbies';
 import { setSuspended } from './suspensionStatus';
 import type { StdbConnectionLike } from './types';
@@ -82,7 +83,7 @@ export function startLayer0(conn: StdbConnectionLike): () => void {
     // visitor, so "visitor" would send the guards to the sign-in panel under the suspended
     // screen); when the row goes (lifted) the profile row is back in the same transaction, the
     // user returns and the guards run again on the same address.
-    const syncProfile = () => {
+    const syncProfileNow = () => {
         if (stopped || dead || !profileApplied || !suspensionApplied) return;
         const isSuspended =
             viewMySuspension !== undefined && [...viewMySuspension.iter()].length > 0;
@@ -95,10 +96,40 @@ export function startLayer0(conn: StdbConnectionLike): () => void {
         if (!isSuspended) setSuspended(false);
     };
     let lobbiesApplied = false;
-    const syncLobbies = () => {
+    const syncLobbiesNow = () => {
         if (stopped || dead) return;
         setMyLobbies([...viewMyLobbies.iter()], lobbiesApplied);
     };
+
+    // Layer 0 is what tells the app who the viewer is: without it the guards would wait forever, or
+    // keep a user whose view is gone (a failed replay). A subscription error is a connection
+    // failure: the splash with Retry, auth not ready, and the connection closed so that Retry
+    // builds a new one and subscribes again.
+    const fail = (error: Error) => {
+        // A second error (the other view, same frame) keeps the first reason and closes nothing more.
+        if (stopped || dead) return;
+        dead = true;
+        // Not from inside the SDK's message handling. Queued first, so a throwing status listener
+        // below cannot keep the connection open.
+        queueMicrotask(() => {
+            if (!stopped) conn.disconnect();
+        });
+        failConnection(error);
+    };
+    const failed = (view: string) => (_ctx: unknown, error?: Error) => {
+        if (stopped || dead) return;
+        console.error(`[stdb] ${view} subscription failed`, error);
+        fail(error ?? new Error(`${view} subscription failed`));
+    };
+    // Every callback below goes through the guard (`guard.ts`). A throw in our own code while
+    // Layer 0 applies a result (a store listener, a page's waiter) leaves the app not knowing who
+    // the viewer is, so it is the same failure as a failed subscription.
+    const guard = <A extends unknown[]>(where: string, fn: (...args: A) => void) =>
+        guarded(where, fn, (error) => fail(asError(error, `${where} threw`)));
+
+    // Wrapped once: a row callback is removed with the reference it was added with.
+    const syncProfile = guard('Layer 0 profile sync', syncProfileNow);
+    const syncLobbies = guard('Layer 0 lobbies sync', syncLobbiesNow);
 
     viewMyProfile.onInsert(syncProfile);
     viewMyProfile.onUpdate(syncProfile);
@@ -110,46 +141,36 @@ export function startLayer0(conn: StdbConnectionLike): () => void {
     viewMySuspension?.onUpdate(syncProfile);
     viewMySuspension?.onDelete(syncProfile);
 
-    // Layer 0 is what tells the app who the viewer is: without it the guards would wait forever, or
-    // keep a user whose view is gone (a failed replay). A subscription error is a connection
-    // failure: the splash with Retry, auth not ready, and the connection closed so that Retry
-    // builds a new one and subscribes again.
-    const failed = (view: string) => (_ctx: unknown, error?: Error) => {
-        // A second error (the other view, same frame) keeps the first reason and closes nothing more.
-        if (stopped || dead) return;
-        dead = true;
-        console.error(`[stdb] ${view} subscription failed`, error);
-        failConnection(error ?? new Error(`${view} subscription failed`));
-        // Not from inside the SDK's message handling.
-        queueMicrotask(() => {
-            if (!stopped) conn.disconnect();
-        });
-    };
-
     const profile = conn
         .subscriptionBuilder()
-        .onApplied(() => {
-            profileApplied = true;
-            syncProfile();
-        })
-        .onError(failed('view_my_profile'))
+        .onApplied(
+            guard('view_my_profile onApplied', () => {
+                profileApplied = true;
+                syncProfileNow();
+            }),
+        )
+        .onError(guard('view_my_profile onError', failed('view_my_profile')))
         .subscribe(LAYER0_QUERIES.profile);
     const myLobbies = conn
         .subscriptionBuilder()
-        .onApplied(() => {
-            lobbiesApplied = true;
-            syncLobbies();
-        })
-        .onError(failed('view_my_lobbies'))
+        .onApplied(
+            guard('view_my_lobbies onApplied', () => {
+                lobbiesApplied = true;
+                syncLobbiesNow();
+            }),
+        )
+        .onError(guard('view_my_lobbies onError', failed('view_my_lobbies')))
         .subscribe(LAYER0_QUERIES.lobbies);
     const mySuspension = viewMySuspension
         ? conn
               .subscriptionBuilder()
-              .onApplied(() => {
-                  suspensionApplied = true;
-                  syncProfile();
-              })
-              .onError(failed('view_my_suspension'))
+              .onApplied(
+                  guard('view_my_suspension onApplied', () => {
+                      suspensionApplied = true;
+                      syncProfileNow();
+                  }),
+              )
+              .onError(guard('view_my_suspension onError', failed('view_my_suspension')))
               .subscribe(LAYER0_QUERIES.suspension)
         : undefined;
 

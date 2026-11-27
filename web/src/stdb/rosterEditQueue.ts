@@ -9,7 +9,8 @@ import { NotConnectedError } from './useReducerCall';
  * roster view (research section 2.4). Its transport calls `batch_upsert_characters` and `batch_remove_characters` on
  * the connection current at call time (`getCurrentConnection`), so a call made after a reconnect uses the new
  * connection; with none open it rejects with `NotConnectedError`, as `useReducerCall` does. The connection status
- * feeds the queue's online flag: a reconnect sends what waited for it. `pagehide` and a hidden tab send at once.
+ * feeds the queue's online flag: a reconnect sends what waited for it (one microtask after the status turns
+ * `connected`, outside the SDK's callback). `pagehide` and a hidden tab send at once.
  */
 
 let queue: RosterEditStore | null = null;
@@ -51,7 +52,21 @@ export function getRosterEditQueue(): RosterEditStore {
                 ),
         },
     });
-    stopStatus = connectionStatusStore.subscribe(() => store.setOnline(isOnline()));
+    stopStatus = connectionStatusStore.subscribe(() => {
+        // Going offline at once: it only holds edits back, and calls that settle in the meantime
+        // must find the queue offline.
+        if (!isOnline()) {
+            store.setOnline(false);
+            return;
+        }
+        // Going online one microtask later: the status turns `connected` inside the SDK's
+        // `onConnect`, and the queue's pump sends reducer calls. Run there, the pump would sit in
+        // the SDK's callback and send before the subscription replay, which the SDK sends after
+        // its connect callbacks return (`#processServerMessage`, `InitialConnection`).
+        queueMicrotask(() => {
+            if (queue === store && isOnline()) store.setOnline(true);
+        });
+    });
     queue = store;
     return store;
 }

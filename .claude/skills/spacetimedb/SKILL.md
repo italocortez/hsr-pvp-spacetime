@@ -22,7 +22,7 @@ Read `references/api-guide.md` when you need detailed syntax for any of:
 - Scheduled tables and timestamps
 - Common mistakes table (server-side and client-side)
 - Reducer context surface (`ctx.random`, `ctx.newUuidV4/V7`, nullable `ctx.connectionId`)
-- § 12 features added after 2.6.1 (env vars, views with arguments, submodules, async IDC, in-memory module tests). All exist in this repo's SDK 2.15.0; the repo already uses module env vars, views with arguments and `spacetimedb/server/test-utils`
+- § 12 features added after 2.6.1 (env vars, views with arguments, submodules, async IDC, in-memory module tests). All exist in this repo's SDK 2.16.3; the repo already uses module env vars, views with arguments and `spacetimedb/server/test-utils`
 
 **Module bindings** — read the generated files directly (always up-to-date, never stale):
 
@@ -49,8 +49,8 @@ Read `references/how-to-guides.md` for operational topics:
 - Confirmed reads toggle for latency-sensitive apps
 - PostgreSQL wire protocol for admin/debugging queries
 - Maincloud deployment (hot-swap, dashboard, database states)
-- Known 2.6.1 TS SDK bugs fixed upstream (history; all fixed on this repo's 2.15.0)
-- MCP access to a live database (server-side on maincloud; `spacetime mcp` needs CLI 2.8.1+, the active CLI is 2.15.0)
+- Known 2.6.1 TS SDK bugs fixed upstream, and two 2.15.0 behaviours fixed in 2.16.1 (history; all fixed on this repo's 2.16.3)
+- MCP access to a live database (server-side on maincloud; `spacetime mcp` needs CLI 2.8.1+, the active CLI is 2.16.3)
 - Module unit testing (v2.12+; in use here under `spacetimedb/src/__tests__/`)
 
 Read `references/multiplayer-sync-patterns.md` when implementing:
@@ -126,11 +126,11 @@ conn.db.item.onInsert((ctx, row) => {
 // In this repo's pages: rows come from a subscribed view through useRows (see "The client layer")
 ```
 
-On 2.15.0 a reducer call returns `Promise<void>`: it resolves when the call committed and rejects with the refusal (see "Reducer calls and errors on the client"). It carries no data about what was created; you can't tell YOUR insert from another user's by the row event alone.
+On 2.16.3 a reducer call returns `Promise<void>`: it resolves when the call committed and rejects with the refusal (see "Reducer calls and errors on the client"). It carries no data about what was created; you can't tell YOUR insert from another user's by the row event alone.
 
 If you genuinely need immediate response data (rare once you adopt the pattern), two alternatives:
 1. **Procedures** — can return data directly to the caller. See `references/api-guide.md` section 9.
-2. **Event tables** — reducer inserts into an event table, client gets it via onInsert. Event tables auto-delete after delivery (insert + delete), acting as ephemeral response channels. This project's one event table, `LobbyCursorEvent`, is a broadcast (cursor positions to a lobby), not a response channel.
+2. **Event tables** — reducer inserts into an event table, client gets it via onInsert. Event table rows never enter table state: each subscriber gets the insert once, no delete follows, and late joiners and reconnecting clients get nothing from before. The inserts are still written to the commit log (upstream event-tables doc; whether log bytes count toward billed storage is not verified). This project's one event table, `LobbyCursorEvent`, is a broadcast (cursor positions to a lobby), not a response channel.
 
 **Why reducers can't do this (v2.4.0):** reducers run on a dedicated **synchronous WASM runtime** — a single OS thread that never yields — while procedures run on a separate async runtime. This is the engine-level reason reducers are deterministic with no async/network: the runtime they execute on is physically incapable of yielding mid-call. Procedures get the async runtime, which is why `ctx.http` (outbound HTTP) lives there instead.
 
@@ -138,7 +138,7 @@ If you genuinely need immediate response data (rare once you adopt the pattern),
 If reducer round-trips feel slow (200ms+ even locally), the likely cause is confirmed reads. As of v2.1.0, the TypeScript SDK defaults to confirmed reads enabled (previously opt-in on the client side). Add `.withConfirmedReads(false)` to the connection builder for games and real-time apps. This applies to both local dev and maincloud. The web app already does (`createConnectionBuilder` in `web/src/stdb/connection.ts`). See `references/how-to-guides.md` § Confirmed Reads for the full trade-off.
 
 ### Reconnection (built in since v2.12.0)
-On this repo's SDK (2.15.0) the React provider turns on `withAutomaticReconnect()` itself: it reuses the session token, keeps the same `DbConnection`, cache and callbacks across outages, and **replays every registered subscription** after a reconnect. Code that subscribes manually must keep the handle (`const handle = conn.subscriptionBuilder()...subscribe(...)`) and call `handle.unsubscribe()` on cleanup, or each remount adds a duplicate that is replayed forever; in `web/` `useRouteSubscriptions` does this for you. The SDK reports `connected` before the replay lands and keeps the old rows until then: a page that writes on the strength of what it reads waits for `fresh` from `useFreshRouteSubscriptions` (the team builder's loadout sync). The 2.6.1 unmount/remount-the-provider (key prop) workaround is obsolete; don't add it. Outside React, `DbConnection.builder().withAutomaticReconnect()` (+ `withTokenProvider()`) does the same. Details: `references/how-to-guides.md` § Reconnection.
+On this repo's SDK (2.16.3) the React provider turns on `withAutomaticReconnect()` itself: it reuses the session token, keeps the same `DbConnection`, cache and callbacks across outages, and **replays every registered subscription** after a reconnect. The replay is a full re-download of everything subscribed, not a delta: every reconnect costs egress. **2.16.1+:** a server message the SDK cannot decode or apply (a module changed under an open tab) ends the connection with `WebSocketProtocolError("Invalid server message")` (class not exported, no name of its own: match the message) and no SDK retry; the provider's manager would rebuild every 1 to 30 s and fail the same way, so `web/src/stdb/connection.ts` treats it as "this tab's code is out of date": status `kind: 'outdated'`, the "A new version is available" splash with a Reload button, connection closed. Code that subscribes manually must keep the handle (`const handle = conn.subscriptionBuilder()...subscribe(...)`) and call `handle.unsubscribe()` on cleanup, or each remount adds a duplicate that is replayed forever; in `web/` `useRouteSubscriptions` does this for you. The SDK reports `connected` before the replay lands and keeps the old rows until then: a page that writes on the strength of what it reads waits for `fresh` from `useFreshRouteSubscriptions` (the team builder's loadout sync). The 2.6.1 unmount/remount-the-provider (key prop) workaround is obsolete; don't add it. Outside React, `DbConnection.builder().withAutomaticReconnect()` (+ `withTokenProvider()`) does the same. Details: `references/how-to-guides.md` § Reconnection.
 
 ### Data access in React
 The SDK's `useTable(query, { onInsert, onDelete, onUpdate, enabled })` returns `[rows, isReady]` (a tuple), but this repo's pages don't use it (A173, see "The client layer"). In `web/` the pattern is:
@@ -170,7 +170,7 @@ The ad-hoc query language (`spacetime sql`, HTTP API) is a strict superset — i
 
 ### No event-driven post-reducer sync
 
-The TypeScript SDK has no `awaitNextUpdate()` API. Awaiting the reducer call's Promise is the one wait you get: on 2.15.0 the client applies that transaction's updates to its cache before it resolves the call (`dist/sdk/index.mjs`, the `ReducerResult` branch). Rows other clients write arrive on their own schedule. In this repo only the live residue sleeps: the WebSocket harness in `test/shared/connection.ts` resolves on `onApplied` and exposes `h.sync(ms = 500)` as a plain wait. The in-memory module tests (`spacetimedb/src/__tests__/`, the default layer, `test/README.md`) run reducers synchronously inside `withReducerTx` and never sleep.
+The TypeScript SDK has no `awaitNextUpdate()` API. Awaiting the reducer call's Promise is the one wait you get: on 2.16.3 (as on 2.15.0) the client applies that transaction's updates to its cache before it resolves the call (`dist/sdk/index.mjs`, the `ReducerResult` branch). Rows other clients write arrive on their own schedule. In this repo only the live residue sleeps: the WebSocket harness in `test/shared/connection.ts` resolves on `onApplied` and exposes `h.sync(ms = 500)` as a plain wait. The in-memory module tests (`spacetimedb/src/__tests__/`, the default layer, `test/README.md`) run reducers synchronously inside `withReducerTx` and never sleep.
 
 In production, prefer reactive patterns (row callbacks, `useRows`) over sleeping.
 
@@ -182,7 +182,7 @@ When changing subscriptions (e.g. user navigates to a different view), **subscri
 
 ### Subscription pitfalls
 
-**Combined `subscribe([...])` vs separate subscriptions:** When subscribing to multiple queries, `subscribe(['SELECT * FROM a', 'SELECT * FROM b'])` fires `onApplied` when the subscription message is acknowledged — NOT when all table data has arrived. If your `onApplied` callback reads from table B, the data may not be there yet. (Note: official docs state `on_applied` fires after all rows are cached atomically — see api-guide.md § 7 "Subscription semantics"; this repo's live harness (`test/shared/connection.ts`) reads the cache inside the `onApplied` of a single `subscribeToAllTables()` call. Whether combined multi-query subscriptions differ in practice is not verified on 2.15.0.)
+**Combined `subscribe([...])` vs separate subscriptions:** When subscribing to multiple queries, `subscribe(['SELECT * FROM a', 'SELECT * FROM b'])` fires `onApplied` when the subscription message is acknowledged — NOT when all table data has arrived. If your `onApplied` callback reads from table B, the data may not be there yet. (Note: official docs state `on_applied` fires after all rows are cached atomically — see api-guide.md § 7 "Subscription semantics"; this repo's live harness (`test/shared/connection.ts`) reads the cache inside the `onApplied` of a single `subscribeToAllTables()` call. Whether combined multi-query subscriptions differ in practice is not verified on 2.15.0 or 2.16.3.)
 
 Use separate subscriptions with individual `onApplied` callbacks when you need to read from specific tables (`useRouteSubscriptions` and the reference set make one subscription per query):
 ```typescript
@@ -236,20 +236,21 @@ Pages reach the database only through `useStdbConnection` and the hooks in `web/
 - **Reference set** (`referenceSet.ts`, `useReferenceSet()`): `hsr_character`, `hsr_lightcone`, `archetype`, `hsr_character_archetype`, `view_published_cost_sets`; with `{ costs: true }` also the default cost set (the three cost tables filtered on `cost_set_id = 0`). Started by the first route that needs it, kept for the session, never gated; `/` and `/profile` never start it. A custom cost set is a route subscription (`useCustomCostSet.ts`). Sizes: `docs/frontend/subscriptions.md` Decision 1.
 - **Route subscriptions:** `useRouteSubscriptions(queries)` (or `useFreshRouteSubscriptions`, which adds `fresh`): one subscription per query, handles kept, all unsubscribed on unmount or when the list changes. Queries are SQL strings: `toSql(tables.x)`, or `SELECT * FROM view_x(42)` for a view with arguments. To gate a subscription, pass an empty or shorter list (the team builder subscribes `view_my_loadouts` only for a verified member). Read rows with `useRows((conn) => conn.db.x, ready)`.
 - **Rules:** subscribe only **views and the public reference set**; `subscribeToAllTables` is banned in `web/` (`npm run check:patterns`; the live harness under `test/` may use it). No page subscribes the `User` table (private, A77): names and avatars are denormalized into the views that need them, and the admin Users tab reads `view_admin_users`. One subscription per table per route, dropped on route leave. Match views and cursor events subscribe only once the lobby stage is past Waiting; cursor events (`LobbyCursorEvent`, an event table) are consumed via `onInsert`. Views with arguments: one argument set per view at a time.
+- **SDK callbacks** (connection lifecycle, row events, `onApplied`, `onError`) are registered only in `web/src/stdb/`, each through `guarded(...)` (`guard.ts`), and page work runs in a microtask or a store listener, not in the callback (the roster queue goes online one microtask after `connected`). A throw in our code is caught there and logged once per callback site (dev: the error object; production: one line with the place and the error's message, no row data); in Layer 0 it is a connection failure (the splash with Retry). Why: on 2.15.0 a throwing callback escaped the socket handler, dropped the rest of the message, skipped later callbacks (the provider's `onConnect`, and with it the subscription replay) and could leave a reducer promise unsettled; from 2.16.1 (#6010) the SDK logs "A callback threw" and swallows it, so app state can go stale silently.
 
 ### Reducer calls and errors on the client
 
-On 2.15.0 `conn.reducers.x(params)` returns `Promise<void>`: it resolves when the call committed and rejects with an error whose class name tells what happened (`dist/lib/errors.d.ts`, all exported from `spacetimedb`):
+On 2.16.3 `conn.reducers.x(params)` returns `Promise<void>`: it resolves when the call committed and rejects with an error whose class name tells what happened (`dist/lib/errors.d.ts`, all exported from `spacetimedb`):
 
 | `error.name` | Meaning |
 |---|---|
 | `SenderError` | The module refused the call; `message` is the module's `SenderError` text |
 | `InternalError` | "An internal reducer error returned by the server runtime" (SDK doc), not module refusal text |
 | `DisconnectedError` | Not sent: the connection was not established |
-| `UnknownCallResultError` | The connection dropped before the answer: the call may have run |
+| `UnknownCallResultError` | The connection dropped (or, 2.16.1+, ended over an unreadable server message) before the answer: the call may have run |
 | `NotConnectedError` (repo, `useReducerCall.ts`) | Not sent: the app had no open connection |
 
-There is no `_then()` and no per-reducer `conn.reducers.onX(...)` listener in 2.15.0 (not in the typings or `dist/sdk/index.mjs`); use the Promise.
+There is no `_then()` and no per-reducer `conn.reducers.onX(...)` listener in 2.16.3 (not in the typings or `dist/sdk/index.mjs`); use the Promise.
 
 In pages, `useReducerCall((r, args) => r.saveLoadout(args))` wraps the call: it rejects at once with `NotConnectedError` when the connection is not open (the SDK's `useReducer` would queue silently). Classify refusals by `error.name` first, then by the module's exact sentence, kept as one shared constant per case (`outcomeOf` in `shared/loadouts/sync.ts`; the texts are the contract in `docs/loadout/architecture.md`). On `conn.reducers`, an empty-parameter reducer takes `{}` (`r.loginAsGuest({})`); only the SDK's `useReducer` collapses it to `()`. Optional parameters may be omitted (v2.6.1+). Non-React callers (`scripts/stdb/*.ts` through `_connection.ts`, the live harness) call `conn.reducers.x(...)` on their own `DbConnection`. The module defines no procedures, so `useProcedure` does not apply.
 
@@ -291,7 +292,7 @@ ctx.db.LobbyMember.clear();
 for (const m of [...ctx.db.LobbyMember.iter()]) ctx.db.LobbyMember.delete(m);
 ```
 
-Predicate filters (e.g. preserving the `username='SYSTEM'` row) MUST keep iter+filter+delete — `clear()` cannot skip rows. `clear()` is typed `bigint` (`dist/lib/table.d.ts`, 2.14.1 and 2.15.0): the TS runtime returns the table's row count read just before the clear. This repo uses it as a statement only; `server_nuke_test_data`'s `totalDeleted` counts the filtered blocks, not the `clear()` calls.
+Predicate filters (e.g. preserving the `username='SYSTEM'` row) MUST keep iter+filter+delete — `clear()` cannot skip rows. `clear()` is typed `bigint` (`dist/lib/table.d.ts`, 2.14.1 to 2.16.3): the TS runtime returns the table's row count read just before the clear. This repo uses it as a statement only; `server_nuke_test_data`'s `totalDeleted` counts the filtered blocks, not the `clear()` calls.
 
 Reference: `spacetimedb/src/reducers/identity/server.ts → server_nuke_test_data` (test-only, gated by `requireTestDatabase`) uses both patterns: whole-table `clear()` calls plus SYSTEM-preserving filter blocks.
 
@@ -314,7 +315,7 @@ Each column declaration type produces a different accessor with a different API.
 
 Single-column btree with `.filter([val])` (one-element array) auto-coerces to scalar and works, but prefer `.filter(scalar)` for clarity.
 
-**Version notes:** since v2.7.0 (PR #5428) a bare scalar on a **multi-column** index (`by_tournament_and_user.filter(tid)`) is a valid one-column prefix scan, and prefix+`Range` composite scans work since v2.8.0 (PR #5479); both are usable on this repo's 2.15.0. (History: on 2.6.1 the bare scalar threw `serializeTerm is not a function`.) Also on 2.6.1, chaining `.primaryKey()` / `.index()` directly on an object-form `t.enum(...)` column throws a TypeError (fixed v2.7.0). Index enum columns through `indexes: [...]` in table options, as this repo already does.
+**Version notes:** since v2.7.0 (PR #5428) a bare scalar on a **multi-column** index (`by_tournament_and_user.filter(tid)`) is a valid one-column prefix scan, and prefix+`Range` composite scans work since v2.8.0 (PR #5479); both are usable on this repo's 2.16.3. (History: on 2.6.1 the bare scalar threw `serializeTerm is not a function`.) Also on 2.6.1, chaining `.primaryKey()` / `.index()` directly on an object-form `t.enum(...)` column throws a TypeError (fixed v2.7.0). Index enum columns through `indexes: [...]` in table options, as this repo already does.
 
 **Multi-column `primaryKey: [...]` declarations are a no-op (verified 2026-04-14, v2.1.0):**
 
@@ -368,7 +369,7 @@ if (!item) throw new SenderError('Item not found.');
 
 ### AuthCtx, scheduled reducers and the project's auth gates
 
-**`isInternal` (v2.14.0+, PR #5892; unchanged in 2.15.0):** `ctx.senderAuth.isInternal` means `ctx.sender === ctx.databaseIdentity`. It is **true for scheduled reducers and procedures**, `init` is **not** internal (its sender is the database owner), and `senderAuth.jwt` is null whenever `isInternal` is true. (On SDK 2.2.0 it was always `false`, so a guard on it broke every scheduled job; a database keeps a module's old behaviour until a build against the newer library is published.)
+**`isInternal` (v2.14.0+, PR #5892; unchanged in 2.15.0 and 2.16.3, `sender.isEqual(databaseIdentity)` in `dist/server/index.mjs`):** `ctx.senderAuth.isInternal` means `ctx.sender === ctx.databaseIdentity`. It is **true for scheduled reducers and procedures**, `init` is **not** internal (its sender is the database owner), and `senderAuth.jwt` is null whenever `isInternal` is true. (On SDK 2.2.0 it was always `false`, so a guard on it broke every scheduled job; a database keeps a module's old behaviour until a build against the newer library is published.)
 
 **Scheduled reducers.** This repo has five: `run_user_deletion`, `run_lobby_gc`, `run_identity_gc`, `run_referee_transfer_check`, `run_tournament_finalize`. They are absent from the generated client bindings, and each calls `ensureScheduler(ctx, name)` (`helpers/admin/schedulerGuard.ts`) as its first statement ("Forbidden: <name> is a scheduled reducer and runs only from the scheduler."). Two layers, both confirmed live on test1 (S11a log): the engine refuses an outside caller before the module runs ("External attempt to call nonexistent reducer", with empty and with correctly encoded arguments), and the live scheduler's own calls pass the guard. The sensor is `test/live/isinternal-rejection.test.ts`, which builds the raw `callReducer(name, argsBuffer)` call an attacker would.
 
@@ -408,13 +409,10 @@ const startMicros = BigInt(startAt);  // string → BigInt
 new Timestamp(startMicros)            // BigInt → Timestamp
 ```
 
-**Optional timestamps:** For optional table columns, `undefined` writes `none` — this works. For optional fields **inside structs** (`t.u8().optional()`, `t.timestamp().optional()` in a `t.object()`), `null`/`undefined`/omission all PANIC during serialization. Use sentinel values instead:
+**Optional values (columns and struct fields):** `undefined` writes `none`, for an optional table column and for an optional field **inside a struct** (`t.u8().optional()`, `t.timestamp().optional()` in a `t.object()`) alike; `null` and an omitted field write `none` too. Checked on 2.15.0 and 2.16.3 (UPG1 probe with `AlgebraicType.makeSerializer`, which the module runtime uses for rows; the option serializer tests `value !== null && value !== undefined`, `src/lib/algebraic_type.ts`), and the module relies on it: `ConfirmGamePayload.winnerOverride` (`types/structs.ts`) is written as `undefined` (`reducers/results/matchResultSubmission.ts`). An earlier version of this skill said such fields PANIC and called for sentinel values (`255`, `new Timestamp(0n)`): that is wrong for these versions, so add no new sentinels. A field that already stores a sentinel keeps it (switching it to an option changes the stored type).
 ```typescript
-// ❌ PANIC — SDK can't serialize null/undefined for optional struct fields
-recurrenceRule = { ..., dayOfWeek: null, endDate: undefined };
-
-// ✅ Use sentinels for optional struct fields
-recurrenceRule = { ..., dayOfWeek: 255, endDate: new Timestamp(0n) };
+// ✅ An empty optional field inside a struct
+const payload = { confirmedSide, closed: false, winnerOverride: undefined, winnerOverrideReason: undefined };
 ```
 
 ### Timestamps on client (reading)
@@ -457,13 +455,15 @@ These operations **destroy all existing data** and require `--clear-database` to
 - **Dropping a column** from a published table
 - **Adding a column in the middle** of an existing table (not at the end)
 
-**Exception — event tables (v2.5.0, broadened further in v2.6.0):** the above list applies to regular tables only. Event tables (`event: true`, e.g. this project's `LobbyCursorEvent`) get broadened automigration support and permit column drop / reorder / type-change without requiring `--clear-database` — because event-table rows never persist past delivery, there is no existing data for the migration to destroy.
+**Exception — event tables (v2.5.0, broadened further in v2.6.0):** the above list applies to regular tables only. Event tables (`event: true`, e.g. this project's `LobbyCursorEvent`) get broadened automigration support and permit column drop / reorder / type-change without requiring `--clear-database` — because event-table rows never persist past delivery, there is no existing data for the migration to destroy. But any schema change of an event table disconnects every client (`ReschemaEventTable`), and the `event` flag itself cannot change after the first publish.
 
 Safe schema changes (no data loss):
 - **Adding a new table** (and a new view or reducer) to a published database is additive.
-- **Adding a column at the end** of a table — but it **must have a default value**, otherwise the publish will fail for existing rows.
+- **Adding a column at the end** of a table — but it **must have a default value**, otherwise the publish will fail for existing rows. Write it on the column builder: `t.u32().default(0)`, `t.bool().default(false)`, `t.string().optional().default(undefined)` (None); not combinable with `.primaryKey()`, `.unique()` or `.autoInc()` (an index can go in `indexes`).
 
-**This repo's practice:** "published" means test1 today (prod is not published yet). Changing the shape of an existing table on test1 can force a migration or a wipe, so prefer a new private table over new columns on a live one: the loadout save limit got its own `UserLoadoutRate` table instead of columns on the live `UserRateState`, and its limits are constants rather than `AbuseConfig` columns (`docs/loadout/architecture.md`). A table that was never published can still change freely (A198 changed `user_loadout` before its first publish).
+**Which publishes disconnect every client** (server planner `crates/schema/src/auto_migrate.rs`, identical rules at v2.15.0 and v2.16.3; the CLI then asks "The above changes will BREAK existing clients. Do you want to proceed?", pre-answered on test, answered by hand on prod): a column appended (the table is rewritten); a view whose returned row, arguments, primary key or anonymity changes, which includes an enum value added to a type the view returns (dropped and recreated); a view removed, or a table removed (only an empty one can be); a row filter change; any event-table schema change. **Not disconnecting:** new tables, views, reducers or indexes; a view body change alone; an enum value added to a type only tables use (changed in place, but a client that receives a row with the new value cannot read it); public to private or back; a reducer's parameters changed (old clients' calls fail). Client side: from 2.16.1 (#6091) a client skips trailing columns it does not know, so old tabs survive an appended column after they reconnect; a 2.15.0 client throws `RangeError` on them. Removed, reordered or retyped columns and unknown enum values break old clients on every version (2.16.1+: "Invalid server message", see "Reconnection"). Rules: `docs/frontend/hosting.md` "Publishing a breaking module change" (A223).
+
+**This repo's practice:** "published" means test1 today (prod is not published yet). Prefer a new private table over new columns on a live one: the loadout save limit got its own `UserLoadoutRate` table instead of columns on the live `UserRateState`, and its limits are constants rather than `AbuseConfig` columns (`docs/loadout/architecture.md`). The reason is the disconnect of every client and the table rewrite, not decoding (private tables never reach clients). On prod an appended column is fine inside a maintenance window (A223). An appended column goes **after the four audit columns** (it must be last; precedent: `link_request`, M5a2). A table that was never published can still change freely (A198 changed `user_loadout` before its first publish).
 
 Migration rules are enforced by the **server** (maincloud's version), not the project SDK. **Adding `.unique()` / `.primaryKey()` to an existing column:** the v2.14.1 automatic-migrations doc still lists it as forbidden. The v2.7.0 release notes (PR #4465) say it is allowed when existing rows have no duplicates, and that it fails safely while naming the duplicates otherwise. Treat it as unsupported until a reviewed publish proves otherwise. **Renaming a schema key (accessor) while keeping `name:`** is allowed by current servers but breaks code that uses the old accessor. Renaming a table accessor panicked at runtime before server v2.8.2 (#5544).
 
@@ -481,7 +481,7 @@ These are APIs that don't exist — LLMs hallucinate them frequently:
 | `reducer('name', params, fn)` | `export const name = spacetimedb.reducer(params, fn)` |
 | `Thing.filterByName(...)` / `tables.thing.filter(t => ...)` | Subscribe the view, read rows (`useRows`), filter the array in JS |
 | `const rows = useTable(table)` | SDK form is `const [rows, isReady] = useTable(...)`; pages use `useRouteSubscriptions` + `useRows` instead |
-| `conn.reducers.foo(args)._then(...)` / `conn.reducers.onFoo(...)` | Not in 2.15.0: `await conn.reducers.foo(args)` and catch by `error.name` (see "Reducer calls and errors on the client") |
+| `conn.reducers.foo(args)._then(...)` / `conn.reducers.onFoo(...)` | Not in 2.16.3: `await conn.reducers.foo(args)` and catch by `error.name` (see "Reducer calls and errors on the client") |
 | `useTable` / `useReducer` / `useSpacetimeDB` in a page | The hooks in `web/src/stdb/` (A173); the SDK's hooks have no provider above a page |
 | `.subscribeToAll()` | `.subscribeToAllTables()` — method name changed (and banned in `web/`) |
 | `throw new Error('msg')` in reducers | `throw new SenderError('msg')` — surfaces message to the calling client |
@@ -491,15 +491,17 @@ These are APIs that don't exist — LLMs hallucinate them frequently:
 | `ctx.db.Table.btreeIdx.find(val)` | `[...ctx.db.Table.btreeIdx.filter(val)]` — btree indexes only have `.filter()`, not `.find()` (TypeError) |
 | `ctx.db.Table.pkCol.filter(val)` | `ctx.db.Table.pkCol.find(val)` — PK/unique columns only have `.find()`, not `.filter()` (TypeError) |
 | `{ microsSinceUnixEpoch: BigInt }` in server insert/update | `new Timestamp(BigInt)` — plain objects lack the internal `__timestamp_micros_since_unix_epoch__` property, causing PANIC |
-| `null` / `undefined` for optional struct fields | Use sentinel values (e.g. `255` for u8, `new Timestamp(0n)` for timestamp) — optional inside `t.object()` can't serialize null/undefined |
-| `conn.db.ViewMyProfile.iter()` (PascalCase view accessor) | On this repo's 2.15.0 bindings view handles are camelCase: `conn.db.viewMyProfile.iter()`; the snake_case `conn.db.view_my_profile` is a deprecated alias (it was the only form on 2.6.1). Views must be exported from the module for bindings to generate |
+| A sentinel (`255`, `new Timestamp(0n)`) for an empty optional struct field | `undefined` (or leave the field out): an option inside `t.object()` serializes as `none` (checked on 2.15.0 and 2.16.3; see "Timestamps — server-side construction") |
+| `{ tag: 'Equipping', value: {} } as any` for a unit enum variant | `LobbyStage.Equipping` (the constant from `types/enums.ts`) or `{ tag: 'Equipping' }`; no cast (see "TypeScript patterns") |
+| `conn.db.ViewMyProfile.iter()` (PascalCase view accessor) | On this repo's 2.16.3 bindings view handles are camelCase: `conn.db.viewMyProfile.iter()`; the snake_case `conn.db.view_my_profile` is a deprecated alias (it was the only form on 2.6.1). Views must be exported from the module for bindings to generate |
 | `subscribe([...]).onApplied(() => read all tables)` | Combined array subscribe fires `onApplied` before all table data arrives — use separate subscriptions with individual `onApplied` callbacks per table |
 | Bare `spacetimedb.clientConnected(...)` / `clientDisconnected(...)` / `init(...)` | `export const onConnect = spacetimedb.clientConnected(...)` — unexported hooks never register (silent) |
 | `new Range(new Bound.Inclusive(a), new Bound.Inclusive(b))` | `new Range({ tag: 'included', value: a }, { tag: 'included', value: b })` — `Bound` is a type, not a class |
 | `Math.random()` / `crypto.randomUUID()` in a reducer | IDs: `ctx.newUuidV4()` (deterministic, fine). Draws and shuffles: the fair draw in `shared/lobby-rules/timerDraw.ts` (`fairShuffle`, timer draw), **not** `ctx.random` — see the guardrail below |
-| Treating `spacetimedb.reducer({ onSchedule: table }, ...)` / `.withAutomaticReconnect()` / `ctx.env.X` / `spacetimedb/server/test-utils` as nonexistent | Real APIs added after 2.6.1 (v2.7 / v2.12 / v2.12 / v2.12), all present in this repo's SDK 2.15.0; the repo uses `onSchedule` (two job tables), `ctx.env.STDB_TARGET` and test-utils. See api-guide § 12 |
+| Treating `spacetimedb.reducer({ onSchedule: table }, ...)` / `.withAutomaticReconnect()` / `ctx.env.X` / `spacetimedb/server/test-utils` as nonexistent | Real APIs added after 2.6.1 (v2.7 / v2.12 / v2.12 / v2.12), all present in this repo's SDK 2.16.3; the repo uses `onSchedule` (two job tables), `ctx.env.STDB_TARGET` and test-utils. See api-guide § 12 |
+| A bare callback handed to the SDK (`onInsert(fn)`, `onApplied(fn)`, `onConnect(fn)`) in `web/` | `guarded('where', fn)` from `web/src/stdb/guard.ts` (see "The client layer"): on 2.15.0 a throw escaped the socket handler and could skip the subscription replay; on 2.16.1+ it is logged and swallowed |
 
-**`ctx.random` guardrail (S10o review F1, A117, A120):** `ctx.random` is deterministic, but its host seed (the transaction timestamp through a sign-filled 32-bit value) skews the first outputs: one position of 80 came up 4.1% of the time against an ideal 1.25%. This repo does not draw with `ctx.random`. Fair draws and shuffles go through `shared/lobby-rules/timerDraw.ts`, a MurmurHash3 mix of the transaction timestamp and state values (lobby or tournament id, turn, a per-position counter). Bracket seeding, `shuffle_teams` RandomSwap and A36a team formation use `fairShuffle` too (A120); don't add new `ctx.random` draws.
+**`ctx.random` guardrail (S10o review F1, A117, A120):** `ctx.random` is deterministic and seeded by the transaction timestamp alone. Up to 2.15.0 the seeding skewed the first outputs (S10o F1: one position of 80 came up 4.1% of the time against an ideal 1.25%). That reason is out of date from 2.16.1 (#6323: four PCG32 outputs fill the generator's state): a UPG1 probe of the first draw over 100,000 consecutive timestamps, bucketed into 80, gave 1.1 to 1.4% per bucket on 2.16.3 and up to 34% in one bucket on 2.15.0. A database keeps the old seeding until a 2.16.1+ build is published to it. The advice stays for the remaining reasons: every draw is a function of the commit time, and `fairShuffle` is the one draw shared by the module, the web and the tests. This repo does not draw with `ctx.random`. Fair draws and shuffles go through `shared/lobby-rules/timerDraw.ts`, a MurmurHash3 mix of the transaction timestamp and state values (lobby or tournament id, turn, a per-position counter). Bracket seeding, `shuffle_teams` RandomSwap and A36a team formation use `fairShuffle` too (A120); don't add new `ctx.random` draws.
 
 ## Feature implementation checklist
 
@@ -527,7 +529,7 @@ Two targets, one vocabulary, implemented by `shared/stdb-targets.ts`:
 - Node-side target: `--target test|prod` on every `scripts/stdb/*.ts` call, or `STDB_TARGET` (the flag wins; neither → fail fast). Browser: `VITE_STDB_TARGET` (Vercel = `prod` only; `npm run dev` and `npm run preview` = `test`).
 - Secrets, one file per target (`.env.test.local` / `.env.prod.local`; never read their values, key names only; nothing reads `.env.local`): `STDB_SERVER_TOKEN` (+ `STDB_SERVER_IDENTITY`), the Admin-level delegate for the scripts, rotated by every bootstrap; `STDB_LINK_TOKEN` (+ `STDB_LINK_IDENTITY`), the login function's Linker, kept across bootstrap runs.
 - **Every CLI call names the database and passes `--server maincloud --no-config`.** `spacetime.json` keeps `hsr-spacetimedb-test1` only as the safe interactive default; `call` / `describe` / `subscribe` refuse a database that is not the config's one without `--no-config` (see `references/spacetime-json.md`).
-- Module env: `schema({...}, { env: { STDB_TARGET: t.enum('StdbTarget', ['test', 'prod']) } })`; `publish.ts` spawns the CLI with `STDB_TARGET=<target>` in the **process environment** (the CLI's `--env <name>` selects a `spacetime.<name>.json` file, it does not set a value). On SDK 2.14.1 and 2.15.0 + TS 7.1 beta `ctx.env.STDB_TARGET` is typed `string`, not the literal union.
+- Module env: `schema({...}, { env: { STDB_TARGET: t.enum('StdbTarget', ['test', 'prod']) } })`; `publish.ts` spawns the CLI with `STDB_TARGET=<target>` in the **process environment** (the CLI's `--env <name>` selects a `spacetime.<name>.json` file, it does not set a value). On SDK 2.14.1 and 2.15.0 + TS 7.1 beta `ctx.env.STDB_TARGET` is typed `string`, not the literal union (not re-checked on 2.16.3; the code compares it with `'test'` either way).
 
 ```bash
 npm run stdb:publish:test            # publish to test1 with --yes=remote --yes=break-clients (runs npm run typecheck first)
@@ -555,7 +557,7 @@ spacetime call <name> <reducer_name> [args...] --server maincloud --no-config  #
 
 **v2.5.0 CLI changes:** `spacetime publish --delete-data` no longer forces a positional db name — it falls back to the name in `spacetime.json` if omitted. `spacetime call` now accepts **hex strings for `Identity` params** (e.g. `spacetime call <name> <reducer> <hex-identity>`) — no more manual byte-array construction for identity args.
 
-**CLI is 2.15.0** (`spacetime --version` → `spacetimedb tool version 2.15.0`, commit `07efb0c`; 2.14.1 stays installed). The `--help` of `publish`, `generate`, `describe`, `login show`, `sql`, `logs` and `build` is identical to 2.14.1. Commands added after 2.6.1, all present in this CLI's `--help`: `spacetime sql --format`, `spacetime lock` / `unlock` (v2.7.0, guards against accidental `delete`), `spacetime mcp` (v2.8.1), human-readable `spacetime describe` (v2.11.0), `spacetime env` + `publish --env-only/--unset-env/--replace-env` (v2.12.0), `spacetime auth` for SpacetimeAuth management (v2.13.0), `generate --import-extension` (v2.14.0). From v2.11.0 failed publishes print the full error chain, and from v2.12.0 local schema-validation errors are spelled out. (History: the 2.6.1 CLI gave terse failures.)
+**CLI is 2.16.3** (commit `d0413bd`, the stamp in `web/src/module_bindings/index.ts`; 2.15.0 stays installed for rollback). Nothing in the repo checks the CLI version: the bindings stamp is the only record, so keep CLI and SDK on the same version. The `--help` texts were last read on 2.15.0 (identical to 2.14.1); the CLI's `publish.rs` is identical at the v2.15.0 and v2.16.3 tags, and `generate.rs` differs only for Rust submodules. Commands added after 2.6.1, all present in this CLI's `--help`: `spacetime sql --format`, `spacetime lock` / `unlock` (v2.7.0, guards against accidental `delete`), `spacetime mcp` (v2.8.1), human-readable `spacetime describe` (v2.11.0), `spacetime env` + `publish --env-only/--unset-env/--replace-env` (v2.12.0), `spacetime auth` for SpacetimeAuth management (v2.13.0), `generate --import-extension` (v2.14.0). From v2.11.0 failed publishes print the full error chain, and from v2.12.0 local schema-validation errors are spelled out. (History: the 2.6.1 CLI gave terse failures.)
 
 **SQL parser — no constant projections (verified live on 2.6.1, 2026-07-04; not re-verified on 2.14.1):** the `spacetime sql` parser rejects literal/constant SELECT projections — `SELECT 1 AS ok` fails with `Error: Unsupported projection expression: 1` (HTTP 400). A connectivity smoke-test must project a real column from a real table, e.g. `spacetime sql <name> "SELECT COUNT(*) AS n FROM hsr_character"` (a public table; `user` is private, A77), not `SELECT 1`. (Behavior change in the 2.3–2.6 line; caught during the old repo's 2.6 upgrade.)
 
@@ -563,7 +565,9 @@ spacetime call <name> <reducer_name> [args...] --server maincloud --no-config  #
 
 `npm run stdb:publish:test` keeps the destructive-migration confirm dialog (a safety feature, not friction); it pre-answers only `--yes=remote` and `--yes=break-clients` (A178: a test publish may disconnect connected clients). `npm run stdb:publish:prod` always passes `--yes=migrate` (v2.2.0+, PR #4885) and nothing else, so it runs only after the §C.5 schema-delta gate (`stdb:describe:prod` vs `stdb:describe:test`).
 
-The `--yes=migrate` value must attach with `=` (per `spacetime publish --help`). Other `--yes` values (`break-clients`, `delete-data`, `remote`, `skip-login`) are never passed for prod; `assertNoForbiddenProdFlags` refuses them.
+The `--yes=migrate` value must attach with `=` (per `spacetime publish --help`). Other `--yes` values (`break-clients`, `delete-data`, `remote`, `skip-login`) are never passed for prod; `assertNoForbiddenProdFlags` refuses them. So a prod publish whose plan disconnects clients (see "Dangerous schema changes") stops at "The above changes will BREAK existing clients. Do you want to proceed?" (default no) by design: the operator answers it inside the maintenance window (A223). `--yes=migrate` only skips the major-version-upgrade question.
+
+**Server-side publish checks (#6547; maincloud's version decides, whatever SDK the repo pins):** publishing by name to an existing database as its owner is unchanged. A name not bound yet creates a database only for a caller logged in with a SpacetimeDB account; a deleted database keeps its name and namespace owner, and only that owner can recreate it (anyone else gets 403); a publish to an identity with no database is refused; `--delete-data` resets in place and is refused for a locked database. This matters at S13 (the first prod publish creates `hsr-spacetimedb-prod`): check that the CLI login is the account that owns test1.
 
 Related v2.2.0 informational notes:
 - `.withCompression('brotli')` exists on `DbConnection.builder()` as an alternative to gzip; project has not adopted it (browser-support floor too high for current users; realistic ratio gain on BSATN binary frames is 5-15% — not worth the failure mode on older browsers).
@@ -617,7 +621,7 @@ data/seed/             -> Public reference data that bootstrap/seed load
 docs/                  -> docs/<feature>/{architecture,contract}.md, ERD.md, frontend/, log/<date>-<step>.md
 ```
 
-**Tests (CLAUDE.md §6):** `npm test` runs unit, in-memory module and web tests and never touches the network; the in-memory module tests are the default verification layer (they do not simulate subscriptions, lifecycle hooks or the scheduler, and `ctx.env` reads throw there). The live residue (`test/live/`, through `npm run test:integration`) runs on test1 only, once per release, on the user's word. Test files change only under an explicit test task.
+**Tests (CLAUDE.md §6):** `npm test` runs unit, in-memory module and web tests and never touches the network; the in-memory module tests are the default verification layer (they do not simulate subscriptions, lifecycle hooks or the scheduler, and `ctx.env` reads throw there). **Harness trap:** inside a `withReducerTx` body use only its `ctx`. Reading `test.db` (or `test.viewContext(...).db`, or a helper that opens its own `tx()`) there opens a second transaction and crashes the wasm datastore with "RuntimeError: unreachable"; later tests in the same file may then fail too, so read the first failure. The live residue (`test/live/`, through `npm run test:integration`) runs on test1 only, once per release, on the user's word. Test files change only under an explicit test task.
 
 **Domain folders (A72):** `tables/`, `reducers/` and `helpers/` share the same nine `<domain>` folders, mirroring `docs/<feature>/`: `identity`, `lobby`, `draft`, `results`, `tournament`, `stats`, `roster`, `calendar`, `admin`. `views/` and `types/` stay flat; `index.ts` and `schema.ts` stay at the root.
 
@@ -655,7 +659,7 @@ Pages are ported one by one (`ROADMAP.md` S14.x); don't assume the old repo's `a
 - **New views** go in `spacetimedb/src/views/`, then import in `index.ts`
 - **New pure logic shared by module and web** goes in `shared/<area>/`, exported through the folder's barrel `index.ts` (nested `@shared` paths do not bundle, ROADMAP S7/S8)
 - **New frontend database code** goes through `web/src/stdb/` (a page's queries live with the page, e.g. `LOADOUTS_QUERY` in `pages/teambuilder/useLoadouts.ts`); follow CLAUDE.md §4
-- **Scheduled tables**: two bind with `spacetimedb.reducer({ onSchedule: Table }, ...)` (`refereeTransferCheck`, `tournamentFinalizeJob`), three older ones with the `export let` setter (see "TypeScript patterns"); either way the reducer calls `ensureScheduler` first
+- **Scheduled tables**: two bind with `spacetimedb.reducer({ onSchedule: Table }, ...)` (`refereeTransferCheck`, `tournamentFinalizeJob`), three older ones with the `export let` setter on the deprecated table-side `scheduled:` option (moved at S15; see "TypeScript patterns"). New scheduled tables use `onSchedule`; either way the reducer calls `ensureScheduler` first
 - **Private tables** (e.g. `LobbyPassword`) use `public: false` to keep sensitive data off the wire — see pattern below
 
 ## Naming conventions (this repo — ENFORCED)
@@ -696,6 +700,8 @@ Every table MUST have these 4 columns at the end of its column definition. Excep
 - **event tables** (`event: true`, e.g. `LobbyCursorEvent`, which carries lobby id, seat, x, y, timestamp). Their rows are delivered once and never persist, so audit columns are pure per-event egress (A19).
 - **scheduled job tables** `IdentityGcJob`, `LobbyGcJob`, `RefereeTransferCheck`, `TournamentFinalizeJob` (`UserDeletionJob` carries them).
 
+"At the end" holds when a table is created. A column added to a live table later must be the last one, so it goes after the audit columns, with `.default(...)` (precedent `link_request`, M5a2; see "Dangerous schema changes").
+
 ```typescript
 createdById: t.u32(),
 createdDate: t.timestamp(),
@@ -735,15 +741,13 @@ const row = ctx.db.UserIdentity.identity.find(identity);  // O(1) PK lookup
 
 **When `.iter()` is unavoidable**, add a comment explaining why (e.g. "composite key with no multi-column index defined").
 
-## TypeScript patterns in SpacetimeDB (SDK limitations)
+## TypeScript patterns in SpacetimeDB (repo conventions, not SDK limits)
 
-**`ctx: any` in helper functions** — The SpacetimeDB SDK exports `ReducerCtx` but it's generic and requires the full schema type parameter. Using `any` for `ctx` in standalone helper functions (`ensureAdmin`, `getAuthenticatedUser`, `auditInsert`) is the accepted pattern. Do NOT try to import or construct the generic context type.
+**`ctx: any` in helper functions** — the repo's current pattern for standalone helpers (`ensureAdmin`, `getAuthenticatedUser`, `auditInsert`), kept until its own step (`ROADMAP.md` S15). It is not an SDK limit: `type Ctx = ReducerCtx<InferSchema<typeof spacetimedb>>` and `ViewCtx<InferSchema<typeof spacetimedb>>` (both exported from `spacetimedb/server`) type-check against this module's schema on 2.16.3 (UPG1 probe: index accessors, enum filters, a read-only view `db` that rejects `insert`). The official `typescript-server` skill recommends the typed form and warns that `any` erases row types and can let `bigint` math infer as `number`; a type-only import of `typeof spacetimedb` adds no runtime cycle. Helpers shared by reducers and views will need a read-only common type. `ctx.env.STDB_TARGET` stays typed `string` even with the typed context.
 
-*Upstream note (not a rule change):* the official Clockwork `typescript-server` skill now recommends `type Ctx = ReducerCtx<InferSchema<typeof spacetimedb>>` for helpers and warns that `any` erases row types and can let `bigint` math infer as `number`. Both `ReducerCtx` and `InferSchema` are exported from `spacetimedb/server` (since 2.6.1; still in 2.15.0), and a type-only import of `typeof spacetimedb` adds no runtime cycle. Switching is planned as its own step after the page ports (`ROADMAP.md` S15). Keep `ctx: any` until then.
+**Enum values** — a unit variant is typed `{ tag: 'X' }` (no `value`), and `t.enum` gives each unit variant a constant: `LobbyStage.Equipping`, `Role.Admin`; a payload variant is a constructor (`StepPayload.ConfirmGame({...})`). The constant and the plain literal `{ tag: 'Equipping' }` type-check without a cast (UPG1 probe on 2.16.3). The repo's `{ tag: 'X', value: {} } as any` needs its cast only because `value: {}` is an excess property on a unit variant (TS2353). Only a tag held in a runtime `string` (e.g. `{ tag: roleTag }`) needs narrowing or a cast. In new module code use the constants from the module's own `types/enums.ts` (never `@bindings/types`, which is generated from the module); removing the existing casts belongs to S15, not to a drive-by.
 
-**`as any` on enum values** — When constructing enum values from runtime strings (e.g. `{ tag: roleTag, value: {} } as any`), the `as any` cast is necessary because TypeScript can't narrow a `string` variable to the specific literal union the enum type expects. This is expected.
-
-**`export let` for scheduled table reducers** — The `tables/identity/userDeletionJob.ts` pattern (`export let _runUserDeletionReducer: any` + setter function; same in `identityGcJob.ts` and `lobby/lobbyGcJob.ts`) is the older way to avoid circular dependencies between scheduled tables and their reducers. Do not refactor it as a drive-by. The reducer-side `spacetimedb.reducer({ onSchedule: table }, params, fn)` option (v2.7.0+, PR #5435) removes the cycle at its source; the SDK 2.15.0 types mark the table-side `scheduled` option `@deprecated` in its favor, and `refereeTransferCheck` / `tournamentFinalizeJob` already use it. See api-guide § 5.
+**`export let` for scheduled table reducers** — The `tables/identity/userDeletionJob.ts` pattern (`export let _runUserDeletionReducer: any` + setter function; same in `identityGcJob.ts` and `lobby/lobbyGcJob.ts`) is the older way to avoid circular dependencies between scheduled tables and their reducers. The table-side `scheduled:` option it relies on is **deprecated** in favour of the reducer-side `spacetimedb.reducer({ onSchedule: table }, params, fn)` (v2.7.0+, PR #5435; `@deprecated` in `lib/table.ts` on 2.15.0 and 2.16.3, no removal date announced). `refereeTransferCheck` / `tournamentFinalizeJob` already use `onSchedule`; moving the three older tables is step S15 (both forms record the same schedule, so no schema change is expected). Do not refactor it as a drive-by, and use `onSchedule` for any new scheduled table. See api-guide § 5.
 
 ## User table special fields
 
@@ -811,14 +815,18 @@ SpacetimeDB does NOT support FK constraints. Referential integrity must be enfor
 
 ## Energy budget & bandwidth rules (ENFORCED)
 
-This project runs on SpacetimeDB maincloud with a **100,000 energy/month budget**: Free tier with a permanent referral bonus, a hard cap with no pay-as-you-go (CLAUDE.md §2, A16, A41; `tools/energy-model.js` `MONTHLY_BUDGET: 100000`). "Energy" here is maincloud's TeV: the 200-per-GB egress rate below matches the pricing page. Egress is the dominant cost driver (~99% of energy in growth scenarios). Every table and reducer decision must consider bandwidth impact.
+This project runs on SpacetimeDB maincloud with a **100,000 energy/month budget**: Free tier with a permanent referral bonus, a hard cap with no pay-as-you-go (CLAUDE.md §2, A16, A41; `tools/energy-model.js` `MONTHLY_BUDGET: 100000`). "Energy" here is maincloud's TeV: the 200-per-GB egress rate below matches the pricing page. For this module, **reducer calls, not egress, are the larger share of energy**: nearly all of them are cursor calls (`broadcast_cursor`, up to the 20 Hz per-member cap; the model counts dropped calls too, and how Maincloud bills a refused call is not verified), so the client's cursor send rate is the budget's biggest lever (`tmp/stdb-2.16/verdict.md` item 12). The corrected model (`node tools/energy-model.js`, ENG1) gives about **4,572 TeV a month at 300 matches and 13,957 at 900**; cursor calls come first (4,082 and 12,247) and cursor event egress second (366 and 1,309); its upper bound (900 matches, every pointer at the cap) is about 148,000, over budget. Its usage inputs are assumptions until the match page is measured. Egress still matters for every table and view design.
+
+**Reading real energy:** only per database, on the maincloud dashboard (Usage breakdown: this month's energy by bytes scanned, bytes written, index seeks, CPU instructions, bandwidth and table storage; Metrics: reducer calls per second, compute time, network traffic, billed usage; v2.16.3 maincloud doc). Not per reducer, and not from the CLI: the 2.16.3 CLI has no `energy` command (1.12.0 had one; `crates/cli/src/subcommands` at both tags) and the client protocol carries no energy figure (`src/sdk/client_api/types.ts`). A per-reducer figure is only a dashboard delta around a bounded session with nothing else running; the dashboard needs the user's login.
 
 **Energy rates:**
 - 1M reducer calls = 840 energy
 - 10GB egress = 2,000 energy
 - 1GB storage = 2,592 energy
 
-**The #1 cost driver is initial subscription load** — every user connection downloads all subscribed public table data. At scale, this dwarfs real-time broadcasts.
+**The #1 egress driver is the initial subscription load** — every connection, and every reconnect (a full replay), downloads all subscribed data (a cold visit to `/costs` measured about 41 kB on the wire, `docs/frontend/subscriptions.md`).
+
+**Out of energy:** from 2.16.3 servers (#6612) a reducer aborted for lack of energy is written to the database log (`spacetime logs <name> --server maincloud --no-config`); look there first when reducers start failing near the cap.
 
 ### Subscription strategy (MUST follow)
 
@@ -854,7 +862,7 @@ This repo's dev egress meter is `web/src/dev/wireStats.ts` (`npm run dev` only: 
 - **Bytes on the wire:** wrap `globalThis.WebSocket` **before** the connection is built, and count message bytes to the SpacetimeDB host. These are mostly compressed bytes; handshake, frame headers and TLS are not counted, so treat them as a lower bound of the bill.
 - **Cache size per table:** serialize each cached row with `AlgebraicType.makeSerializer(Row.algebraicType)` into a `BinaryWriter` and read `.offset`.
 
-Both APIs exist on 2.15.0 (`dist/index.d.ts`, `lib/algebraic_type.d.ts`, `lib/binary_writer.d.ts`).
+Both APIs exist on 2.16.3 (`dist/index.d.ts`, `lib/algebraic_type.d.ts`, `lib/binary_writer.d.ts`).
 
 ### When to run the energy model
 
@@ -881,9 +889,11 @@ When proposing any design that adds tables, columns, or changes visibility:
 
 ## Updating docs from SpacetimeDB GitHub
 
-The skill references are synced to **SpacetimeDB v2.14.1** (released 2026-11-04). Upstream docs are pinned at tag commit `a0bf6be10a146b03acbe3f4f9ad7fe20f114988d`, and the official agent skills at master `17a3f3a649a3ad55e1520353a53ec5de8ea97b0a`. **The project's SDK and CLI are 2.15.0** (`spacetimedb/package.json` `spacetimedb: 2.15.0`, `node_modules/spacetimedb` 2.15.0, `spacetime --version` 2.15.0; the 2.6.1 baseline is history). The upstream docs pin stays at v2.14.1 until the next docs sync. Inline `(v2.X+ …)` tags record when an API arrived; every tag up to v2.15.0 is available here.
+The skill references are synced to **SpacetimeDB v2.14.1** (released 2026-11-04). Upstream docs are pinned at tag commit `a0bf6be10a146b03acbe3f4f9ad7fe20f114988d`, and the official agent skills at master `17a3f3a649a3ad55e1520353a53ec5de8ea97b0a`. **The project's SDK and CLI are 2.16.3** (`spacetimedb/package.json` and `web/package.json` `spacetimedb: 2.16.3`, `node_modules/spacetimedb` 2.16.3, CLI 2.16.3 with 2.15.0 kept for rollback; the 2.6.1 baseline is history). The upstream docs pin stays at v2.14.1 until the next docs sync. Inline `(v2.X+ …)` tags record when an API arrived; every tag up to v2.16.3 is available here.
 
-**2.15.0 for this repo (upgrade 2026-11-12):** module-side TypeScript is unchanged apart from `.ts` import extensions in the package (`moduleResolution: "nodenext"` fix; this repo uses `bundler`, so `generate --import-extension` stays unset); `isInternal`, views with arguments, `clear()` and the `spacetimedb/server/test-utils` API are unchanged, and the in-memory datastore wasm was rebuilt. Client side: the table cache builds map indexes, so `conn.db.X.idx.find/filter` no longer scans; codegen dropped the hand-written `DbView` alias type, and the `@deprecated` marks on the PascalCase/snake_case accessor aliases now reach `conn.db` itself. Use the camelCase accessors (`conn.db.archetype`, `conn.db.viewMyIdentity`). The host fix to `clear()` (count only newly deleted rows) does not change the TS module: its `clear()` returns the row count read before the clear. CLI: yes/no prompts take their default on EOF again, and a `--yes` that used to auto-accept a server-issued login now warns and asks. The opt-in module packages (Agents, Auth, Files, PostHog) are not adopted. Notes marked "on 2.6.1" describe the old baseline. Server-side behavior (migration rules, HTTP API, scheduler, MCP endpoint) follows maincloud's server version, so those notes may apply already. Last upstream audit: 2026-11-05, items SK-10..SK-29; last pass against the repo: 2026-11-17 (`docs/log/2026-11-17-skill-refresh.md`).
+**2.16.3 for this repo (upgrade UPG1, 2026-11-26):** no TypeScript API break: module, scripts, tests and web compiled unchanged, the bindings diff was the two version stamp lines, and every test passed before the app changes. What changed: (1) #6010, callbacks: a throwing app callback is logged ("A callback threw") and swallowed, and a server message that cannot be decoded or applied ends the connection with "Invalid server message" and no retry (the app's guard and reload branch: "The client layer", "Reconnection"); (2) #6091, a client skips trailing columns it does not know (old tabs survive an appended column, "Dangerous schema changes"); (3) #6614, the client cache builds a table's indexes on first use (`table_cache.ts`, lower memory); (4) `cachePolicy` on `table()` options (2.16.1, tiered storage): `'required_in_memory'` (default), `'required_on_disk'`, `'no_requirement'`; changing it needs a republish, and 3.0 makes `'no_requirement'` the default. Not set in this repo (storage is far below Maincloud's 24 GiB resident limit; the energy cap binds first); decide for hot tables at 3.0; (5) #6323, `ctx.random` seeding fixed (see the guardrail); (6) server side, whatever the repo pins: the publish-name checks (#6547, "Publishing") and out-of-energy aborts in the database log (#6612, "Energy budget"). The in-memory module suite runs slower on 2.16.3 (UPG1 A/B on one machine: about 47 s on 2.15.0, 62 to 70 s on 2.16.3, same results; harness creation alone about 7% slower); the release notes' cache gains are client-side and no repo test measures them. Event tables: their inserts are written to the commit log although no row is kept (upstream doc).
+
+**2.15.0 for this repo (upgrade 2026-11-12, history):** module-side TypeScript is unchanged apart from `.ts` import extensions in the package (`moduleResolution: "nodenext"` fix; this repo uses `bundler`, so `generate --import-extension` stays unset); `isInternal`, views with arguments, `clear()` and the `spacetimedb/server/test-utils` API are unchanged, and the in-memory datastore wasm was rebuilt. Client side: the table cache builds map indexes, so `conn.db.X.idx.find/filter` no longer scans; codegen dropped the hand-written `DbView` alias type, and the `@deprecated` marks on the PascalCase/snake_case accessor aliases now reach `conn.db` itself. Use the camelCase accessors (`conn.db.archetype`, `conn.db.viewMyIdentity`). The host fix to `clear()` (count only newly deleted rows) does not change the TS module: its `clear()` returns the row count read before the clear. CLI: yes/no prompts take their default on EOF again, and a `--yes` that used to auto-accept a server-issued login now warns and asks. The opt-in module packages (Agents, Auth, Files, PostHog) are not adopted. Notes marked "on 2.6.1" describe the old baseline. Server-side behavior (migration rules, HTTP API, scheduler, MCP endpoint) follows maincloud's server version, so those notes may apply already. Last upstream audit: 2026-11-05, items SK-10..SK-29; last pass against the repo: 2026-11-17 (`docs/log/2026-11-17-skill-refresh.md`).
 
 When the user asks to update the skill docs (e.g. "update spacetimedb docs", "check for new SpacetimeDB changes", "sync with upstream"), or when you notice `spacetimedb` in `package.json` has been bumped:
 
@@ -902,4 +912,4 @@ Key upstream doc paths (as of v2.14.1):
 - Official agent skills: `skills/` (Claude plugin manifest: `.claude-plugin/marketplace.json`; agent setup: `https://spacetimedb.com/agent-setup.md`; `https://spacetimedb.com/llms.txt`)
 - Releases: `https://github.com/clockworklabs/SpacetimeDB/releases`
 
-**Official plugin vs this skill:** `claude plugin install spacetimedb@spacetimedb-plugins` (marketplace `clockworklabs/SpacetimeDB`, shipped v2.8.2) bundles the generic skills plus a `spacetime mcp` server entry. That server needs CLI 2.8.1+; the active CLI here is 2.15.0, so it would run. Its skills target the latest SDK, use different conventions (camelCase index accessors, inline `.index('btree')`, typed `ctx`, the SDK's React hooks in pages). If both are loaded, **this skill wins** for anything project-specific or version-sensitive.
+**Official plugin vs this skill:** `claude plugin install spacetimedb@spacetimedb-plugins` (marketplace `clockworklabs/SpacetimeDB`, shipped v2.8.2) bundles the generic skills plus a `spacetime mcp` server entry. That server needs CLI 2.8.1+; the active CLI here is 2.16.3, so it would run. Its skills target the latest SDK, use different conventions (camelCase index accessors, inline `.index('btree')`, typed `ctx`, the SDK's React hooks in pages). If both are loaded, **this skill wins** for anything project-specific or version-sensitive.

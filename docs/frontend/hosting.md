@@ -58,7 +58,7 @@ The cache rules do not overlap, so no rule depends on which of two values wins.
 |---|---|---|
 | `default-src` | `'self'` | anything not listed below comes only from the site |
 | `script-src` | `'self'` | the built bundle; `web/dist/index.html` has no inline script (check:patterns gate 8) |
-| | `'unsafe-eval'` | the SDK builds its BSATN codecs with `Function(...)` (`spacetimedb` 2.15.0 `src/lib/algebraic_type.ts` lines 466 to 786; 12 such calls in the built main chunk, plus one for a Node-only `import()` that the browser never reaches). Without it, building the connection throws `EvalError` and the page renders nothing (checked, M7 log) |
+| | `'unsafe-eval'` | the SDK builds its BSATN codecs with `Function(...)` (`spacetimedb` 2.16.3 `src/lib/algebraic_type.ts` lines 466 to 786, as in 2.15.0; 12 such calls in the built SDK chunks, 6 in the bindings chunk and 6 in the provider chunk, which each carry a copy of the codec code, plus one for a Node-only `import()` that the browser never reaches; recounted on the 2.16.3 build). Without it, building the connection throws `EvalError` and the page renders nothing (checked, M7 log) |
 | `style-src` | `'self'` | the built CSS files |
 | | `'unsafe-inline'` | kept from the plan (Chart.js not checked yet). Today's app works without it: see Proposals |
 | `img-src` | `'self'` | `web/public/` images |
@@ -131,13 +131,24 @@ Ending it (the reverse order: the module first, so tabs that connect find it ope
 
 The server identities (the Owner and the delegate token of the scripts) are not refused while it is on: their connections and `server_*` reducers pass, so the script can switch it off again, and publish, bootstrap and seed run inside the window.
 
-**Publishing a breaking module change:** a publish that changes an existing table or enum belongs inside a maintenance window. Observed 2026-11-18: appending two variants to an enum made the publish report "All clients will be disconnected due to breaking schema changes" and recreate the views, with no data loss. A publish that only adds tables, views or reducers disconnects nobody and needs no window. Order: status file on, module maintenance on, publish, check, module maintenance off, status file off.
+**Publishing a breaking module change:** a publish that disconnects every connected client belongs inside a maintenance window. Which changes do (the server's migration planner, `crates/schema/src/auto_migrate.rs`, the same rules at v2.15.0 and v2.16.3; UPG1 correction of the earlier "changes an existing table or enum"):
+
+| Disconnects every client | Disconnects nobody |
+|---|---|
+| a column appended to a table (it needs `.default(...)`; the table is rewritten) | a new table, view, reducer or index |
+| a view whose returned row, arguments, primary key or anonymity changes, including an enum value added to a type the view returns (the view is dropped and recreated) | a view whose body alone changes |
+| a view removed, or a table removed (only an empty one can be) | an enum value added to a type that only tables use (changed in place; a tab that receives a row with the new value cannot read it) |
+| a row filter added, removed or changed; any schema change of an event table | a table turned public or private; a reducer whose parameters change (no disconnect, but an old tab's calls to it fail) |
+
+Observed 2026-11-18: appending two variants to an enum that views return made the publish report "All clients will be disconnected due to breaking schema changes" and recreate the views, with no data loss. `stdb:publish:prod` stops at the CLI's question for such a plan ("The above changes will BREAK existing clients. Do you want to proceed?", default no) by design: prod never gets `--yes=break-clients` (`ALLOWED_PROD_FLAGS` in `shared/stdb-targets.ts`), so the operator answers it inside the window; test publishes pre-answer it (A178). Order: status file on, module maintenance on, publish, check, module maintenance off, status file off.
+
+After such a publish (web on SDK 2.16.3, UPG1): tabs reconnect on their own, and a tab keeps reading a table or view that gained a trailing column. A tab whose code cannot read what the module now sends (a removed, reordered or retyped column, an enum value it does not know) gets "Invalid server message" from the SDK, which ends the connection without retrying: the app shows the "A new version is available" splash whose Reload button reloads the page, and stops the provider's rebuilds (`web/src/stdb/connection.ts`, `pages/connection/OutdatedPage.tsx`). So deploy the matching web build right after the publish, inside the same window. Tabs still on a 2.15.0 build do not survive an appended column (the old decoder misreads the rows); the window's status file covers them.
 
 **Module before web (SUS2):** publish the module that has `view_my_suspension` (`stdb:publish:prod`) before deploying a web build that subscribes it; Layer 0 treats a failing view as a connection failure, so the other order shows every visitor the offline splash, and Retry repeats it ([suspension architecture](../suspension/architecture.md#release)).
 
 **S14.5v (A233 items 21, 22) is a breaking publish:** `user_achievement` turns private and two live views go
-(`view_user_achievements(userId)`, `view_user_by_username(username)`), so connected clients are disconnected once: on
-prod it goes in the window above. The web build that subscribes `view_my_achievements` must deploy together with it,
+(`view_user_achievements(userId)`, `view_user_by_username(username)`); the removed views disconnect connected clients
+once (the table turning private alone would not, UPG1 correction): on prod it goes in the window above. The web build that subscribes `view_my_achievements` must deploy together with it,
 inside the window: a build from before S14.5v asks for the removed view on `/profile/achievements` (that view shows
 "Achievements could not be loaded"; nothing else uses it), and a build from after it fails the same way against a
 module without the new view. List of what changes shape: [views architecture](../views/architecture.md) "Phase S14.5v
