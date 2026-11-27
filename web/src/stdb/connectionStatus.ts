@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { authStore, setAuthSnapshot } from '@/auth/authStore';
+import { notifyAll } from './guard';
+import { forgetOutdatedReload, noteOutdatedReload, trackConnectionHealth } from './outdatedReload';
 
 /*
  * Connection status, an external store like `auth/authStore.ts`. Written by the connection
@@ -50,7 +52,8 @@ const listeners = new Set<() => void>();
 
 function publish(next: Snapshot): void {
     snapshot = next;
-    for (const listener of listeners) listener();
+    trackConnectionHealth(next.status.state === 'connected');
+    notifyAll(listeners);
 }
 
 export const connectionStatusStore = {
@@ -112,11 +115,13 @@ export const pageReload = {
 
 /**
  * Retry from a failure splash: back to `connecting` with a new builder generation, or a page
- * reload when the failure needs one.
+ * reload when the failure needs one. Reload from the out-of-date screen marks the tab
+ * (`outdatedReload.ts`): the same error right after it is then an ordinary failure.
  */
 export function retryConnection(): void {
     const { status } = snapshot;
     if (status.state === 'failed' && status.recovery === 'reload') {
+        if (status.kind === 'outdated') noteOutdatedReload();
         pageReload.run();
         return;
     }
@@ -165,7 +170,8 @@ export function useConnectionGeneration(): number {
     return useSyncExternalStore(connectionStatusStore.subscribe, () => snapshot.generation);
 }
 
-/** Test helper: back to the initial state. */
+/** Test helper: back to the initial state (no out-of-date marker either). */
 export function resetConnectionStatus(): void {
+    forgetOutdatedReload();
     publish({ status: { state: 'connecting' }, generation: 0 });
 }

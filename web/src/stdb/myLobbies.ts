@@ -1,6 +1,7 @@
 import type { MyLobbyListRow } from '@bindings/types';
 import { LOBBY_LIVE_STAGES, lobbyHoldOf } from '@shared/lobby-rules/lobbySettings';
 import { useSyncExternalStore } from 'react';
+import { notifyAll } from './guard';
 
 /*
  * The viewer's lobbies (`view_my_lobbies`, Layer 0): the rows and whether the view has had its first result on the
@@ -23,7 +24,7 @@ const listeners = new Set<() => void>();
 export function setMyLobbies(rows: readonly MyLobbyListRow[], ready: boolean): void {
     if (state.ready === ready && rows.length === 0 && state.rows.length === 0) return;
     state = { rows, ready };
-    for (const listener of listeners) listener();
+    notifyAll(listeners);
 }
 
 function subscribe(listener: () => void): () => void {

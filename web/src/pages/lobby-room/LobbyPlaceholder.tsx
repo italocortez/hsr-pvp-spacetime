@@ -88,7 +88,6 @@ export function LobbyPlaceholder({ lobbyId }: { lobbyId: number }) {
         return (
             <SplashLayout
                 image={IMAGE}
-                eyebrow={TEXT.eyebrow}
                 title={
                     loading ? (
                         <>
@@ -111,7 +110,6 @@ export function LobbyPlaceholder({ lobbyId }: { lobbyId: number }) {
     return (
         <SplashLayout
             image={IMAGE}
-            eyebrow={stage.eyebrow}
             title={<span className={styles.name}>{name}</span>}
             lede={stage.lede}
             action={
@@ -127,6 +125,12 @@ export function LobbyPlaceholder({ lobbyId }: { lobbyId: number }) {
             }
         >
             <div className={styles.facts}>
+                {stage.name && (
+                    <p className={styles.stage}>
+                        <span className={styles.factLabel}>{TEXT.stage}</span>{' '}
+                        <span className={styles.factValue}>{stage.name}</span>
+                    </p>
+                )}
                 <JoinCode code={lobby.joinCode} />
                 <p className={styles.host}>
                     <span className={styles.factLabel}>{TEXT.host}</span>{' '}
@@ -139,13 +143,16 @@ export function LobbyPlaceholder({ lobbyId }: { lobbyId: number }) {
     );
 }
 
-/** The eyebrow and the lede for the lobby's stage: "Waiting room" and "leave to create another" only while waiting. */
-function stageWording(stage: string): { eyebrow: string; lede: string } {
-    if (stage === 'Waiting') return { eyebrow: TEXT.eyebrowWaiting, lede: TEXT.lede };
+/**
+ * The stage's name (the "Stage" fact; none for a stage this build does not know) and the lede: "Waiting room" and
+ * "leave to create another" only while waiting.
+ */
+function stageWording(stage: string): { name?: string; lede: string } {
+    if (stage === 'Waiting') return { name: TEXT.stageWaiting, lede: TEXT.lede };
     if ((LOBBY_LIVE_STAGES as readonly string[]).includes(stage))
-        return { eyebrow: TEXT.eyebrowLive, lede: TEXT.ledeLive };
-    if (stage === 'AwaitingResult') return { eyebrow: TEXT.eyebrowResult, lede: TEXT.ledeResult };
-    return { eyebrow: TEXT.eyebrow, lede: TEXT.lede };
+        return { name: TEXT.stageLive, lede: TEXT.ledeLive };
+    if (stage === 'AwaitingResult') return { name: TEXT.stageResult, lede: TEXT.ledeResult };
+    return { lede: TEXT.lede };
 }
 
 /** The join code and its copy button (`useCopyText`, web-guidance copy-button.md). */

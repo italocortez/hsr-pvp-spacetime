@@ -7,7 +7,6 @@ export function MaintenancePage({ onRetry }: { onRetry: () => void }) {
 
     return (
         <ConnectionSplash
-            eyebrow="Status // Maintenance"
             title={
                 <>
                     Under <em>maintenance.</em>

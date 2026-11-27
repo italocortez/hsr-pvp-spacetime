@@ -8,7 +8,11 @@ import styles from './SplashLayout.module.css';
 type Props = {
     /** Full-bleed background art (public path); decorative. */
     image: { src: string; width: number; height: number };
-    eyebrow: string;
+    /**
+     * The small line above the heading. Optional: the standby, maintenance, out-of-date and
+     * suspended screens have none (user ruling 2026-11-27); without it nothing renders above the h1.
+     */
+    eyebrow?: string;
     title: ReactNode;
     lede: ReactNode;
     /** Optional block between the title and the lede (the standby module pill). */
@@ -74,7 +78,7 @@ export function SplashLayout({
                 ))}
 
             <div className={styles.overlay}>
-                <p className={styles.eyebrow}>{eyebrow}</p>
+                {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
                 <h1 className={styles.title}>{title}</h1>
                 {children}
                 <p className={styles.lede}>{lede}</p>

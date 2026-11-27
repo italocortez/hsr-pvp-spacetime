@@ -69,7 +69,7 @@ describe('guards: visitors are sent to sign in', () => {
         const r = renderWithRouter('/admin', AUTH.visitor);
         await expectResolved(r, '/?login=1&next=%2Fadmin');
         expect(screen.queryByText('Admin Console')).toBeNull();
-        // M5b: the sign-in eyebrow reads "Access // Sign in"; the no-access page must not show.
+        // M5b: the sign-in panel shows; the no-access page must not.
         expect(screen.queryByText(/Access denied/)).toBeNull();
     });
 });

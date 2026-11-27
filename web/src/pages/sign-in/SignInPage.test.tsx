@@ -78,7 +78,9 @@ describe('the panel', () => {
         await headline('Sign in.');
         expect(screen.getAllByRole('main')).toHaveLength(1);
         expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-        expect(screen.getByText('Access // Sign in')).toBeInTheDocument();
+        // No eyebrow (user ruling 2026-11-27; before: "Access // Sign in"): nothing above the h1.
+        expect(screen.getByRole('heading', { level: 1 }).previousElementSibling).toBeNull();
+        expect(screen.queryByText('Access // Sign in')).toBeNull();
         expect(
             screen.getByText(
                 'Sign in with Discord to get access to all our lobby, tournament and calendar features!',

@@ -1,5 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DbConnection } from '@bindings/index';
+import { act, render } from '@testing-library/react';
+import { createElement } from 'react';
+import { SpacetimeDBProvider } from 'spacetimedb/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authStore, setAuthSnapshot } from '@/auth/authStore';
 import type { StdbConnectionLike } from '@/stdb/types';
@@ -14,7 +18,13 @@ import {
     pageReload,
     resetConnectionStatus,
     retryConnection,
+    setConnectionStatus,
 } from './connectionStatus';
+import {
+    HEALTHY_CONNECTION_MS,
+    noteOutdatedReload,
+    OUTDATED_REPEAT_WINDOW_MS,
+} from './outdatedReload';
 import { readStoredToken, storeToken } from './tokenStorage';
 
 /*
@@ -171,11 +181,11 @@ describe('a stored token the server refuses', () => {
  * splash (`kind: 'outdated'`, user ruling 2026-11-27) whose action reloads, and the connection
  * closed so the provider's manager stops rebuilding it.
  */
-describe('a server message this build cannot read', () => {
-    /** The SDK's WebSocketProtocolError (not exported, no name of its own): an Error with this text. */
-    const unreadable = () =>
-        new Error(INVALID_SERVER_MESSAGE, { cause: new RangeError('Tried to read 8 bytes') });
+/** The SDK's WebSocketProtocolError (not exported, no name of its own): an Error with this text. */
+const unreadable = () =>
+    new Error(INVALID_SERVER_MESSAGE, { cause: new RangeError('Tried to read 8 bytes') });
 
+describe('a server message this build cannot read', () => {
     it('after the handshake (onDisconnect): failed, Retry reloads, the connection is closed', () => {
         const reload = vi.spyOn(pageReload, 'run').mockImplementation(() => {});
         builder.connect('tok');
@@ -248,6 +258,235 @@ describe('a server message this build cannot read', () => {
         expect(source).toContain(`new WebSocketProtocolError('${INVALID_SERVER_MESSAGE}'`);
         // No name of its own and not exported: the message is the only way to recognise it.
         expect(source).toContain('class WebSocketProtocolError extends Error {}');
+    });
+});
+
+/*
+ * UPG1 review S1 (orchestrator's choice, for the user to rule on): the SDK gives the same text for
+ * a server fault, so the same error again soon after a Reload from the out-of-date screen is not
+ * this tab's code: the offline screen with Retry, and from then on in that tab an ordinary
+ * failure. A per-tab marker (`outdatedReload.ts`), cleared after a lasting healthy connection.
+ */
+describe('the same unreadable message after a Reload from the out-of-date screen', () => {
+    const T0 = Date.UTC(2026, 10, 27, 12);
+    let reload: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+        vi.useFakeTimers({ now: T0 });
+        reload = vi.spyOn(pageReload, 'run').mockImplementation(() => {});
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** The out-of-date screen and its Reload; then the reloaded page (sessionStorage kept). */
+    function reloadFromOutdated(): void {
+        builder.connect('tok');
+        builder.disconnect(unreadable());
+        expect(status()).toMatchObject({ kind: 'outdated', recovery: 'reload' });
+        retryConnection();
+        expect(reload).toHaveBeenCalledTimes(1);
+        builder = wireConnectionEvents(new MockBuilder(), KEY);
+        setConnectionStatus({ state: 'connecting' });
+    }
+
+    const OFFLINE = {
+        state: 'failed',
+        kind: 'offline',
+        reason: INVALID_SERVER_MESSAGE,
+        recovery: 'retry',
+    };
+
+    it('within the window: the offline screen with Retry, and the connection is not closed', () => {
+        reloadFromOutdated();
+        vi.advanceTimersByTime(30_000);
+        builder.connect('tok');
+        builder.disconnect(unreadable());
+        expect(status()).toEqual(OFFLINE);
+        // Left to the provider's manager, which rebuilds as after any other failure.
+        expect(builder.conn.disconnects).toBe(0);
+        const generation = connectionStatusStore.getSnapshot().generation;
+        retryConnection();
+        expect(status()).toEqual({ state: 'connecting' });
+        expect(connectionStatusStore.getSnapshot().generation).toBe(generation + 1);
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('from then on in this tab, also during the handshake and long after: as any failure', () => {
+        reloadFromOutdated();
+        builder.connectError(unreadable());
+        expect(status()).toEqual(OFFLINE);
+        vi.advanceTimersByTime(3 * OUTDATED_REPEAT_WINDOW_MS);
+        retryConnection();
+        builder.connect('tok');
+        builder.disconnect(unreadable());
+        expect(status()).toEqual(OFFLINE);
+        expect(builder.conn.disconnects).toBe(0);
+    });
+
+    it('later than the window after the Reload: the out-of-date screen again', () => {
+        reloadFromOutdated();
+        vi.advanceTimersByTime(OUTDATED_REPEAT_WINDOW_MS + 1);
+        builder.connectError(unreadable());
+        expect(status()).toMatchObject({ kind: 'outdated', recovery: 'reload' });
+        expect(builder.conn.disconnects).toBe(1);
+    });
+
+    it('a connection that drops before HEALTHY_CONNECTION_MS keeps the marker', () => {
+        reloadFromOutdated();
+        builder.connect('tok');
+        vi.advanceTimersByTime(HEALTHY_CONNECTION_MS - 1);
+        // A drop the SDK retries stops the count; the reconnect starts it again.
+        builder.disconnect(new Error('WebSocket closed (code 1006)'), 1);
+        builder.automaticReconnect('tok');
+        vi.advanceTimersByTime(HEALTHY_CONNECTION_MS - 1);
+        builder.disconnect(unreadable());
+        expect(status()).toEqual(OFFLINE);
+    });
+
+    it('a connection up for HEALTHY_CONNECTION_MS clears the marker: the out-of-date screen again', () => {
+        reloadFromOutdated();
+        builder.connectError(unreadable());
+        expect(status()).toEqual(OFFLINE);
+        retryConnection();
+        builder.connect('tok');
+        vi.advanceTimersByTime(HEALTHY_CONNECTION_MS);
+        builder.disconnect(unreadable());
+        expect(status()).toMatchObject({ kind: 'outdated', recovery: 'reload' });
+        expect(builder.conn.disconnects).toBe(1);
+    });
+
+    it('the Reload after a refused token does not mark the tab', () => {
+        setConnectionStatus({ state: 'failed', kind: 'offline', reason: 'x', recovery: 'reload' });
+        retryConnection();
+        expect(reload).toHaveBeenCalledTimes(1);
+        setConnectionStatus({ state: 'connecting' });
+        builder.connectError(unreadable());
+        expect(status()).toMatchObject({ kind: 'outdated', recovery: 'reload' });
+    });
+
+    it('blocked storage: nothing throws, and the rule holds for the page from memory', () => {
+        for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
+            vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+                throw new DOMException('blocked', 'SecurityError');
+            });
+        }
+        reloadFromOutdated();
+        builder.connect('tok');
+        builder.disconnect(unreadable());
+        expect(status()).toEqual(OFFLINE);
+    });
+});
+
+/*
+ * UPG1 review S3: what stops the rebuild loop, with the installed SDK's own pieces: the generated
+ * `DbConnection` builder, the SDK's React provider and the connection manager inside it, over a
+ * socket double (`withWSFn`; no network). It pins the two SDK facts the out-of-date branch relies
+ * on: our callback runs before the manager's, and a connection the app closed is dropped without
+ * a rebuild (`connection_manager.ts` `#scheduleRebuild`, `isDisconnectRequested`). The repeat
+ * after a Reload is the control: there the connection is left open and the manager rebuilds.
+ */
+describe('the real connection manager and an unreadable server message', () => {
+    type SocketFactory = Parameters<ReturnType<typeof DbConnection.builder>['withWSFn']>[0];
+
+    /** The SDK's socket shape (`WebSocketAdapter`); no subprotocol, so the SDK reads v2 frames. */
+    class FakeSocket {
+        readonly protocol = '';
+        readyState = 1;
+        onopen: () => void = () => {};
+        onmessage: (msg: { data: Uint8Array }) => void = () => {};
+        onclose: (event: unknown) => void = () => {};
+        onerror: (event: unknown) => void = () => {};
+        send(): void {}
+        close(): void {
+            this.readyState = 3;
+        }
+    }
+
+    /** A v2 `ServerMessage` `InitialConnection` (tag 0, zero identity and connection id, the token). */
+    function initialConnection(token: string): Uint8Array {
+        const text = new TextEncoder().encode(token);
+        const bytes = new Uint8Array(1 + 32 + 16 + 4 + text.length);
+        new DataView(bytes.buffer).setUint32(1 + 32 + 16, text.length, true);
+        bytes.set(text, 1 + 32 + 16 + 4);
+        return bytes;
+    }
+    /** No bytes at all: the SDK cannot decode it ("Invalid server message"). */
+    const UNREADABLE = new Uint8Array(0);
+
+    let attempts: number;
+    let sockets: FakeSocket[];
+    let unmount: () => void;
+    let serial = 0;
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 10, 27, 12) });
+        // The SDK's own logger (console.log) reports the failures on purpose.
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        attempts = 0;
+        sockets = [];
+        unmount = () => {};
+    });
+    afterEach(async () => {
+        unmount();
+        // The manager closes a released connection 0 ms later.
+        await act(() => vi.advanceTimersByTimeAsync(1));
+        vi.useRealTimers();
+    });
+
+    /** Mounts the SDK provider with the app's wiring on a fresh key; resolves once the socket is open. */
+    async function mount(): Promise<FakeSocket> {
+        serial += 1;
+        const open = (async () => {
+            attempts += 1;
+            const socket = new FakeSocket();
+            sockets.push(socket);
+            return socket;
+        }) as unknown as SocketFactory;
+        const connectionBuilder = wireConnectionEvents(
+            DbConnection.builder()
+                .withUri(`ws://manager-test-${serial}.invalid`)
+                .withDatabaseName('manager-test')
+                .withWSFn(open),
+            KEY,
+        );
+        ({ unmount } = render(createElement(SpacetimeDBProvider, { connectionBuilder })));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        const socket = sockets[0];
+        if (!socket) throw new Error('the SDK opened no socket');
+        act(() => socket.onopen());
+        return socket;
+    }
+
+    const send = (socket: FakeSocket, data: Uint8Array) => act(() => socket.onmessage({ data }));
+    const waitOneMinute = () => act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    it('after the handshake: the out-of-date screen, and no rebuild', async () => {
+        const socket = await mount();
+        send(socket, initialConnection('tok-real'));
+        expect(status()).toEqual({ state: 'connected' });
+        send(socket, UNREADABLE);
+        expect(status()).toMatchObject({ kind: 'outdated', recovery: 'reload' });
+        await waitOneMinute();
+        expect(attempts).toBe(1);
+    });
+
+    it('during the handshake: the out-of-date screen, and no rebuild', async () => {
+        const socket = await mount();
+        send(socket, UNREADABLE);
+        expect(status()).toMatchObject({ kind: 'outdated', recovery: 'reload' });
+        await waitOneMinute();
+        expect(attempts).toBe(1);
+    });
+
+    it('control: the repeat after a Reload is left open, and the manager rebuilds after 1 s', async () => {
+        noteOutdatedReload();
+        const socket = await mount();
+        send(socket, UNREADABLE);
+        expect(status()).toMatchObject({ kind: 'offline', recovery: 'retry' });
+        await act(() => vi.advanceTimersByTimeAsync(999));
+        expect(attempts).toBe(1);
+        await act(() => vi.advanceTimersByTimeAsync(1));
+        expect(attempts).toBe(2);
     });
 });
 

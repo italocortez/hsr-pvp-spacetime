@@ -20,7 +20,8 @@
 }
 
 .code,
-.host {
+.host,
+.stage {
     display: inline-flex;
     flex-wrap: wrap;
     gap: 6px 12px;
@@ -38,7 +39,8 @@
     color: var(--color-prestige);
 }
 
-.host {
+.host,
+.stage {
     padding-inline-end: 14px;
 }
 

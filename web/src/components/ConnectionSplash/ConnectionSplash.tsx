@@ -5,7 +5,8 @@ import { SplashLayout } from '@/components/SplashLayout/SplashLayout';
 const IMAGE = { src: '/standby.webp', width: 1920, height: 1080 };
 
 type Props = {
-    eyebrow: string;
+    /** Optional: the maintenance and out-of-date screens have none (user ruling 2026-11-27). */
+    eyebrow?: string;
     title: ReactNode;
     lede: ReactNode;
     onRetry: () => void;

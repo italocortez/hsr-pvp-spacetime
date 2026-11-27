@@ -18,7 +18,6 @@ export function StandbyPage({ module }: { module?: string }) {
     return (
         <SplashLayout
             image={IMAGE}
-            eyebrow="Status // Standby"
             title={
                 <>
                     Module <em>offline.</em>

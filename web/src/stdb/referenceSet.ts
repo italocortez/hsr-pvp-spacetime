@@ -12,7 +12,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useStdbConnection } from './connectionContext';
 import { buildCostLookup, rowsOfSet } from './costLookup';
 import { costQueryList, DEFAULT_COST_SET_ID } from './costQueries';
-import { guarded } from './guard';
+import { guarded, logStdbError, notifyAll } from './guard';
 import type { KeylessTableLike, StdbConnectionLike, SubscriptionHandleLike } from './types';
 
 /*
@@ -94,7 +94,7 @@ const listeners = new Set<() => void>();
 
 function publish(next: Snapshot): void {
     snapshot = next;
-    for (const listener of listeners) listener();
+    notifyAll(listeners);
 }
 
 type AnyTable = KeylessTableLike<unknown> & {
@@ -240,7 +240,11 @@ function startGroup(group: Group, conn: StdbConnectionLike, restart = false): vo
             .onError(
                 guarded(`${group.name} onError`, (_ctx: unknown, error?: Error) => {
                     if (stopped) return;
-                    console.error(`[stdb] ${group.name} subscription failed: ${query}`, error);
+                    // The guard's format: the message only in production (UPG1 review L4).
+                    logStdbError(
+                        `${group.name} subscription failed: ${query}`,
+                        error ?? new Error('subscription failed'),
+                    );
                     if (snapshot[group.errorKey] === undefined) {
                         publish({
                             ...snapshot,

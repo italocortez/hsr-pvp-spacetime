@@ -3,9 +3,11 @@
  * while the panel's chunk loads (`SignInFrame`, S14.1) needs no SDK code.
  */
 
-/** Wording: the orchestrator's proposal (M5b), kept exactly for the user's ruling. */
+/**
+ * Wording: the orchestrator's proposal (M5b), kept exactly for the user's ruling. No eyebrow (user
+ * ruling 2026-11-27; before: `Access // Sign in`).
+ */
 export const SIGN_IN_TEXT = {
-    eyebrow: 'Access // Sign in',
     lede: 'Sign in with Discord to get access to all our lobby, tournament and calendar features!',
     button: 'Sign in with Discord',
     notConfigured: 'Sign-in is not configured on this machine.',
@@ -41,8 +43,7 @@ export const SIGN_IN_DIALOG_TEXT = {
 
 export const SIGN_IN_TITLE = 'Sign in — IPC Battlegrounds';
 
-/** The splash frame's fixed parts (art and eyebrow). */
+/** The splash frame's fixed parts (the art; no eyebrow since 2026-11-27). */
 export const SIGN_IN_FRAME = {
     image: { src: '/standby.webp', width: 1920, height: 1080 },
-    eyebrow: SIGN_IN_TEXT.eyebrow,
 } as const;

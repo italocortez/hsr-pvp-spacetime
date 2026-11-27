@@ -9,6 +9,7 @@ import {
     setConnectionStatus,
 } from './connectionStatus';
 import { guarded } from './guard';
+import { isRepeatAfterReload } from './outdatedReload';
 import { deleteStoredToken, readStoredToken, storeToken } from './tokenStorage';
 
 const getStatus = () => connectionStatusStore.getSnapshot().status;
@@ -21,9 +22,10 @@ const getStatus = () => connectionStatusStore.getSnapshot().status;
  */
 
 /**
- * True for the SDK's "Invalid server message" ending (`INVALID_SERVER_MESSAGE`, 2.16.1+): the
- * module now sends data this tab's generated bindings cannot read, so the tab's code is out of
- * date. The SDK ends the connection and does not retry. Its class (`WebSocketProtocolError`) is not
+ * True for the SDK's "Invalid server message" ending (`INVALID_SERVER_MESSAGE`, 2.16.1+): usually
+ * the module now sends data this tab's generated bindings cannot read, so the tab's code is out of
+ * date (a server fault gives the same text: `outdatedReload.ts`). The SDK ends the connection and
+ * does not retry. Its class (`WebSocketProtocolError`) is not
  * exported and has no name of its own, so the message is what identifies it. The same class with a
  * "WebSocket closed (code ...)" message (close codes 1002, 1003, 1007, 1008) is not this case.
  */
@@ -82,8 +84,16 @@ function closedByApp(ctx: unknown): boolean {
  * would download Layer 0 and the reference set again and fail the same way. This callback runs
  * before the manager's, and a connection the app asked to close is dropped without a rebuild
  * (`connection_manager.ts` `#scheduleRebuild`).
+ *
+ * The same error again soon after a Reload from that splash is not this tab's code (a server
+ * fault gives the same text, `outdatedReload.ts`): an ordinary failure, the offline splash with
+ * Retry, and the connection is left to the manager's rebuilds like any other failure.
  */
 function failOutOfDate(ctx: unknown, error: Error): void {
+    if (isRepeatAfterReload()) {
+        failConnection(error);
+        return;
+    }
     failConnection(error, 'reload', 'outdated');
     closeConnection(ctx);
 }

@@ -110,11 +110,15 @@ describe('/lobby/$lobbyId placeholder', () => {
 
     it('a waiting lobby says no page takes the code yet; a live match says neither "waiting room" nor "create another"', async () => {
         const { unmount } = setup('/lobby/5');
-        expect(await screen.findByText('Lobby // Waiting room')).toBeInTheDocument();
+        // The stage is a fact beside the join code; no eyebrow above the heading (user ruling 2026-11-27).
+        expect(await screen.findByText('Waiting room')).toBeInTheDocument();
+        expect(screen.getByText('Stage')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1 }).previousElementSibling).toBeNull();
+        expect(screen.queryByText(/Lobby \/\//)).toBeNull();
         expect(screen.getByText(/no page takes the code yet/)).toBeInTheDocument();
         unmount();
         setup('/lobby/5', [{ ...LOBBY, stage: { tag: 'Drafting' } }]);
-        expect(await screen.findByText('Lobby // Match in progress')).toBeInTheDocument();
+        expect(await screen.findByText('Match in progress')).toBeInTheDocument();
         expect(screen.queryByText(/Waiting room/)).toBeNull();
         expect(screen.getByText(/if you leave, you are away from it/)).toBeInTheDocument();
     });

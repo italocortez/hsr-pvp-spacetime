@@ -1,13 +1,15 @@
 import { ConnectionSplash } from '@/components/ConnectionSplash/ConnectionSplash';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
-/** The connection failed and the SDK is not retrying it (shown in place of every route). */
+/**
+ * The connection failed and the SDK is not retrying it (shown in place of every route). No eyebrow
+ * (user ruling 2026-11-27; before: `Error // Offline`).
+ */
 export function OfflinePage({ onRetry }: { onRetry: () => void }) {
     useDocumentTitle('Connection lost — IPC Battlegrounds');
 
     return (
         <ConnectionSplash
-            eyebrow="Error // Offline"
             title={
                 <>
                     Connection <em>lost.</em>

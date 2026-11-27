@@ -11,7 +11,6 @@ export function OutdatedPage({ onRetry }: { onRetry: () => void }) {
 
     return (
         <ConnectionSplash
-            eyebrow="Status // Update"
             title={
                 <>
                     A new version is <em>available</em>

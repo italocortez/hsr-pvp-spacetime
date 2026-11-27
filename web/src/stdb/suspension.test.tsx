@@ -195,10 +195,13 @@ describe('the suspended page in place of the app', () => {
         expect(signOutMock).toHaveBeenCalledTimes(1);
     });
 
-    it('shows only its fixed words (no reason, date, staff name, chip or sector) and no link', async () => {
+    it('shows only its fixed words (no reason, date, staff name, chip, sector or eyebrow) and no link', async () => {
         await openCosts({ suspended: true });
-        await screen.findByRole('heading', { level: 1, name: 'Account suspended' });
+        const heading = await screen.findByRole('heading', { level: 1, name: 'Account suspended' });
         const main = screen.getByRole('main');
+        // Nothing above the heading: the old eyebrow is gone (user ruling 2026-11-27).
+        expect(heading.previousElementSibling).toBeNull();
+        expect(screen.queryByText('Status // Suspended')).toBeNull();
         // Every visible text piece, in order: anything added to the screen (a date, a reason, the
         // old HUD chip or sector line) makes this list longer.
         const pieces: string[] = [];
@@ -209,7 +212,6 @@ describe('the suspended page in place of the app', () => {
         }
         expect(pieces).toEqual([
             'IPC Battlegrounds',
-            'Status // Suspended',
             'Account',
             'suspended',
             SUSPENDED_TEXT.body,

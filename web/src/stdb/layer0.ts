@@ -3,7 +3,7 @@ import type { MyProfileRow } from '@bindings/types';
 import { toSql } from 'spacetimedb';
 import { type AuthSnapshot, authStore, setAuthSnapshot } from '@/auth/authStore';
 import { failConnection } from './connectionStatus';
-import { asError, guarded } from './guard';
+import { asError, guarded, logStdbError } from './guard';
 import { setMyLobbies } from './myLobbies';
 import { setSuspended } from './suspensionStatus';
 import type { StdbConnectionLike } from './types';
@@ -118,8 +118,10 @@ export function startLayer0(conn: StdbConnectionLike): () => void {
     };
     const failed = (view: string) => (_ctx: unknown, error?: Error) => {
         if (stopped || dead) return;
-        console.error(`[stdb] ${view} subscription failed`, error);
-        fail(error ?? new Error(`${view} subscription failed`));
+        const reason = error ?? new Error(`${view} subscription failed`);
+        // The guard's format: the message only in production (UPG1 review L4).
+        logStdbError(`${view} subscription failed`, reason);
+        fail(reason);
     };
     // Every callback below goes through the guard (`guard.ts`). A throw in our own code while
     // Layer 0 applies a result (a store listener, a page's waiter) leaves the app not knowing who

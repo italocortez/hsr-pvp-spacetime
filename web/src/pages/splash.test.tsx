@@ -34,9 +34,12 @@ async function expectSplash(headline: string) {
 }
 
 describe('splash pages', () => {
-    it('standby: one main, one h1 "Module offline.", a link back to base', async () => {
+    it('standby: one main, one h1 "Module offline.", no eyebrow, a link back to base', async () => {
         renderPage(<StandbyPage />);
         await expectSplash('Module offline.');
+        // Nothing above the heading: the old eyebrow is gone (user ruling 2026-11-27).
+        expect(screen.getByRole('heading', { level: 1 }).previousElementSibling).toBeNull();
+        expect(screen.queryByText('Status // Standby')).toBeNull();
         expect(document.title).toBe('Standby — IPC Battlegrounds');
     });
 

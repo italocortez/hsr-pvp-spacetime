@@ -32,7 +32,6 @@ export function SuspendedPage({ onSignOut }: { onSignOut: () => void }) {
         <SplashLayout
             image={IMAGE}
             brandLink={false}
-            eyebrow="Status // Suspended"
             title={
                 <>
                     Account <em>suspended</em>

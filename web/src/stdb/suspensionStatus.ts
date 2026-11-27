@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { notifyAll } from './guard';
 
 /*
  * SUS2: whether the viewer's account is suspended, an external store like `auth/authStore.ts`.
@@ -29,7 +30,7 @@ export const suspensionStore = {
 export function setSuspended(next: boolean): void {
     if (next === suspended) return;
     suspended = next;
-    for (const listener of listeners) listener();
+    notifyAll(listeners);
 }
 
 /** True while the viewer's account is suspended; re-renders on change. */

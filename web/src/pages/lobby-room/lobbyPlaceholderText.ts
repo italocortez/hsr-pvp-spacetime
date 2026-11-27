@@ -4,11 +4,13 @@
  */
 
 export const LOBBY_PLACEHOLDER_TEXT = {
-    eyebrow: 'Lobby',
-    // The eyebrow per stage: "Waiting room" only while the lobby waits for its match.
-    eyebrowWaiting: 'Lobby // Waiting room',
-    eyebrowLive: 'Lobby // Match in progress',
-    eyebrowResult: 'Lobby // Awaiting result',
+    // No eyebrow (user ruling 2026-11-27; before: "Lobby", "Lobby // Waiting room", "Lobby // Match in progress",
+    // "Lobby // Awaiting result"). The stage it named is a fact beside the join code and the host now.
+    stage: 'Stage',
+    // The stage per lobby stage: "Waiting room" only while the lobby waits for its match.
+    stageWaiting: 'Waiting room',
+    stageLive: 'Match in progress',
+    stageResult: 'Awaiting result',
     title: (name: string) => `${name} — Lobby — IPC Battlegrounds`,
     titleGeneric: 'Lobby — IPC Battlegrounds',
     unnamed: (code: string) => `Lobby ${code}`,

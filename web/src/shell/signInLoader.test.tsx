@@ -78,9 +78,11 @@ describe('the sign-in panel chunk loads (pendingMs: 0)', () => {
 
 describe('the sign-in panel chunk fails to load', () => {
     async function expectLoadFailed() {
-        expect(
-            await screen.findByRole('heading', { level: 1, name: 'Connection lost.' }),
-        ).toBeVisible();
+        const heading = await screen.findByRole('heading', { level: 1, name: 'Connection lost.' });
+        expect(heading).toBeVisible();
+        // No eyebrow (user ruling 2026-11-27; before: "Error // Offline"): nothing above the h1.
+        expect(heading.previousElementSibling).toBeNull();
+        expect(screen.queryByText('Error // Offline')).toBeNull();
         expect(
             screen.getByText('The page could not be loaded. Check your connection and try again.'),
         ).toBeInTheDocument();
