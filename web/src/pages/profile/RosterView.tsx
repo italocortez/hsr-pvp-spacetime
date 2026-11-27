@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/auth/authStore';
 import type { InlineEditFlush } from '@/components/InlineEditField/InlineEditField';
 import { useSaveBeforeLeaving } from '@/components/InlineEditField/useSaveBeforeLeaving';
+import type { LobbyLock } from '@/lib/accountLocks';
 import { type GameAccount, gameAccountsFromRows } from '@/lib/gameAccounts';
 import { reducerErrorText } from '@/lib/reducerError';
 import type { RosterSaveStatus, Want } from '@/lib/rosterEdits';
@@ -12,6 +13,7 @@ import { useStdbConnection } from '@/stdb/connectionContext';
 import { useMyLobbies } from '@/stdb/myLobbies';
 import { retryReferenceSet, useReferenceSet } from '@/stdb/referenceSet';
 import { getRosterEditQueue } from '@/stdb/rosterEditQueue';
+import { useAccountLocks } from '@/stdb/useAccountLocks';
 import { NotConnectedError, useReducerCall } from '@/stdb/useReducerCall';
 import { useRows } from '@/stdb/useRows';
 import { ProfileSubview } from './ProfileSubview';
@@ -25,25 +27,34 @@ import {
 import { RosterCharacterGrid } from './RosterCharacterGrid';
 import { gridCharacters } from './rosterGridModel';
 import { ROSTER_TEXT as TEXT } from './rosterText';
-import { type RosterVariants, rosterVariants } from './rosterVariants';
 import { useMyProfile } from './useProfileData';
 import { useRosterEditing } from './useRosterEditing';
 
 /*
  * `/profile/roster` (S14.5b2, S14.5b3): the sub-view's bar, the game accounts panel and the character grid. The rows
  * are the frame's `view_my_roster` and `account_rating_config` (read from the cache, with the frame's readiness from
- * `ProfileFrameContext`; one subscription per table per route), and the lobby notice reads Layer 0's
+ * `ProfileFrameContext`; one subscription per table per route), and the fallback lobby notice reads Layer 0's
  * `view_my_lobbies`. The grid starts the reference set's base group (characters, archetypes, links; A226 R1) when it
  * first shows, so a guest or a person with no game account never starts it; the profile home never does.
  *
+ * S14.5w (A233 item 6): the route's one subscription of its own is `view_my_locked_accounts` (`useAccountLocks`, for
+ * a verified viewer, dropped on leaving): once it answers, the locked account is marked and the controls the module
+ * would refuse are held back up front; until then, or when it fails (not on the live database before the publish),
+ * the panel keeps the general lobby notice.
+ *
  * Each account action is one reducer call (`RosterReducersLike`): create, rename (the privacy flags sent back
- * unchanged, A226 R5), set active, delete, copy (`mode: 'copy'` only, A231 item 15). A failure becomes the module's
- * refusal or one of the profile's connection sentences (`reducerErrorText`), shown where the action was made.
+ * unchanged, A226 R5), set active, delete, copy (`mode: 'copy'` only, A231 item 15; out of the shown account into the
+ * one picked, A233 item 13). A failure becomes the module's refusal or one of the profile's connection sentences
+ * (`reducerErrorText`), shown where the action was made.
  *
  * Character edits go through the session's save queue (`stdb/rosterEditQueue.ts`, rules in `lib/rosterEdits.ts`):
- * shown at once, sent 5 s after the last click and at the latest 15 s after the first (A231 item 10); sent at once when
- * another account is shown, before a copy, when the view is left (the leave guard waits up to 3 s) and when the tab is
- * hidden or closed.
+ * shown at once, sent 5 s after the last click and at the latest 15 s after the first (A231 item 10). Sent at once
+ * (A233 item 11): when another account is shown (`onSwitchAccount`), before a copy (both accounts), when the view is
+ * left in the app (the leave guard sends and waits up to 3 s, the unmount sends again), when the tab is hidden and on
+ * `pagehide` (the queue's own listeners, for the whole session). Best effort: a send on `pagehide` or a hidden tab
+ * may not leave the browser before the page goes; past the leave guard's 3 s the navigation goes and the queue
+ * finishes on its own; edits held back by the module's "too quickly", the call budget or a lost connection wait for
+ * their retry and are lost if the tab closes first.
  */
 
 /** How long a copy waits for the unsent edits of its two accounts to be saved (a batch in flight is one round trip). */
@@ -76,6 +87,8 @@ export function RosterView() {
         () => (current ? { id: current.id, code: current.joinCode } : undefined),
         [current],
     );
+    // A233 item 6: which account is locked (undefined until the view answers; the panel then keeps the notice).
+    const locks = useAccountLocks(profile !== undefined && !isGuest);
 
     // The leave guard: an open changed name saves, and unsent character edits are sent, before an in-app navigation
     // (each waits at most LEAVE_SAVE_WAIT_MS, 3 s). Leaving by other means (sign-out) still sends them on unmount.
@@ -157,7 +170,6 @@ export function RosterView() {
         : profile === undefined
           ? 'loading'
           : frame.rosterState;
-    const variants = rosterVariants();
 
     return (
         <ProfileSubview kind="roster">
@@ -166,8 +178,8 @@ export function RosterView() {
                 accounts={editing.accounts}
                 ratingConfig={frame.ratingConfig}
                 lobby={lobby}
+                locks={locks}
                 actions={actions}
-                variants={variants}
                 onLinkDiscord={(trigger) => openSignInDialog(trigger)}
                 renameFlushRef={renameFlush}
                 pendingIds={editing.pendingIds}
@@ -175,16 +187,16 @@ export function RosterView() {
                     editing.flush(from.id);
                     editing.dismissRefusal(from.id);
                 }}
-                grid={(account) => (
+                grid={(account, lock) => (
                     <LiveGrid
                         account={account}
+                        lock={lock}
                         status={editing.statusOf(account.id)}
                         now={queue.now}
                         onChange={editing.set}
                         onChangeMany={editing.setMany}
                         restoreLevelOf={editing.restoreLevelOf}
                         onRetrySave={editing.retry}
-                        variants={variants}
                     />
                 )}
             />
@@ -195,22 +207,22 @@ export function RosterView() {
 /** The grid with the reference set's characters (started here: the first grid of the session starts it). */
 function LiveGrid({
     account,
+    lock,
     status,
     now,
     onChange,
     onChangeMany,
     restoreLevelOf,
     onRetrySave,
-    variants,
 }: {
     account: GameAccount;
+    lock: LobbyLock | undefined;
     status: RosterSaveStatus;
     now: () => number;
     onChange: (accountId: number, name: string, want: Want) => void;
     onChangeMany: (accountId: number, changes: readonly (readonly [string, Want])[]) => void;
     restoreLevelOf: (accountId: number, name: string) => number;
     onRetrySave: (accountId: number) => void;
-    variants: RosterVariants;
 }) {
     const ref = useReferenceSet();
     const archetypesOf = useMemo(
@@ -236,7 +248,7 @@ function LiveGrid({
             restoreLevelOf={restoreLevelOf}
             onRetrySave={onRetrySave}
             onRetry={retryReferenceSet}
-            variants={variants}
+            lock={lock}
         />
     );
 }

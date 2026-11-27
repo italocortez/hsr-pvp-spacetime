@@ -333,6 +333,24 @@ The achievement checker runs at step 16.5 of `runFinalization`, after all stat i
 ### S9b-AC2 A user's achievements through the arg view (A43)
 **When** anyone subscribes `SELECT * FROM view_user_achievements(<userId>)`
 **Then** the user's titles arrive as `{ achievementId, awardedAt }` without the awarder.
+_Superseded in Phase S14.5v execution (DECISIONS.md A233 item 21): the view is removed and `user_achievement` is private; see "Own Titles Only" below._
+
+## Acceptance Scenarios (Phase S14.5v execution, A233 item 21)
+
+### Own Titles Only
+**Given** a player who earned titles
+**When** they subscribe `SELECT * FROM view_my_achievements`
+**Then** their titles arrive as `{ achievementId, awardedAt }` without the awarder; a guest reads the titles they earned too.
+
+### Nobody Else's Titles
+**Given** the same player
+**When** another player, a guest or a visitor reads `view_my_achievements`, or the player is suspended
+**Then** none of that player's rows arrive (each signed-in caller reads only their own; a visitor and a suspended player read nothing). The `user_achievement` table cannot be subscribed. Others see only the worn title, on the profile, lobby, relationship, card and leaderboard rows.
+
+### Staff Keep Access
+**Given** a Moderator or an Admin
+**When** they subscribe `SELECT * FROM view_admin_user_achievements(<userId>)`
+**Then** that user's titles arrive in the same shape. Anyone below Moderator reads nothing.
 
 ## Phase History
 
@@ -352,6 +370,7 @@ The achievement checker runs at step 16.5 of `runFinalization`, after all stat i
 | Bootstrap seedAchievements fixed: subscriptionBuilder().subscribeToAllTables() + cache lookup replaces broken onInsert pattern | Phase 07 UAT | 2026-03-28 |
 | Full hydration from codebase | Phase 13 normalization | 2026-04-09 |
 | Scenarios S9b-AC1, S9b-AC2: SYSTEM actor on auto-awards; `view_user_achievements` | Phase S9b execution (DECISIONS.md A37, A40, A43, A44, A48) | 2026-11-08 |
+| Scenarios Own Titles Only, Nobody Else's Titles, Staff Keep Access; S9b-AC2 superseded. User decision: A233 item 21 (a player's full list of titles is private; staff keep access). Execution choices: the names `view_my_achievements` and `view_admin_user_achievements`, Moderator and above for the staff view, guests read their own | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |
 
 ---
 

@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { CheckIcon, LockIcon, MedalIcon, StarIcon } from '@/components/Icons/Icons';
+import { LockIcon, MedalIcon, StarIcon } from '@/components/Icons/Icons';
 import { InfoPopover } from '@/components/InfoPopover/InfoPopover';
 import { SectionLabel } from '@/components/SectionLabel/SectionLabel';
 import { SegmentedControl } from '@/components/SegmentedControl/SegmentedControl';
+import { ToggleCard, ToggleCardControl, ToggleCardMark } from '@/components/ToggleCard/ToggleCard';
 import { useAnnouncement } from '@/lib/useAnnouncement';
 import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './AchievementsPanel.module.css';
@@ -22,13 +23,20 @@ const TEXT = PROFILE_TEXT.achievements;
  * The achievements and titles list (S14.5e; design/mockups/profile.html `.titleList`, `.titleRow`). Presentational:
  * the route view (`AchievementsView`) and the dev fixture (`/dev/achievements`) feed it. Every achievement, earned
  * ones first; the mockup's row (medal in the rarity colour, name, description, rarity chip, "Unique" chip, "Earned
- * <date>", "Equip" / "Equipped"); locked rows dimmed with a padlock. A filter (All / Earned / Locked) narrows the list.
+ * <date>", "Equipped"); locked rows dimmed with a padlock. A filter (All / Earned / Locked) narrows the list.
  *
- * Wearing a title: `onEquip(id)` equips, `onEquip(undefined)` takes it off (the module's `set_displayed_achievement`).
- * The worn title is the profile row's (`equippedId`), never a copy kept here, so the home's title card follows the
- * same row. One call at a time: while one is in flight every button is `aria-disabled`. The result is one polite
- * status line under the filter: the new title, or the module's refusal. A row's button stays the same element when
- * it turns from Equip to Unequip, so focus stays on it.
+ * Wearing a title (S14.5w, A233 item 19: no Equip or Unequip button on any screen): the card of an earned title is the
+ * control (the shared `ToggleCard`). A press equips it (`onEquip(id)`), a press on the worn card takes it off
+ * (`onEquip(undefined)`; the module's `set_displayed_achievement`). The card's name is a real toggle button (Enter and
+ * Space, `aria-pressed`) whose hit area is the whole card; the "Unique" info button inside stays usable. The worn card
+ * shows it by its look (the iris border with a soft glow and the "Equipped" check mark) and a short animation when it
+ * changes (none under reduced motion); an earned card that is not worn has the hover and focus states and the pointer
+ * of a control; a locked card has none of them, and neither has a guest's (a guest cannot wear a title). The worn title
+ * is the profile row's (`equippedId`), never a copy kept here, so the home's title card follows the same row. One call
+ * at a time: while one is in flight every card is `aria-disabled` and the pressed one's mark says "Equipping…" or
+ * "Removing…". The result is one polite status line under the filter: the new title, or the module's refusal. A card's
+ * button stays the same element when its state turns, so focus stays on it. No more announcement than that line (the
+ * user: no special screen reader treatment for this part).
  *
  * Look question L1 (S14.5e): `layout` `list` (A, the mockup's one list) or `groups` (B, a section per rarity).
  *
@@ -263,18 +271,16 @@ function Row({
     onAct: (equip: boolean) => void;
 }) {
     const isEarned = item.earnedAt !== undefined;
+    const pressable = isEarned && canEquip;
     const mine = busy?.id === item.id;
-    const word = mine
-        ? busy?.equip
-            ? TEXT.equipping
-            : TEXT.unequipping
-        : equipped
-          ? TEXT.unequip
-          : TEXT.equip;
     const Name = nameLevel === 4 ? 'h4' : 'h3';
     return (
-        <li
+        <ToggleCard
+            as="li"
             className={styles.row}
+            pressed={equipped}
+            interactive={pressable}
+            busy={busy !== null}
             data-rarity={item.rarity.toLowerCase()}
             data-earned={isEarned ? '' : undefined}
             data-equipped={equipped ? '' : undefined}
@@ -283,7 +289,19 @@ function Row({
                 {isEarned ? <MedalIcon /> : <LockIcon />}
             </span>
             <div className={styles.main}>
-                <Name className={styles.name}>{item.name}</Name>
+                <Name className={styles.name}>
+                    {pressable ? (
+                        <ToggleCardControl
+                            pressed={equipped}
+                            disabled={busy !== null}
+                            onToggle={() => onAct(!equipped)}
+                        >
+                            {item.name}
+                        </ToggleCardControl>
+                    ) : (
+                        item.name
+                    )}
+                </Name>
                 <p className={styles.desc}>{item.description}</p>
                 <div className={styles.meta}>
                     <span className={styles.rarityChip}>{TEXT.rarity[item.rarity]}</span>
@@ -310,29 +328,17 @@ function Row({
                     </span>
                 </div>
             </div>
-            {isEarned && (
+            {isEarned && (mine || equipped) && (
                 <div className={styles.actions}>
-                    {equipped ? (
-                        <span className={styles.equippedMark}>
-                            <CheckIcon className={styles.chipIcon} />
-                            {TEXT.equipped}
-                        </span>
-                    ) : null}
-                    {canEquip && (
-                        <button
-                            type="button"
-                            className={styles.equip}
-                            data-kind={equipped ? 'unequip' : 'equip'}
-                            aria-disabled={busy !== null}
-                            onClick={() => {
-                                if (busy === null) onAct(!equipped);
-                            }}
-                        >
-                            {word} <span className={hidden.visuallyHidden}>{item.name}</span>
-                        </button>
+                    {mine ? (
+                        <ToggleCardMark busy>
+                            {busy?.equip ? TEXT.equipping : TEXT.unequipping}
+                        </ToggleCardMark>
+                    ) : (
+                        <ToggleCardMark>{TEXT.equipped}</ToggleCardMark>
                     )}
                 </div>
             )}
-        </li>
+        </ToggleCard>
     );
 }

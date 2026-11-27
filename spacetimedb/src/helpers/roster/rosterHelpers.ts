@@ -45,6 +45,31 @@ export function ensureDisplayLabelLength(trimmedLabel: string): void {
 }
 
 /**
+ * S14.5v (A233 item 12): create_hsr_account's refusal of a UID another of the caller's own game accounts holds. The
+ * roster page's sentence for the same case starts with it (`ownDuplicate` in web/src/pages/profile/rosterText.ts).
+ */
+export const OWN_DUPLICATE_UID_TEXT = 'You already have a game account with this UID.';
+
+/**
+ * S14.5v (A233 item 12): the staff tools' refusal of the same case, for the target player (admin_create_hsr_account,
+ * mod_update_hsr_account_uid).
+ */
+export const PLAYER_DUPLICATE_UID_TEXT = 'This player already has a game account with this UID.';
+
+/**
+ * S14.5v (A233 item 12): true when a game account of `userId` other than `exceptAccountId` holds `uid`. One user never
+ * gets the same UID on two accounts through the reducers; the same UID on accounts of different users stays allowed and
+ * flagged (recalcDuplicateUid). Rows written before this rule are left as they are. Index: HsrAccount.user_id (at most
+ * five rows).
+ */
+export function userHoldsUid(ctx: any, userId: number, uid: string, exceptAccountId?: number): boolean {
+    for (const acc of ctx.db.HsrAccount.user_id.filter(userId)) {
+        if (acc.uid === uid && acc.id !== exceptAccountId) return true;
+    }
+    return false;
+}
+
+/**
  * Recalculates isDuplicateUid for ALL accounts sharing the given UID.
  * Called after account creation or deletion.
  * If 2+ accounts share the UID, all get isDuplicateUid = true.

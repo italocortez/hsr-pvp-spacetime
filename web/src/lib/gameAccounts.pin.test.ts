@@ -106,4 +106,14 @@ describe('the game account rules mirrored from the module (pinned to its source)
         expect(create).toContain(`throw new SenderError('${GAME_ACCOUNT_TEXT.tooMany}');`);
         expect(GAME_ACCOUNT_TEXT.tooMany).toBe(`Maximum ${Number(limit)} HSR accounts per user`);
     });
+
+    // T-S14.5w (A233 item 12): the page's own-UID check reads as the module's refusal of the same case.
+    it('a UID the caller already has: the module’s sentence, refused in create_hsr_account', () => {
+        expect(helpers).toContain(
+            `export const OWN_DUPLICATE_UID_TEXT = '${GAME_ACCOUNT_TEXT.ownDuplicate}';`,
+        );
+        expect(reducerBody('create_hsr_account')).toContain(
+            'if (userHoldsUid(ctx, user.id, uid)) throw new SenderError(OWN_DUPLICATE_UID_TEXT);',
+        );
+    });
 });

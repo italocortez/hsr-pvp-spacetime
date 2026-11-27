@@ -33,8 +33,9 @@ export {
     view_my_profile,
     view_public_hsr_accounts,
     view_admin_user_private,
-    view_user_by_username,                  // S9b: arg view (username)
-    view_user_achievements,                 // S9b: arg view (userId)
+    // S14.5v (A233 items 21, 22): view_user_by_username removed; view_user_achievements(userId) replaced by the two below
+    view_my_achievements,                   // S14.5v (A233 item 21): the caller's own titles
+    view_admin_user_achievements,           // S14.5v (A233 item 21): Moderator+ arg view (userId)
     view_admin_users,                       // S11a (A77): Moderator+, the admin Users tab
     view_my_link_request,                   // M5a: the caller's one-time link code
     view_my_suspension,                     // suspension-s1: one row while the caller is suspended
@@ -75,6 +76,7 @@ export {
     view_my_roster_visibility,
     view_my_roster,
     view_my_player_cards,                   // S14.5s (A226 items 5, 6): Best Ally and Nemesis cards
+    view_my_locked_accounts,                // S14.5v (A233 item 6): the caller's accounts a lobby or tournament locks
 } from '@module/views/socialViews';
 export { view_my_loadouts } from '@module/views/loadoutViews'; // S14.3s
 export {

@@ -608,10 +608,12 @@ _Superseded in Phase S9a execution (DECISIONS.md A37): the public history views 
 ### S9b-V2 Exact username lookup (A44(1), PAGE-MAP D7)
 **When** anyone subscribes `SELECT * FROM view_user_by_username('<username>')`
 **Then** the user with exactly that username is returned with id, username, display name, avatar and title; a different case, a prefix, an unknown name or a soft-deleted user returns no row.
+_Superseded in Phase S14.5v execution (DECISIONS.md A233 item 22): the view is removed; the taken check is `view_username_taken` and the calendar's search gets its own signed-in lookup later._
 
 ### S9b-V3 Achievements of a user (A43, A40)
 **When** anyone subscribes `SELECT * FROM view_user_achievements(<userId>)`
 **Then** each of that user's titles is listed as `{ achievementId, awardedAt }`, with no awarder and no audit column.
+_Superseded in Phase S14.5v execution (DECISIONS.md A233 item 21): the view is removed and `user_achievement` is private; the caller's own titles come from `view_my_achievements`, staff read a user's from `view_admin_user_achievements(<userId>)` (achievements contract "Own Titles Only", "Staff Keep Access")._
 
 ### S9b-V4 Own stats and MMR (A40, A44(1) D1)
 **When** a player reads `view_my_player_stats`, `view_my_character_stats` and `view_my_mmr_ratings`
@@ -656,6 +658,20 @@ _Superseded in Phase S9a execution (DECISIONS.md A37): the public history views 
 **When** Dave reads `view_my_team_requests`
 **Then** the row carries Erin's real `userId` and her display name as `label`; Erin's own row (`isMine`) is unchanged.
 
+## Acceptance Scenarios (Phase S14.5v execution)
+
+### S14.5v-V1 Own locked accounts (A233 item 6)
+**When** a player reads `view_my_locked_accounts`
+**Then** one row per lock on their own game accounts (kind Lobby with the lobby's id and join code, or kind Tournament with the tournament's id and name), nothing for a free account, no user id and no audit column. Another player, Staff and a guest read only their own; a visitor and a suspended player read nothing. Scenarios: roster contract "Locked Accounts".
+
+### S14.5v-V2 Titles are the player's own (A233 item 21)
+**When** a player reads `view_my_achievements`; staff read `view_admin_user_achievements(<userId>)`
+**Then** the player gets only their own titles `{ achievementId, awardedAt }`; staff get the named user's; anyone else gets nothing from either. Scenarios: achievements contract "Own Titles Only", "Nobody Else's Titles", "Staff Keep Access".
+
+### S14.5v-V3 No username lookup for visitors (A233 item 22)
+**When** a client asks for `view_user_by_username`
+**Then** the view does not exist any more; a signed-in caller checks a name with `view_username_taken`.
+
 ## Phase History
 
 | Decision | Source | Date |
@@ -697,6 +713,7 @@ _Superseded in Phase S9a execution (DECISIONS.md A37): the public history views 
 | `view_my_tournament_stand_ins` (staff: organizer, assistants with at least one permission, Moderator and above; unfinished tournaments): match, team, stand-in, approver, approval time. `view_tournament_matches_for_me` includes the open matches a user stands in for | Phase S10v execution (DECISIONS.md A135) | 2026-11-10 |
 | New views: `view_admin_users` (staff), `view_published_cost_sets` (everyone, published sets only). `User` and `CostSet` are private. No view returns another user's provider id or name, link time, role, guest flag or deletion state to a caller below Moderator (test `identity/user-private`) | Phase S11a execution (DECISIONS.md A77; triage L91) | 2026-11-12 |
 | New `view_my_player_cards`: at most two rows (Best Ally, Nemesis) of the caller's own; a suspended or unmapped caller gets none; scenarios in the player-stats contract "Best Ally and Nemesis Cards". `view_user_by_username` is the username availability check while typing (auth contract "Is the Name Free While Typing"); unchanged. User decisions: A226 items 2, 5 to 7 | Phase S14.5s execution (DECISIONS.md A226) | 2026-11-18 |
+| Scenarios S14.5v-V1 to V3; S9b-V2 and S9b-V3 superseded. User decisions: A233 item 6 (the locked account named by the backend), item 21 (titles private, staff keep access), item 22 (`view_user_by_username` removed with this breaking publish). Execution choices: the view names, tournament locks in the same view, Moderator and above for the staff titles view | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |
 
 ---
 

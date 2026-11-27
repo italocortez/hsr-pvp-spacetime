@@ -28,7 +28,6 @@ import type {
     RosterVisibilityRow,
     SavedCalendarAvailabilityRow,
     UserAchievementViewRow,
-    UserByUsernameRow,
 } from '@bindings/types';
 import type { tables as bindingTables } from '@bindings/index';
 import {
@@ -209,42 +208,19 @@ describe('view_my_profile (S9b-V1, S3 hand-off, PAGE-MAP profile)', () => {
     });
 });
 
-describe('view_user_by_username(username) (S9b-V2, S9b-C4, A44(1) D7)', () => {
-    function world() {
-        const test = newHarness();
-        const erin = linked(test, 'erin-dev', discordId('pid-erin'), 'ErinX');
-        test.db.User.id.update({ ...test.db.User.id.find(erin.userId)!, avatarCharacterName: 'Kafka', displayedAchievementId: 3 });
-        return { test, erin };
-    }
-
-    // T-S14.5s fix pass (A228 item 2): the sign-in stores the provider name 'ErinX' as the username 'erinx' (the display
-    // name keeps 'ErinX'); the exact-match expectations follow the stored name.
-    it('the exact username returns one row with the public columns only', () => {
-        const { test, erin } = world();
-        const rows = shared<UserByUsernameRow>(test, 'view_user_by_username', { username: 'erinx' });
-        expect(rows).toEqual([{ userId: erin.userId, username: 'erinx', displayName: 'ErinX', avatarCharacterName: 'Kafka', displayedAchievementId: 3 }]);
-        expect(keysOf(rows[0])).toEqual(sorted('byUsername'));
-    });
-
-    it('a different case, a prefix, a padded name or an unknown name returns [] (the unique index is case-sensitive)', () => {
-        const { test } = world();
-        for (const username of ['ErinX', 'ERINX', 'erin', 'erinx ', 'nobody', '']) {
-            expect(shared(test, 'view_user_by_username', { username }), JSON.stringify(username)).toEqual([]);
-        }
-    });
-
-    it('a soft-deleted user (banned: deletedAt set, archive pending) returns []', () => {
-        const { test } = world();
-        const boss = verified(test, 'boss');
-        setRole(test, boss.userId, 'Admin');
-        tx(test, boss, (ctx) => M.admin_ban_user(ctx, { banTypeTag: 'DiscordId', providerId: discordId('pid-erin'), reason: 'abuse' }));
-        expect(test.db.User.username.find('erinx')!.deletedAt).toBeDefined();
-        expect(shared(test, 'view_user_by_username', { username: 'erinx' })).toEqual([]);
+// T-S14.5v (A233 item 22): view_user_by_username is removed; its scenarios went with it (the module no longer exports it).
+describe('view_user_by_username is removed (S14.5v, A233 item 22)', () => {
+    it('the module exports no view_user_by_username and the bindings carry no client table for it', () => {
+        expect((M as any).view_user_by_username).toBeUndefined();
+        expectTypeOf<typeof bindingTables>().not.toHaveProperty('viewUserByUsername');
     });
 });
 
-describe('view_user_achievements(userId) (S9b-V3, A43, A40)', () => {
-    it('lists { achievementId, awardedAt } for the user, no awarder and no audit column; a user with none and an unknown id read []', () => {
+// T-S14.5v (A233 item 21): view_user_achievements(userId), which answered for any id without a sign-in, is replaced by
+// the caller's own view_my_achievements and the staff view view_admin_user_achievements(userId); user_achievement is
+// private.
+describe('view_my_achievements and view_admin_user_achievements(userId) (S14.5v, A233 item 21; was S9b-V3)', () => {
+    function world() {
         const test = newHarness();
         const mod = moderator(test, 'amod');
         const winner = verified(test, 'winner');
@@ -252,11 +228,55 @@ describe('view_user_achievements(userId) (S9b-V3, A43, A40)', () => {
         const ach = createAchievement(test, mod, 'Hand picked', true);
         tx(test, mod, (ctx) => M.manual_award_achievement(ctx, { achievementId: ach, targetUserId: winner.userId }));
         const award = [...test.db.UserAchievement.by_user.filter(winner.userId)][0];
-        const rows = shared<UserAchievementViewRow>(test, 'view_user_achievements', { userId: winner.userId });
+        return { test, mod, winner, other, ach, award };
+    }
+
+    it('the caller reads their own { achievementId, awardedAt }, no awarder and no audit column; a user with none reads []', () => {
+        const { test, winner, other, ach, award } = world();
+        const rows = view<UserAchievementViewRow>(test, 'view_my_achievements', winner);
         expect(rows).toEqual([{ achievementId: ach, awardedAt: award.createdDate }]);
         expect(keysOf(rows[0])).toEqual(sorted('userAchievement'));
-        expect(shared(test, 'view_user_achievements', { userId: other.userId })).toEqual([]);
-        expect(shared(test, 'view_user_achievements', { userId: 999_999 })).toEqual([]);
+        expect(view(test, 'view_my_achievements', other)).toEqual([]);
+    });
+
+    it('nobody else reads them: another user, a guest, an unmapped identity and a suspended winner get []; the view takes no argument', () => {
+        const { test, winner, other } = world();
+        for (const who of [other, guest(test, 'ach-guest'), ghost()] as Reader[]) {
+            expect(view(test, 'view_my_achievements', who, { userId: winner.userId })).toEqual([]);
+        }
+        const username = test.db.User.id.find(winner.userId)!.username;
+        tx(test, 'internal', (ctx) => M.server_suspend_user(ctx, { username, reason: '' }));
+        expect(view(test, 'view_my_achievements', winner)).toEqual([]);
+    });
+
+    it('a guest reads the titles they earned (casual play)', () => {
+        const { test, mod, ach } = world();
+        const g = guest(test, 'ach-guest-2');
+        tx(test, mod, (ctx) => M.manual_award_achievement(ctx, { achievementId: ach, targetUserId: g.userId }));
+        expect(view<UserAchievementViewRow>(test, 'view_my_achievements', g).map((r) => r.achievementId)).toEqual([ach]);
+    });
+
+    it('view_admin_user_achievements: a Moderator and an Admin read any user\'s titles; a player, a guest and an unmapped identity read []', () => {
+        const { test, mod, winner, other, ach, award } = world();
+        const boss = verified(test, 'ach-boss');
+        setRole(test, boss.userId, 'Admin');
+        for (const staff of [mod, boss]) {
+            expect(view(test, 'view_admin_user_achievements', staff, { userId: winner.userId }), staff.sub)
+                .toEqual([{ achievementId: ach, awardedAt: award.createdDate }]);
+            expect(view(test, 'view_admin_user_achievements', staff, { userId: other.userId })).toEqual([]);
+            expect(view(test, 'view_admin_user_achievements', staff, { userId: 999_999 })).toEqual([]);
+        }
+        for (const who of [winner, other, guest(test, 'ach-guest-3'), ghost()] as Reader[]) {
+            expect(view(test, 'view_admin_user_achievements', who, { userId: winner.userId })).toEqual([]);
+        }
+    });
+
+    it('user_achievement is private: no client table in the bindings, only the two views', () => {
+        expectTypeOf<typeof bindingTables>().not.toHaveProperty('userAchievement');
+        expectTypeOf<typeof bindingTables>().not.toHaveProperty('viewUserAchievements');
+        expectTypeOf<typeof bindingTables>().toHaveProperty('viewMyAchievements');
+        expectTypeOf<typeof bindingTables>().toHaveProperty('viewAdminUserAchievements');
+        expect((M as any).view_user_achievements).toBeUndefined();
     });
 });
 
@@ -422,8 +442,9 @@ describe('Leaderboard top 20 and the SYSTEM audit actor on public aggregates (A4
         tx(test, mod, (ctx) => M.manual_award_achievement(ctx, { achievementId: manual, targetUserId: s.a.r1.userId }));
         const [m] = [...test.db.UserAchievement.by_achievement.filter(manual)];
         expect([m.awardedById, m.createdById, m.lastModifiedById]).toEqual([mod.userId, mod.userId, mod.userId]);
-        // the public view lists both titles of r1 without the awarder
-        const rows = shared<UserAchievementViewRow>(test, 'view_user_achievements', { userId: s.a.r1.userId });
+        // r1's own view lists both titles without the awarder (T-S14.5v, A233 item 21: was the public
+        // view_user_achievements(userId))
+        const rows = view<UserAchievementViewRow>(test, 'view_my_achievements', s.a.r1);
         expect(rows.map((r) => r.achievementId).sort()).toEqual([auto, manual].sort());
         for (const r of rows) expect('awardedById' in r).toBe(false);
     });
@@ -485,7 +506,7 @@ describe('egress: S9b row types equal the documented column lists (bindings)', (
     it('keyof Row === documented columns', () => {
         expectTypeOf<keyof MyIdentityRow>().toEqualTypeOf<Cols<'identity'>>();
         expectTypeOf<keyof MyProfileRow>().toEqualTypeOf<Cols<'profile'>>();
-        expectTypeOf<keyof UserByUsernameRow>().toEqualTypeOf<Cols<'byUsername'>>();
+        // T-S14.5v (A233 item 22): UserByUsernameRow is gone with view_user_by_username
         expectTypeOf<keyof UserAchievementViewRow>().toEqualTypeOf<Cols<'userAchievement'>>();
         expectTypeOf<keyof MyPlayerStatRow>().toEqualTypeOf<Cols<'playerStat'>>();
         expectTypeOf<keyof MyCharacterStatRow>().toEqualTypeOf<Cols<'charStat'>>();
@@ -510,7 +531,9 @@ describe('egress: S9b row types equal the documented column lists (bindings)', (
     });
 
     it('the S9b views are registered on the module and in the bindings; the trimmed admin views are not', () => {
-        for (const name of ['view_user_by_username', 'view_user_achievements', 'view_my_mmr_ratings', 'view_my_calendar_events',
+        // T-S14.5v (A233 items 21, 22): view_user_by_username removed, view_user_achievements replaced by the caller's own
+        // and the staff view
+        for (const name of ['view_my_achievements', 'view_admin_user_achievements', 'view_my_mmr_ratings', 'view_my_calendar_events',
             'view_my_calendar_invites', 'view_my_availability', 'view_saved_calendar_availability', 'view_my_saved_calendars',
             'view_admin_user_identities', 'view_admin_ban_records', 'view_admin_deleted_users', 'view_admin_presence',
             'view_admin_lobby_bans', 'view_admin_abuse_config']) {
@@ -519,7 +542,7 @@ describe('egress: S9b row types equal the documented column lists (bindings)', (
         expectTypeOf<typeof M>().not.toHaveProperty('view_admin_lobbies');
         expectTypeOf<typeof M>().not.toHaveProperty('view_admin_match_results');
         expectTypeOf<typeof M>().not.toHaveProperty('view_admin_match_history');
-        expectTypeOf<typeof bindingTables>().toHaveProperty('viewUserByUsername');
+        expectTypeOf<typeof bindingTables>().toHaveProperty('viewMyAchievements');
         expectTypeOf<typeof bindingTables>().toHaveProperty('viewAdminAbuseConfig');
     });
 });
@@ -528,7 +551,7 @@ describe('egress: S9b row types equal the documented column lists (bindings)', (
 
 describe('S9b: outside the in-memory harness', () => {
     it.todo('A37 / T-S11: a real client subscribed as an outsider to the S9b views receives no row (subscription-level; live residue on test1)');
-    it.todo('arg views over the wire: `SELECT * FROM view_user_by_username(\'<name>\')` / `view_user_achievements(<id>)` subscription syntax and per-argument sharing (live residue, S11)');
+    it.todo('arg views over the wire: `SELECT * FROM view_admin_user_achievements(<id>)` subscription syntax (live residue; T-S14.5v: the two S9b arg views of this file are gone, A233 items 21, 22)');
     it.todo('index-only bodies (no `.iter()` in views, view_public_hsr_accounts through is_roster_public): a source property, left to the orchestrator grep gate and the review');
     it.todo('PAGE-MAP D2: no page except the admin Users tab subscribes `User` (client behaviour, CI grep, M6 / S14)');
     it.todo('S10: live suites auth-views / auth-subscriptions / auth-security (profile shape), mmr-stats (top 20), achievement-management (awardedById) rewritten against the S9b rows');

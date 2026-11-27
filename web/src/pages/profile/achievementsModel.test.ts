@@ -6,7 +6,7 @@ import {
     filterItems,
     formatEarnedDate,
     groupByRarity,
-    userAchievementsQuery,
+    MY_ACHIEVEMENTS_QUERY,
 } from './achievementsModel';
 
 /* T-S14.5e: the achievements view's model: the join, the mockup's order, the filter, the groups, the query text. */
@@ -83,8 +83,9 @@ describe('filter and groups', () => {
 });
 
 describe('text', () => {
-    it('the argument view query and the mockup date', () => {
-        expect(userAchievementsQuery(42)).toBe('SELECT * FROM view_user_achievements(42)');
+    // T-S14.5v (A233 item 21): the caller's own view, no argument (was view_user_achievements(<id>)).
+    it('the own-titles view query and the mockup date', () => {
+        expect(MY_ACHIEVEMENTS_QUERY).toBe('SELECT * FROM view_my_achievements');
         expect(formatEarnedDate(new Date(2026, 2, 14, 12).getTime())).toBe('Mar 14, 2026');
     });
 });

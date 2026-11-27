@@ -3,10 +3,14 @@ import { t, SenderError } from 'spacetimedb/server';
 import { ensureAdmin, ensureModerator } from '@module/helpers/identity/ensurePermissions';
 import { auditInsert, auditUpdate } from '@module/helpers/admin/auditColumns';
 import { insertWithAudit, updateWithAudit } from '@module/helpers/admin/auditHelpers';
-import { validateUid, deriveRegion, recalcDuplicateUid, ensureDisplayLabelLength } from '@module/helpers/roster/rosterHelpers';
+import {
+    validateUid, deriveRegion, recalcDuplicateUid, ensureDisplayLabelLength, userHoldsUid, PLAYER_DUPLICATE_UID_TEXT,
+} from '@module/helpers/roster/rosterHelpers';
 import { updateAccountRating } from '@module/helpers/stats/accountRating';
 // S10e review F3: abandoned memberships skipped. S10w (A142): the character edits refuse a selected account.
 import { accountLobbyLocks, ensureAccountRosterEditable } from '@module/helpers/lobby/lobbyHelpers';
+// S14.5v (A233 item 6): the tournament lock (D-24 / D-25), shared with view_my_locked_accounts.
+import { activeTournamentLocks } from '@module/helpers/tournament/accountLocks';
 
 // ─── admin_create_hsr_account ─────────────────────────────────────────────────
 // Admin proxy: creates an HSR account on behalf of any target user.
@@ -21,6 +25,8 @@ export const admin_create_hsr_account = spacetimedb.reducer(
 
         validateUid(uid);
         const region = deriveRegion(uid);
+        // S14.5v (A233 item 12): the player's own create rule, for the target player.
+        if (userHoldsUid(ctx, targetUserId, uid)) throw new SenderError(PLAYER_DUPLICATE_UID_TEXT);
 
         const existing = [...ctx.db.HsrAccount.user_id.filter(targetUserId)];
         if (existing.length >= 5) {
@@ -74,8 +80,9 @@ export const admin_update_hsr_account = spacetimedb.reducer(
 // ─── mod_update_hsr_account_uid ───────────────────────────────────────────────
 // S14.5s (A226 item 4): staff correct the UID of any game account when its owner asks; the UID stays fixed for the
 // owner (update_hsr_account takes none). Moderator or Admin. The new UID gets the creation checks (validateUid,
-// region derived again) and the creation's duplicate handling: a UID another account holds is allowed and flagged,
-// and isDuplicateUid is recomputed for the holders of the old and of the new UID (recalcDuplicateUid). Refused while
+// region derived again) and the creation's duplicate handling: a UID another user's account holds is allowed and
+// flagged, and isDuplicateUid is recomputed for the holders of the old and of the new UID (recalcDuplicateUid); a UID
+// another account of the same player holds is refused (S14.5v, A233 item 12, PLAYER_DUPLICATE_UID_TEXT). Refused while
 // the account is selected in a live lobby (ensureAccountRosterEditable, S10w / A142, as the Admin roster edits).
 // The same UID as now is a no-op. Audit columns carry the staff member; one log line (A228 item 7: no other trail).
 // A228 item 5: refused while a tournament that is not Completed or Cancelled locks the account (D-25).
@@ -95,16 +102,13 @@ export const mod_update_hsr_account_uid = spacetimedb.reducer(
         validateUid(uid);
         const region = deriveRegion(uid);
         if (uid === account.uid) return;
+        // S14.5v (A233 item 12): a UID the player already has on another of their accounts is refused.
+        if (userHoldsUid(ctx, account.userId, uid, hsrAccountId)) throw new SenderError(PLAYER_DUPLICATE_UID_TEXT);
         ensureAccountRosterEditable(ctx, hsrAccountId, 'its UID cannot be changed');
         // A228 item 5 (S14.5s fix pass, review S4): refused while the account is locked by a tournament that is not
-        // Completed or Cancelled, the delete reducers' check (D-25), for every staff role.
-        for (const tpa of ctx.db.TournamentPlayerAccount.by_user.filter(account.userId)) {
-            if (tpa.hsrAccountId !== hsrAccountId) continue;
-            const tournament = ctx.db.Tournament.id.find(tpa.tournamentId);
-            if (tournament && tournament.stage.tag !== 'Completed' && tournament.stage.tag !== 'Cancelled') {
-                throw new SenderError(UID_TOURNAMENT_LOCKED_TEXT);
-            }
-        }
+        // Completed or Cancelled, the delete reducers' check (D-25), for every staff role. S14.5v: activeTournamentLocks,
+        // the helper view_my_locked_accounts reads too.
+        if (activeTournamentLocks(ctx, account).length > 0) throw new SenderError(UID_TOURNAMENT_LOCKED_TEXT);
 
         const oldUid = account.uid;
         ctx.db.HsrAccount.id.update(updateWithAudit(ctx, account, { uid, region }, staff.id));
@@ -132,14 +136,10 @@ export const admin_delete_hsr_account = spacetimedb.reducer(
             throw new SenderError('Cannot delete an account that is selected in an active lobby. Leave the lobby first.');
         }
 
-        // D-24, D-25: Block if account is locked in an active tournament (admin blocked equally per D-25)
-        const tpaEntries = [...ctx.db.TournamentPlayerAccount.by_user.filter(account.userId)]
-            .filter((e: any) => e.hsrAccountId === hsrAccountId);
-        for (const tpa of tpaEntries) {
-            const tournament = ctx.db.Tournament.id.find(tpa.tournamentId);
-            if (tournament && tournament.stage.tag !== 'Completed' && tournament.stage.tag !== 'Cancelled') {
-                throw new SenderError('Cannot delete an account locked in an active tournament. Wait for the tournament to complete or be cancelled.');
-            }
+        // D-24, D-25: Block if account is locked in an active tournament (admin blocked equally per D-25; S14.5v:
+        // activeTournamentLocks, shared with view_my_locked_accounts)
+        if (activeTournamentLocks(ctx, account).length > 0) {
+            throw new SenderError('Cannot delete an account locked in an active tournament. Wait for the tournament to complete or be cancelled.');
         }
 
         const uid = account.uid;

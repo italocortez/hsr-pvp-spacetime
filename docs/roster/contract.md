@@ -433,6 +433,50 @@ admin_upsert_archetype, admin_delete_archetype, admin_assign_character_archetype
 **When:** Staff call `mod_update_hsr_account_uid`
 **Then:** "This account is selected in active lobby <join code>; its roster cannot be edited until the player's membership in that lobby ends or the lobby closes." Nothing changes. A tournament account lock does not block the correction. _Superseded in Phase S14.5s execution (DECISIONS.md A228 item 5): the text ends "its UID cannot be changed until the player's membership in that lobby ends or the lobby closes."; and an account locked by a tournament that is not Completed or Cancelled is refused for a Moderator and an Admin alike with "Cannot change the UID of an account locked in an active tournament. Wait for the tournament to complete or be cancelled." Nothing changes; another account of the same player is not affected._
 
+#### The Player Already Has That UID (Phase S14.5v execution, A233 item 12)
+**Given:** The player's other game account holds the UID
+**When:** Staff call `mod_update_hsr_account_uid` with that UID
+**Then:** "This player already has a game account with this UID." Nothing changes. Another player's UID stays allowed and flagged (above).
+
+### Locked Accounts (Phase S14.5v execution, A233 item 6)
+
+#### The Page Learns Which Account Is Locked
+**Given:** A verified player whose active account A is selected in a lobby, whose account B is locked by a tournament that is neither Completed nor Cancelled, and whose account C is free
+**When:** The page subscribes `view_my_locked_accounts`
+**Then:** Two rows: A with kind Lobby, the lobby's id and join code; B with kind Tournament, the tournament's id and name. Nothing for C. No user id and no audit column on the wire.
+
+#### What Each Lock Refuses
+**Given:** The rows above
+**When:** The player or staff change the accounts
+**Then:** A Lobby row refuses the character edits, copying from or into the account, deleting it and making it active, and, because A is the active account, making any other account active; the staff character edits, deletion and UID correction too. A Tournament row refuses deleting the account and the staff deletion and UID correction; B's characters stay editable. Renaming is never refused by a lock. Each refusal keeps its existing text. Everything the rows do not cover is accepted.
+
+#### The Lock Ends
+**Given:** The rows above
+**When:** The player leaves the Waiting lobby, or abandons the match for another lobby; or the tournament is cancelled or completed
+**Then:** The matching row goes, and the refusals with it. A player who left a live match (away) stays locked, and the row stays.
+
+#### Nobody Else's
+**Given:** Another player, a guest, a visitor, Staff, or the player while suspended
+**When:** They read `view_my_locked_accounts`
+**Then:** Only their own accounts' rows; a visitor and a suspended player get none.
+
+### One UID per Player (Phase S14.5v execution, A233 item 12)
+
+#### A UID the Player Already Has
+**Given:** A verified player with a game account holding UID "800000001"
+**When:** They call `create_hsr_account(uid="800000001", ...)`
+**Then:** "You already have a game account with this UID." Nothing is written. Once that account is deleted, the UID can be added again.
+
+#### Staff Create for a Player
+**Given:** A player with a game account holding the UID
+**When:** An Admin calls `admin_create_hsr_account` for that player with the same UID
+**Then:** "This player already has a game account with this UID." For another player the same UID is accepted and both holders are flagged.
+
+#### Earlier Data
+**Given:** A player who already has two accounts with the same UID (written before this rule)
+**When:** Nothing; or they try a third copy
+**Then:** The two accounts are left as they are; the third is refused.
+
 ## Edge Cases
 
 | Case | Expected Behavior | Notes |
@@ -484,6 +528,8 @@ admin_upsert_archetype, admin_delete_archetype, admin_assign_character_archetype
 | Admin roster edits share the lobby lock of the owner's reducers (D-24): refused while the account is selected in an active lobby; an abandoned membership does not lock | Phase S10w execution (DECISIONS.md A142) | 2026-11-10 |
 | Staff UID Correction: Staff Correct a UID, Not Staff, Invalid or Unchanged UID, Duplicate UID after a Correction, Account in Use. User decision: A226 item 4 (the UID fixed for the owner; a Moderator or Admin can correct it). Execution choices: the name `mod_update_hsr_account_uid` (the `mod_` prefix of `mod_promote_to_host`), no server variant, the current UID as a no-op, the tournament account lock not checked, the old and new UID in the log line | Phase S14.5s execution (DECISIONS.md A226) | 2026-11-18 _Superseded in part in Phase S14.5s execution (DECISIONS.md A228 item 5): a tournament-locked account is refused._ |
 | Fix pass. User decisions: A228 item 5 (a tournament-locked account is refused, as the delete reducers, D-25), item 7 (no staff action log). Execution choices: the refusal text, the lobby refusal naming the UID instead of the roster | Phase S14.5s execution (DECISIONS.md A228) | 2026-11-18 |
+| Locked Accounts: The Page Learns Which Account Is Locked, What Each Lock Refuses, The Lock Ends, Nobody Else's (`view_my_locked_accounts`). User decision: A233 item 6 (the backend says exactly which account a lobby has locked). Execution choices: tournament locks reported too, one row per lock, the lobby's join code and the tournament's name, the view built from the reducers' own helpers | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |
+| One UID per Player: A UID the Player Already Has, Staff Create for a Player, Earlier Data; Staff UID Correction: The Player Already Has That UID. User decision: A233 item 12. Execution choices: the staff texts ("This player already has ..."), `admin_create_hsr_account` included, existing duplicates left alone | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |
 
 ---
 

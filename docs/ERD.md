@@ -10,6 +10,8 @@ Phase suspension-s1 execution (DECISIONS.md A195, A213, A214): new PRIVATE table
 
 Phase S14.5u execution (DECISIONS.md A231 item 2): new PRIVATE table `user_display_name_rate` (`userId` PK, `lastChangeAt`, audit columns), the time of a user's last accepted display name change (once per hour, guests too); deleted with the user and cleared by `server_nuke_test_data`. Additive: no existing table changes shape (docs/auth/architecture.md).
 
+Phase S14.5v execution (DECISIONS.md A233 item 21): `user_achievement` becomes PRIVATE (columns, indexes and relationships unchanged); a player reads their own rows through `view_my_achievements`, staff a user's through `view_admin_user_achievements(userId)`. Not additive: a public table turns private, so the publish disconnects connected clients once (A223; docs/views/architecture.md "Phase S14.5v execution"). No new table; the new enum `AccountLockKind` is a view type only (`view_my_locked_accounts`, docs/roster/architecture.md). Table files: 85, 19 of them public.
+
 Phase S14.3c-rev execution (DECISIONS.md A198): `user_loadout` gains `rev` (u32, the loadout's version, sent by `view_my_loadouts`) and `firstRev` (u32, private), after `slot`; `user_loadout_rate` gains `revFloor` (u32, the highest version the account was ever given) after `saveCount`. Both tables were never published, so their shape changed freely; no other table changes (docs/loadout/architecture.md).
 
 Phase S14.3s execution, S14.3s-limit (DECISIONS.md A194 item 6): new PRIVATE table `user_loadout_rate` (`userId` PK, `windowStart`, `saveCount`, audit columns), the fixed 60 s window of a member's loadout saves (at most 6), off the membership allowance of `user_rate_state` (unchanged); deleted with the user and cleared by `server_nuke_test_data`. Additive: no existing table changes shape (docs/loadout/architecture.md).
@@ -47,7 +49,7 @@ Phase S7b execution (DECISIONS.md A60): `match_result_game` gains `blueConfirmed
 | red | match_result_record (PRIVATE), match_result_game (PRIVATE), match_result_participant (PRIVATE), match_result_group_score (PRIVATE, new S3 A21), match_result_adjustment (PRIVATE, new S3 A21) |
 | grey | match_session_history (PRIVATE), match_session_step_history (PRIVATE), match_participant_history (PRIVATE), match_result_game_history (PRIVATE) |
 | pink | mmr_rating (PRIVATE A40), mmr_history (PRIVATE), leaderboard (top 20 per category, A45), player_stat (PRIVATE), player_character_stat (PRIVATE), global_character_stat, player_relationship (PRIVATE), account_rating_config |
-| yellow | achievement, user_achievement, achievement_criteria, calendar_event (PRIVATE), calendar_event_invite (PRIVATE), availability_slot (PRIVATE), saved_calendar (PRIVATE) |
+| yellow | achievement, user_achievement (PRIVATE since S14.5v, A233 item 21), achievement_criteria, calendar_event (PRIVATE), calendar_event_invite (PRIVATE), availability_slot (PRIVATE), saved_calendar (PRIVATE) |
 | brown | abuse_config (PRIVATE, new S3 §B.5), user_rate_state (PRIVATE, new S3 §B.5), admin_alert (public, counts only, new S3 A42), partner_server (public, no audit columns, new S14.4p) |
 
 ```mermaid

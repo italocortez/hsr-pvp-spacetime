@@ -61,6 +61,16 @@
     --chart-value-w: 4.75rem;
     --chart-value-w-narrow: 2.5rem;
     --chart-name-w-narrow: 5rem;
+
+    /* S14.5w: the card measures its own content box, which is the chart's width (the card sits in a grid track). */
+    container: matchups / inline-size;
+}
+
+/* Where the bars drop the game count (BarList's 420px of chart width), the subtitle stops saying they carry it. */
+@container matchups (max-width: 420px) {
+    .matchupGames {
+        display: none;
+    }
 }
 
 @container stats (max-width: 720px) {

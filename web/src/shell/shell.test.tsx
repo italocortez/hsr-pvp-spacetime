@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AuthSnapshot, setAuthSnapshot } from '@/auth/authStore';
 import { loadSignInPage } from '@/pages/sign-in/signInPanel';
+import { setMyLobbies } from '@/stdb/myLobbies';
 import { AUTH, renderWithRouter } from '@/test/renderWithRouter';
 import { accountActions, initialOf } from './AccountArea';
 import { NAV_ITEMS } from './NavBar';
@@ -586,6 +587,71 @@ describe('guest account menu', () => {
 
     it('a member’s Sign out does not ask', async () => {
         const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        const user = userEvent.setup();
+        renderWithRouter('/costs', MEMBER);
+        await headline();
+        await user.click(screen.getByRole('button', { name: 'Trailblazer' }));
+        await user.click(item('Sign out'));
+        expect(signOut).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+});
+
+/*
+ * T-S14.5w (A233 item 1): a guest in a lobby cannot sign out until they leave it. The lobby is Layer 0's
+ * `view_my_lobbies` (the SDK-free store), picked as everywhere (`currentLobbyOf`): not finished, not left.
+ */
+describe('guest account menu in a lobby', () => {
+    const lobby = (stage: string, isAway = false) =>
+        ({ id: 9, joinCode: 'K7QX2', name: 'Scrim', stage: { tag: stage }, isAway }) as Parameters<
+            typeof setMyLobbies
+        >[0][number];
+    const item = (name: string) => screen.getByRole('menuitem', { name });
+
+    afterEach(() => {
+        setMyLobbies([], false);
+    });
+
+    it('the warning says to leave the lobby first, offers Go to lobby and Link Discord, and no Sign out', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        setMyLobbies([lobby('Waiting')], true);
+        const user = userEvent.setup();
+        const r = renderWithRouter('/costs', GUEST);
+        await headline();
+        await user.click(screen.getByRole('button', { name: 'Guest 0001 Guest' }));
+        await user.click(item('Sign out'));
+        const dialog = await screen.findByRole('dialog', { name: 'Leave the lobby to sign out' });
+        expect(
+            within(dialog).getByText(
+                'You are in lobby K7QX2. A guest can sign out only after leaving the lobby. Signing out also ends this guest account for good: link Discord to keep it.',
+            ),
+        ).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: 'Link Discord' })).toHaveFocus();
+        expect(within(dialog).queryByRole('button', { name: 'Sign out' })).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Go to lobby' }));
+        await waitFor(() => expect(r.router.state.location.pathname).toBe('/lobby/9'));
+        expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it('a finished lobby, or one the guest left, does not hold the sign-out', async () => {
+        for (const row of [lobby('AwaitingResult'), lobby('Drafting', true)]) {
+            setMyLobbies([row], true);
+            const user = userEvent.setup();
+            const r = renderWithRouter('/costs', GUEST);
+            await headline();
+            await user.click(screen.getByRole('button', { name: 'Guest 0001 Guest' }));
+            await user.click(item('Sign out'));
+            const dialog = await screen.findByRole('dialog', {
+                name: 'Sign out of this guest account?',
+            });
+            expect(within(dialog).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+            r.unmount();
+        }
+    });
+
+    it('a member in a lobby signs out at once, as before', async () => {
+        const signOut = vi.spyOn(accountActions, 'signOut').mockImplementation(() => {});
+        setMyLobbies([lobby('Drafting')], true);
         const user = userEvent.setup();
         renderWithRouter('/costs', MEMBER);
         await headline();

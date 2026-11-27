@@ -50,6 +50,32 @@ describe('GameAccountChip', () => {
         expect(onB).toHaveBeenCalledTimes(1);
     });
 
+    // T-S14.5w (A233 item 6): a locked account's chip says so in its name; the padlock is decoration.
+    it('locked: "Locked" in the radio’s name, the chip still a choice', async () => {
+        const user = userEvent.setup();
+        const onSelect = vi.fn();
+        render(
+            <fieldset>
+                <legend>Accounts</legend>
+                <GameAccountChip
+                    group="g"
+                    label="Main"
+                    uid="700124588"
+                    region="Europe"
+                    rating={12}
+                    isActive
+                    locked
+                    checked={false}
+                    onSelect={onSelect}
+                />
+            </fieldset>,
+        );
+        const main = screen.getByRole('radio', { name: /Main Locked/ });
+        expect(main.closest('label')).toHaveAttribute('data-locked');
+        await user.click(screen.getByText('Main'));
+        expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
     it('GameAccountAddChip: a dialog button; disabled keeps focus and its reason and does nothing', async () => {
         const user = userEvent.setup();
         const onClick = vi.fn();

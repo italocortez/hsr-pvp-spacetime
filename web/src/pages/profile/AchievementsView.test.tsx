@@ -16,7 +16,7 @@ import { MockTable, profileRow } from '@/test/mockConnection';
 import { signInConnection } from '@/test/mockSignIn';
 import { renderWithConnection } from '@/test/renderWithConnection';
 import { AchievementsPanel } from './AchievementsPanel';
-import { ALL_ACHIEVEMENTS_QUERY, userAchievementsQuery } from './achievementsModel';
+import { ALL_ACHIEVEMENTS_QUERY, MY_ACHIEVEMENTS_QUERY } from './achievementsModel';
 import { MY_STATS_QUERY } from './profileModel';
 
 /*
@@ -61,7 +61,7 @@ function setup(over: Partial<MyProfileRow> = {}, path = '/profile/achievements')
     const conn = signInConnection();
     const tables = {
         achievement: new MockTable<Achievement>(),
-        viewUserAchievements: new MockTable<UserAchievementViewRow>(),
+        viewMyAchievements: new MockTable<UserAchievementViewRow>(), // T-S14.5v (A233 item 21): was viewUserAchievements
         viewMyMmrRatings: new MockTable<MyMmrRatingRow>(),
     };
     Object.assign(conn.db, tables);
@@ -85,7 +85,7 @@ function setup(over: Partial<MyProfileRow> = {}, path = '/profile/achievements')
         achievement(2, 'MMR Elite', 'Epic'),
         achievement(3, 'Solar First', 'Legendary', { maxAwards: 1, isManualOnly: true }),
     );
-    tables.viewUserAchievements.seed(
+    tables.viewMyAchievements.seed(
         award(1, '2026-09-30T12:00:00Z'),
         award(3, '2026-03-14T12:00:00Z'),
     );
@@ -108,13 +108,13 @@ describe('/profile/achievements', () => {
         const user = userEvent.setup();
         const { conn, router } = setup();
         await loaded(conn);
-        expect(conn.liveQueries()).toContain(userAchievementsQuery(7));
+        expect(conn.liveQueries()).toContain(MY_ACHIEVEMENTS_QUERY);
         expect(conn.liveQueries()).not.toContain(MY_STATS_QUERY);
         expect(isReferenceSetRequested()).toBe(false);
         await user.click(screen.getByRole('link', { name: 'Back to profile' }));
         await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
         expect(conn.liveQueries()).not.toContain(ALL_ACHIEVEMENTS_QUERY);
-        expect(conn.liveQueries()).not.toContain(userAchievementsQuery(7));
+        expect(conn.liveQueries()).not.toContain(MY_ACHIEVEMENTS_QUERY);
     });
 
     it('lists earned titles first, the worn one marked, locked ones after; the filter narrows the list', async () => {
@@ -139,11 +139,14 @@ describe('/profile/achievements', () => {
         expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2);
     });
 
-    it('Equip calls set_displayed_achievement; the mark follows the profile row; focus stays on the button', async () => {
+    // T-S14.5w (A233 item 19): no Equip button; the earned card is a toggle named by the title, pressed when worn.
+    it('a press on an earned card calls set_displayed_achievement; the mark follows the profile row; focus stays on the card', async () => {
         const user = userEvent.setup();
         const { conn, profile, setDisplayedAchievement } = setup();
         await loaded(conn);
-        const button = within(rowOf('Veteran')).getByRole('button', { name: 'Equip Veteran' });
+        expect(screen.queryByRole('button', { name: /^(Equip|Unequip)/ })).toBeNull();
+        const button = within(rowOf('Veteran')).getByRole('button', { name: 'Veteran' });
+        expect(button).toHaveAttribute('aria-pressed', 'false');
         await user.click(button);
         expect(setDisplayedAchievement).toHaveBeenCalledWith({
             targetUserId: undefined,
@@ -154,17 +157,46 @@ describe('/profile/achievements', () => {
         await waitFor(() =>
             expect(within(rowOf('Veteran')).getByText('Equipped')).toBeInTheDocument(),
         );
-        expect(button).toHaveAccessibleName('Unequip Veteran');
+        expect(button).toHaveAttribute('aria-pressed', 'true');
         expect(button).toHaveFocus();
         expect(screen.getByText('“Veteran” is now your title.')).toBeInTheDocument();
         expect(within(rowOf('Solar First')).queryByText('Equipped')).toBeNull();
     });
 
-    it('Unequip clears the title (no id)', async () => {
+    // T-S14.5w (A233 item 19): the card is a real button for the keyboard; a locked card is no control.
+    it('an earned card answers Enter and Space and looks like a control; a locked card does not', async () => {
         const user = userEvent.setup();
         const { conn, setDisplayedAchievement } = setup();
         await loaded(conn);
-        await user.click(screen.getByRole('button', { name: 'Unequip Solar First' }));
+        expect(rowOf('Veteran')).toHaveAttribute('data-interactive');
+        expect(rowOf('Solar First')).toHaveAttribute('data-pressed');
+        expect(rowOf('MMR Elite')).not.toHaveAttribute('data-interactive');
+        expect(within(rowOf('MMR Elite')).queryByRole('button', { name: 'MMR Elite' })).toBeNull();
+        screen.getByRole('button', { name: 'Veteran' }).focus();
+        await user.keyboard('{Enter}');
+        expect(setDisplayedAchievement).toHaveBeenLastCalledWith({
+            targetUserId: undefined,
+            achievementId: 1,
+        });
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: 'Veteran' })).not.toHaveAttribute(
+                'aria-disabled',
+            ),
+        );
+        screen.getByRole('button', { name: 'Solar First' }).focus();
+        await user.keyboard(' ');
+        expect(setDisplayedAchievement).toHaveBeenLastCalledWith({
+            targetUserId: undefined,
+            achievementId: undefined,
+        });
+    });
+
+    it('a press on the worn card takes the title off (no id)', async () => {
+        const user = userEvent.setup();
+        const { conn, setDisplayedAchievement } = setup();
+        await loaded(conn);
+        const worn = screen.getByRole('button', { name: 'Solar First', pressed: true });
+        await user.click(worn);
         expect(setDisplayedAchievement).toHaveBeenCalledWith({
             targetUserId: undefined,
             achievementId: undefined,
@@ -183,20 +215,26 @@ describe('/profile/achievements', () => {
                 }),
         );
         await loaded(conn);
-        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
-        expect(screen.getByRole('button', { name: 'Equipping… Veteran' })).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Unequip Solar First' }));
+        // T-S14.5w (A233 item 19): the cards are the controls; the pressed one's mark says what is on its way.
+        await user.click(screen.getByRole('button', { name: 'Veteran' }));
+        expect(within(rowOf('Veteran')).getByText('Equipping…')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Veteran' })).toHaveAttribute(
+            'aria-disabled',
+            'true',
+        );
+        await user.click(screen.getByRole('button', { name: 'Solar First' }));
         expect(setDisplayedAchievement).toHaveBeenCalledTimes(1);
         await act(async () => refuse(new SenderError('User has not earned this achievement.')));
         expect(
             await screen.findByText('User has not earned this achievement.'),
         ).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Equip Veteran' })).not.toHaveAttribute(
+        expect(screen.getByRole('button', { name: 'Veteran' })).not.toHaveAttribute(
             'aria-disabled',
             'true',
         );
     });
 
+    // T-S14.5w (A233 item 19): a guest's cards are not controls at all (no toggle).
     it('a guest sees what they earned, no Equip buttons, and a Link Discord note', async () => {
         const { conn } = setup({
             isGuest: true,
@@ -211,12 +249,21 @@ describe('/profile/achievements', () => {
             'dialog',
         );
         expect(screen.queryByRole('button', { name: /^Equip/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Veteran' })).toBeNull();
+        // No card is a toggle (the filter's buttons above the list are pressed buttons too).
+        const list = rowOf('Veteran').closest('ul') as HTMLElement;
+        expect(
+            within(list)
+                .queryAllByRole('button')
+                .filter((b) => b.hasAttribute('aria-pressed')),
+        ).toHaveLength(0);
+        expect(rowOf('Veteran')).not.toHaveAttribute('data-interactive');
         expect(within(rowOf('Veteran')).getByText('Earned Sep 30, 2026')).toBeInTheDocument();
     });
 
     it('nothing earned: the invitation', async () => {
         const { conn, tables } = setup({ displayedAchievementId: undefined });
-        tables.viewUserAchievements.rows = [];
+        tables.viewMyAchievements.rows = [];
         await loaded(conn);
         expect(screen.getByText('No titles earned yet')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Earned (0)' })).toBeInTheDocument();
@@ -232,7 +279,8 @@ describe('/profile/achievements', () => {
         expect(region).not.toBeNull();
         expect(region).toHaveAttribute('role', 'status');
         expect(region).toBeEmptyDOMElement();
-        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
+        // T-S14.5w (A233 item 19): the card's own control, named by the title.
+        await user.click(screen.getByRole('button', { name: 'Veteran' }));
         await waitFor(() => expect(region).toHaveTextContent('“Veteran” is now your title.'));
         expect(document.querySelector('[data-achievements-status]')).toBe(region);
     });
@@ -249,7 +297,8 @@ describe('/profile/achievements', () => {
             throw new SenderError(text);
         });
         await loaded(conn);
-        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
+        // T-S14.5w (A233 item 19): the card's own control, named by the title.
+        await user.click(screen.getByRole('button', { name: 'Veteran' }));
         const region = document.querySelector('[data-achievements-status]') as HTMLElement;
         await waitFor(() => expect(region).toHaveTextContent(text));
     });
@@ -259,7 +308,8 @@ describe('/profile/achievements', () => {
         const { conn, setDisplayedAchievement } = setup();
         await loaded(conn);
         act(() => setConnectionStatus({ state: 'reconnecting', reason: 'socket closed' }));
-        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
+        // T-S14.5w (A233 item 19): the card's own control, named by the title.
+        await user.click(screen.getByRole('button', { name: 'Veteran' }));
         expect(setDisplayedAchievement).not.toHaveBeenCalled();
         const region = document.querySelector('[data-achievements-status]') as HTMLElement;
         await waitFor(() =>
@@ -272,7 +322,8 @@ describe('/profile/achievements', () => {
         const { conn, setDisplayedAchievement } = setup();
         setDisplayedAchievement.mockImplementation(() => new Promise<void>(() => {}));
         await loaded(conn);
-        const button = screen.getByRole('button', { name: 'Equip Veteran' });
+        // T-S14.5w (A233 item 19): the card's own control, named by the title.
+        const button = screen.getByRole('button', { name: 'Veteran' });
         act(() => {
             fireEvent.click(button);
             fireEvent.click(button);
@@ -285,7 +336,7 @@ describe('/profile/achievements', () => {
         await waitFor(() => expect(conn.liveQueries()).toContain(ALL_ACHIEVEMENTS_QUERY));
         act(() => {
             conn.live()
-                .find((s) => s.query === userAchievementsQuery(7))
+                .find((s) => s.query === MY_ACHIEVEMENTS_QUERY)
                 ?.fail('no such view');
         });
         expect(
@@ -322,19 +373,21 @@ describe('AchievementsPanel: the time limit on an answer', () => {
                 answerWaitMs={20}
             />,
         );
-        await user.click(screen.getByRole('button', { name: 'Equip Veteran' }));
-        expect(screen.getByRole('button', { name: 'Equipping… Veteran' })).toHaveAttribute(
+        // T-S14.5w (A233 item 19): the card's own control; "Equipping…" is its mark while the call is on its way.
+        await user.click(screen.getByRole('button', { name: 'Veteran' }));
+        expect(screen.getByRole('button', { name: 'Veteran' })).toHaveAttribute(
             'aria-disabled',
             'true',
         );
+        expect(screen.getByText('Equipping…')).toBeInTheDocument();
         expect(
             await screen.findByText(
                 'No answer from the server. The result is unknown: reload and check.',
             ),
         ).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Equip Veteran' })).toHaveAttribute(
+        expect(screen.getByRole('button', { name: 'Veteran' })).not.toHaveAttribute(
             'aria-disabled',
-            'false',
+            'true',
         );
     });
 });

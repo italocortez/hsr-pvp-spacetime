@@ -1,0 +1,99 @@
+/*
+ * The lock reason (S14.5w): a padlock in a column of its own, the title line (semibold, the warning or the quiet
+ * colour) with its link, the detail under it. Warning: the roster notice's amber edge and tint; quiet: no box.
+ * A link inside takes the theme's link look (`a`), so the caller passes a plain router link.
+ */
+
+.note {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 9px;
+    row-gap: 2px;
+    align-items: start;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 10px 13px;
+    border: 1px solid rgba(224, 160, 64, 0.4);
+    border-radius: 10px;
+    background: rgba(224, 160, 64, 0.08);
+    color: var(--text-body);
+    font-size: 13px;
+    line-height: 1.5;
+
+    &[data-tone="quiet"] {
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 12.5px;
+    }
+}
+
+.icon {
+    grid-row: 1 / span 2;
+    inline-size: 15px;
+    block-size: 15px;
+    margin-block-start: 3px;
+    color: var(--color-warning);
+
+    [data-tone="quiet"] > & {
+        inline-size: 13px;
+        block-size: 13px;
+        color: var(--text-muted);
+    }
+}
+
+.title {
+    grid-column: 2;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.what {
+    color: var(--text-heading);
+    font-weight: 600;
+
+    [data-tone="quiet"] & {
+        color: var(--text-body);
+        font-weight: 500;
+    }
+}
+
+.action {
+    white-space: nowrap;
+
+    & a {
+        color: var(--color-iris-hover);
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+
+        &:hover {
+            color: var(--color-snow);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-iris);
+            outline-offset: 2px;
+            border-radius: 2px;
+        }
+    }
+}
+
+.detail {
+    grid-column: 2;
+    margin: 0;
+    color: var(--text-body);
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+
+    [data-tone="quiet"] & {
+        color: var(--text-muted);
+    }
+}
+
+@media (forced-colors: active) {
+    .note {
+        border-color: CanvasText;
+    }
+}

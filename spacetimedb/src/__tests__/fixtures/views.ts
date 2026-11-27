@@ -118,7 +118,8 @@ export const COLS = {
     identity: ['identity', 'userId'] as const,
     profile: ['id', 'username', 'displayName', 'avatarCharacterName', 'displayedAchievementId', 'hasDiscordLinked',
         'isGuest', 'role', 'loginMethod', 'providerId', 'providerUsername'] as const,
-    byUsername: ['userId', 'username', 'displayName', 'avatarCharacterName', 'displayedAchievementId'] as const,
+    // T-S14.5v (A233 item 22): byUsername removed with view_user_by_username. userAchievement: view_my_achievements and
+    // view_admin_user_achievements (A233 item 21)
     userAchievement: ['achievementId', 'awardedAt'] as const,
     playerStat: ['gameMode', 'draftMode', 'matchType', 'teamSize', 'seasonId', 'matchesPlayed', 'wins', 'losses',
         'matchesSpectated'] as const,

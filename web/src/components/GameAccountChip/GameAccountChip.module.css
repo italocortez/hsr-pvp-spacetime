@@ -66,6 +66,18 @@
     white-space: nowrap;
 }
 
+/* S14.5w: a locked account's padlock, after the name (the warning colour, as the lock note). */
+.lock {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--color-warning);
+}
+
+.lockIcon {
+    inline-size: 13px;
+    block-size: 13px;
+}
+
 .activeTag {
     flex-shrink: 0;
     padding: 2px 7px;

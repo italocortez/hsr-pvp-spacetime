@@ -29,6 +29,15 @@ const STATE = 'S'.repeat(42) + 'A';
 const sealed = (overrides: Partial<{ state: string; linkCode: string; createdAt: number }> = {}) =>
     seal({ state: STATE, linkCode: LINK_CODE, createdAt: NOW - 60_000, ...overrides }, AUTH_SECRET);
 const cookieHeader = (value = sealed()) => `other=1; ${STATE_COOKIE}=${value}`;
+/**
+ * T-S14.5v (A233 item 24): `value` with the character in its middle replaced by a different base64url character ('A',
+ * or 'B' when it already is 'A'). The middle lies inside the body, never in the `v1.` prefix or on the last character
+ * (the only one that may carry unused bits), so its six bits always change the decoded bytes, whatever the random IV.
+ */
+const tampered = (value: string) => {
+    const i = Math.floor(value.length / 2);
+    return value.slice(0, i) + (value[i] === 'A' ? 'B' : 'A') + value.slice(i + 1);
+};
 const OK_QUERY = `?code=discord-code-SECRET&state=${STATE}`;
 const STDB_URL =
     'https://maincloud.spacetimedb.com/v1/database/hsr-spacetimedb-test1/call/linker_present_code';
@@ -71,7 +80,7 @@ describe('callback: failures before any outbound call', () => {
         ['no cookie', OK_QUERY, undefined, false],
         ['an empty cookie', OK_QUERY, `${STATE_COOKIE}=`, true],
         ['a malformed cookie', OK_QUERY, cookieHeader('garbage'), true],
-        ['a tampered cookie', OK_QUERY, cookieHeader(`${sealed().slice(0, -2)}AA`), true],
+        ['a tampered cookie', OK_QUERY, cookieHeader(tampered(sealed())), true],
         [
             'a cookie sealed with another key',
             OK_QUERY,

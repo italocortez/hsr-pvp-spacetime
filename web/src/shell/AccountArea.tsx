@@ -1,4 +1,4 @@
-import { Link, useRouterState } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
     type ComponentType,
     type KeyboardEvent,
@@ -21,6 +21,7 @@ import {
     preloadSignInDialogWhenIdle,
 } from '@/pages/sign-in/signInDialogState';
 import { useAvatarCharacter } from '@/stdb/avatarCharacter';
+import { currentLobbyOf, useMyLobbies } from '@/stdb/myLobbies';
 import styles from './AccountArea.module.css';
 
 export { initialOf } from '@/components/AvatarImage/AvatarImage';
@@ -72,6 +73,12 @@ function openDialogInstead(event: MouseEvent<HTMLAnchorElement>): void {
  * `.accountChip`: the avatar character's picture over the initial, A231 item 9) opening a menu
  * with Profile and Sign out; a guest's chip carries a "Guest" mark and its menu adds Link Discord,
  * and a guest's Sign out asks first (`GuestSignOutDialog`).
+ *
+ * S14.5w (A233 items 1 and 3): in the phone form (at and below the bar's menu switch point,
+ * `--nav-menu`) the chip is the avatar picture alone, the name and the "Guest" mark kept as the
+ * button's name only (CSS); the menu is unchanged. A guest in a lobby (Layer 0's `view_my_lobbies`,
+ * `currentLobbyOf`, the roster's pick) cannot sign out: the warning says to leave the lobby first,
+ * with "Go to lobby" and "Link Discord" and no "Sign out". A member's Sign out is unchanged.
  */
 export function AccountArea({ auth }: { auth: AuthSnapshot }) {
     const href = useRouterState({ select: (s) => s.location.href });
@@ -124,6 +131,10 @@ export function AccountArea({ auth }: { auth: AuthSnapshot }) {
  */
 function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
     const avatar = useAvatarCharacter();
+    const navigate = useNavigate();
+    // A233 item 1: the lobby a guest is in now holds their sign-out (members are not asked).
+    const lobbyRow = currentLobbyOf(useMyLobbies());
+    const guestLobby = isGuest ? lobbyRow : undefined;
     const [open, setOpen] = useState(false);
     const [Warning, setWarning] = useState<GuestDialogType | null>(() => guestDialog ?? null);
     const [warnOpen, setWarnOpen] = useState(false);
@@ -203,7 +214,14 @@ function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
                 setWarnOpen(true);
             },
             () => {
-                // The dialog's chunk did not load: the browser's own confirmation, so the warning is never skipped.
+                // The dialog's chunk did not load: the browser's own confirmation, so the warning is never skipped;
+                // in a lobby only the browser's notice (no sign-out to confirm).
+                if (guestLobby) {
+                    window.alert(
+                        `${GUEST_SIGN_OUT_TEXT.inLobbyTitle}\n\n${GUEST_SIGN_OUT_TEXT.inLobbyBody(guestLobby.joinCode)}`,
+                    );
+                    return;
+                }
                 if (window.confirm(`${GUEST_SIGN_OUT_TEXT.title}\n\n${GUEST_SIGN_OUT_TEXT.body}`))
                     accountActions.signOut();
             },
@@ -333,12 +351,23 @@ function AccountMenu({ name, isGuest }: { name: string; isGuest: boolean }) {
                     open={warnOpen}
                     onCancel={() => setWarnOpen(false)}
                     returnFocus={triggerRef}
+                    lobby={guestLobby ? { code: guestLobby.joinCode } : undefined}
+                    onGoToLobby={() => {
+                        setWarnOpen(false);
+                        if (!guestLobby) return;
+                        void navigate({
+                            to: '/lobby/$lobbyId',
+                            params: { lobbyId: String(guestLobby.id) },
+                        });
+                    }}
                     onLinkDiscord={() => {
                         setWarnOpen(false);
                         openSignInDialog(triggerRef.current);
                     }}
                     onSignOut={() => {
                         setWarnOpen(false);
+                        // Never while in a lobby (the dialog does not offer it then; the rows may have changed).
+                        if (guestLobby) return;
                         accountActions.signOut();
                     }}
                 />

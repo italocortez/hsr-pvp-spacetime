@@ -81,7 +81,9 @@ export const STATS_TEXT = {
 
     // Matchups (A231 item 20: every character faced, with the number of games)
     matchupTitle: 'Best & worst matchups',
-    matchupSub: 'Your win rate vs faced characters, centered on 50% · games labeled',
+    matchupSub: 'Your win rate vs faced characters, centered on 50%',
+    /** S14.5w: dropped where the chart drops the game count (under 420px of chart width; the tooltip keeps it). */
+    matchupSubGames: ' · games labeled',
     matchupLabel: 'Win rate against faced characters, best first',
     matchupSelect: 'Matchups to show',
     /** Written after the rate ("68% · 40"); dropped on a narrow chart (the tooltip keeps it). */

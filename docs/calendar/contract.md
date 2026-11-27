@@ -578,6 +578,7 @@ The calendar tables are private (A37 calendar contexts; supersedes the Phase 08 
 ### S9b-C4 Finding a player
 **When** Dave enters Erin's exact username in "Add calendar" or "Invite players"
 **Then** `view_user_by_username('<username>')` returns Erin's id, name and avatar; a prefix or an unknown name returns nothing.
+_Superseded in Phase S14.5v execution (DECISIONS.md A233 item 22): `view_user_by_username` is removed; the search gets its own signed-in lookup with the calendar page (S14.8), whose scenario is written then._
 
 ## Phase History
 
@@ -649,6 +650,7 @@ The calendar tables are private (A37 calendar contexts; supersedes the Phase 08 
 | The organizer cannot be among their own invitees ("You cannot invite yourself to your own event."; for an Admin or staff edit "The organizer cannot be invited to their own event."); the SYSTEM user cannot be invited or saved ("The SYSTEM user cannot be invited to calendar events.", "The SYSTEM user's calendar cannot be saved."). A title needs at least one visible character ("Event title must not be empty.") | Phase S10ad execution (DECISIONS.md A160(7)) | 2026-11-11 |
 | Accepted as is: a team member or stand-in keeps seeing their match event after leaving its invite; guests are invited automatically to match events and cannot answer; a time change resets answers also when only the end moves; received invites have no cap per user; the week of the cap is UTC | Phase S10ad execution (DECISIONS.md A160(2)(4)(8), A161(4)) | 2026-11-11 |
 | For a tournament match event, the event's organizer reads the attendee list and may edit the event only while holding the bracket permission ("Forbidden: Only an Admin or tournament staff with the bracket permission can <action>."); an Admin reads every attendee list. Match events of a user who loses the bracket permission go to the tournament organizer | Phase S11a execution (DECISIONS.md A162, A163(2)) | 2026-11-12 |
+| S9b-C4 superseded: `view_user_by_username` is removed; the exact-match search waits for its own signed-in lookup (calendar page). User decision: A233 item 22 | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |
 
 ---
 

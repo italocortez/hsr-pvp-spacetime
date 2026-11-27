@@ -9,6 +9,7 @@ import { hasLivePresence } from '@module/helpers/identity/presenceHelpers';
 import { findLobbyResult } from '@module/helpers/results/scoringHelpers';
 import { performUserDeletion } from '@module/helpers/identity/userDeletionHelper';
 import { ensureAdmin, isRoleAtLeast } from '@module/helpers/identity/ensurePermissions';
+import { ensureNotAdminDeletion } from '@module/helpers/identity/adminProtection';
 import { handOverMatchEventsOfFormerStaff } from '@module/helpers/calendar/calendarCascade';
 import { checkDisplayName, checkNewUsername } from '@module/helpers/identity/usernames';
 import { usernameTakenText } from '@shared/identity';
@@ -257,6 +258,8 @@ export const admin_delete_row = spacetimedb.reducer(
 
                 // Identity audit #9: the server identities' admin rights come from the SYSTEM user.
                 if (user.username === 'SYSTEM') throw new SenderError('The SYSTEM user cannot be deleted.');
+                // S14.5v (A233 item 26): deleting an Admin is server only (server_delete_user, manage-user delete).
+                ensureNotAdminDeletion(user);
 
                 // Already pending deletion
                 if (user.deletedAt) throw new SenderError(`User #${id} is already pending deletion.`);
@@ -328,6 +331,9 @@ export const admin_delete_row = spacetimedb.reducer(
                 // A guest with no identity left can never log in again (guest_<hex> is taken) and no GC sees it.
                 const owner = ctx.db.User.id.find(row.userId);
                 if (owner?.isGuest && [...ctx.db.UserIdentity.user_id.filter(row.userId)].length === 0) {
+                    // S14.5v (A233 item 26): this deletes the user, so an Admin (a guest only the server can make one) is
+                    // refused here too; the whole call rolls back.
+                    ensureNotAdminDeletion(owner);
                     // S10s fix pass (A124): sent by a server identity (the SYSTEM user) = a server deletion.
                     performUserDeletion(ctx, row.userId, admin.id, { serverDeletion: admin.username === 'SYSTEM' });
                 } else if (!hasLivePresence(ctx, row.userId)) {
@@ -830,6 +836,9 @@ export const admin_bulk_upsert = spacetimedb.reducer(
 /** A216: the refusal of admin_update_user for a role change of another Admin. */
 export const ADMIN_ROLE_SERVER_ONLY_TEXT = "Only the server can change an Admin's role.";
 
+/** S14.5v (A233 item 25): the refusal of admin_update_user for a promotion to Admin (server_set_role only). */
+export const ADMIN_PROMOTION_SERVER_ONLY_TEXT = 'Only the server can make a user an Admin.';
+
 export const admin_update_user = spacetimedb.reducer(
     { userId: t.u32(), displayName: t.string(), username: t.string(), roleTag: t.string() },
     (ctx, { userId, displayName, username, roleTag }) => {
@@ -856,6 +865,11 @@ export const admin_update_user = spacetimedb.reducer(
         // other fields, and an Admin's own role, stay editable here.
         if (user.id !== admin.id && isRoleAtLeast(user.role, 'Admin') && roleTag !== user.role.tag) {
             throw new SenderError(ADMIN_ROLE_SERVER_ONLY_TEXT);
+        }
+        // S14.5v (A233 item 25): nobody becomes an Admin from the app; server_set_role (manage-user set-role) does it.
+        // Moderator and the lower roles stay settable for non-Admins; an Admin's own row may keep 'Admin'.
+        if (roleTag === 'Admin' && !isRoleAtLeast(user.role, 'Admin')) {
+            throw new SenderError(ADMIN_PROMOTION_SERVER_ONLY_TEXT);
         }
 
         // Check username uniqueness if changed

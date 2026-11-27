@@ -11,9 +11,11 @@ export const userAchievementColumns = {
     lastModifiedDate: t.timestamp(),
 };
 
+// S14.5v (A233 item 21): private. A player reads their own titles through view_my_achievements, staff a user's through
+// view_admin_user_achievements; others see only the worn title (User.displayedAchievementId, carried by the views).
 export const UserAchievement = table({
     name: 'user_achievement',
-    public: true,
+    public: false,
     indexes: [
         { accessor: 'by_user', algorithm: 'btree', columns: ['userId'] },
         { accessor: 'by_achievement', algorithm: 'btree', columns: ['achievementId'] },

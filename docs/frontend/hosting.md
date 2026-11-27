@@ -135,6 +135,14 @@ The server identities (the Owner and the delegate token of the scripts) are not 
 
 **Module before web (SUS2):** publish the module that has `view_my_suspension` (`stdb:publish:prod`) before deploying a web build that subscribes it; Layer 0 treats a failing view as a connection failure, so the other order shows every visitor the offline splash, and Retry repeats it ([suspension architecture](../suspension/architecture.md#release)).
 
+**S14.5v (A233 items 21, 22) is a breaking publish:** `user_achievement` turns private and two live views go
+(`view_user_achievements(userId)`, `view_user_by_username(username)`), so connected clients are disconnected once: on
+prod it goes in the window above. The web build that subscribes `view_my_achievements` must deploy together with it,
+inside the window: a build from before S14.5v asks for the removed view on `/profile/achievements` (that view shows
+"Achievements could not be loaded"; nothing else uses it), and a build from after it fails the same way against a
+module without the new view. List of what changes shape: [views architecture](../views/architecture.md) "Phase S14.5v
+execution".
+
 ### Staff bypass
 
 `?maintenance=skip` on any URL sets a `sessionStorage` flag (`hsr-pvp:maintenance-skip`) and the tab then ignores the status file. The module stays the authority: during maintenance it still lets only Admins connect (B-8), so anyone else who uses the parameter gets the refused socket and the offline splash. There is no link to it in the UI. Orchestrator's choice, for the user to rule on.

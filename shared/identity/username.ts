@@ -92,8 +92,8 @@ export function isReservedUsername(name: string): boolean {
 /**
  * The refusal text for a new username, or null when the rule accepts it. Checks in this order: empty, too long, too
  * short, characters, two periods in a row, reserved. Whether the name is taken is not part of the rule (the module
- * reads the unique `User.username` index; the web reads `view_user_by_username(name)`, to be replaced by
- * `view_username_taken(name)`, A231 item 5).
+ * reads the unique `User.username` index; the web reads `view_username_taken(name)`, A231 item 5;
+ * `view_user_by_username` was removed in S14.5v, A233 item 22).
  */
 export function usernameRuleError(raw: string): string | null {
     const name = normalizeUsername(raw);

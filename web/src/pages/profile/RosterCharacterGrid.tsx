@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CharacterFilterBar } from '@/components/CharacterFilterBar/CharacterFilterBar';
 import { Dialog } from '@/components/Dialog/Dialog';
+import { LockNote } from '@/components/LockNote/LockNote';
 import { OwnedCharacterCard } from '@/components/OwnedCharacterCard/OwnedCharacterCard';
 import { SaveStateLine } from '@/components/SaveStateLine/SaveStateLine';
 import { MagnifierIcon } from '@/components/SearchField/SearchField';
 import { SectionLabel } from '@/components/SectionLabel/SectionLabel';
 import { SegmentedControl } from '@/components/SegmentedControl/SegmentedControl';
+import type { LobbyLock } from '@/lib/accountLocks';
 import type { CharacterFilterGroup, CharacterFilterSelection } from '@/lib/characterFilters';
 import type { GameAccount } from '@/lib/gameAccounts';
 import type { RosterSaveStatus, Want } from '@/lib/rosterEdits';
 import { activeFilterCount } from '@/lib/rosterModel';
-// Look B only (the ring): a cross-page import, to be resolved with the user's pick of L4 (moved to `components/` if
-// B wins, removed with the look if A wins).
-import { accountView, SaveIndicator } from '@/pages/teambuilder/AutosaveRing';
 import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './RosterCharacterGrid.module.css';
 import {
@@ -24,7 +23,6 @@ import {
     toggleWant,
 } from './rosterGridModel';
 import { ROSTER_TEXT as TEXT } from './rosterText';
-import type { RosterVariants } from './rosterVariants';
 
 /*
  * The roster view's character grid (S14.5b3; design/mockups/profile.html `.rosterFilters`, `.rosterGrid`,
@@ -34,9 +32,13 @@ import type { RosterVariants } from './rosterVariants';
  * - The shared `CharacterFilterBar` with rarity, and the All / Owned / Not owned switch in its `extra` slot (A231
  *   item 16); the owned and shown counts; the empty-result state with Clear filters. Filters stay when another account
  *   is shown.
- * - One card per character (shared `OwnedCharacterCard`, look A row or B tile; its shared `EidolonStepper`). A click
- *   on Add / Owned changes ownership; a character added back gets the level the account still holds (an unsent
- *   removal undone), else E0 (review M4, `restoreLevelOf`).
+ * - One card per character (shared `OwnedCharacterCard`, the mockup's row card, A233 item 10; its shared
+ *   `EidolonStepper`). A click on Add / Owned changes ownership; a character added back gets the level the account
+ *   still holds (an unsent removal undone), else E0 (review M4, `restoreLevelOf`).
+ * - `lock` (S14.5w, A233 item 6): the shown account is in a lobby (`view_my_locked_accounts`). The shared `LockNote`
+ *   sits in the sticky head, and every card's button and stepper and both group actions are shown but not offered,
+ *   described by it; the filters still work. Without `lock` nothing is disabled ahead of time and the module's
+ *   refusal rolls back on the save line, as before.
  * - Fix pass S2: with "Owned" or "Not owned" selected, a card the person toggled stays in the list (marked "Added" or
  *   "Removed") until the switch, the search, a filter or the shown account changes, so the eidolon can be set after
  *   an Add, a click can be undone and focus stays on the card. The cards of "Add all shown" and "Remove all shown"
@@ -45,9 +47,9 @@ import type { RosterVariants } from './rosterVariants';
  * - "Add all shown" and "Remove all shown" act on what the filters show (A231 item 11); removal asks first in the
  *   shared `Dialog`, naming the count. Each is one edit, which the queue sends at once as one save. Pressed while
  *   there is nothing to do, a visible line says why (review low 7; the reason is also the button's description).
- * - The save state (look A the shared `SaveStateLine`, look B the team builder's ring) sits in the grid's head, which
- *   is sticky under the app bar while the cards scroll, so a refusal, its rollback or a pause shows wherever the
- *   person is in the list (fix pass S5).
+ * - The save state (the shared `SaveStateLine`, A233 item 11; the team builder's ring of look B was removed in S14.5w)
+ *   sits in the grid's head, which is sticky under the app bar while the cards scroll, so a refusal, its rollback or a
+ *   pause shows wherever the person is in the list (fix pass S5).
  * - Read-outs: one polite region for the group actions and the stepper ("Kafka E3"); the steppers' own values are not
  *   live, so a rollback or rows from another tab do not read out every changed card (review low 8).
  * - Performance: the cards are memoised and their callbacks stable, so a click renders one card; every card past the
@@ -76,13 +78,16 @@ export type RosterCharacterGridProps = {
     /** "Try again" after a server failure. */
     onRetrySave?: (accountId: number) => void;
     onRetry: () => void;
-    variants: Pick<RosterVariants, 'card' | 'save'>;
+    /** The shown account's lobby lock: nothing can be changed until it ends. */
+    lock?: LobbyLock;
 };
 
 export function RosterCharacterGrid(props: RosterCharacterGridProps) {
-    const { account, characters, dataState, status, variants } = props;
+    const { account, characters, dataState, status, lock } = props;
     const titleId = useId();
     const hintId = useId();
+    const lockId = useId();
+    const locked = lock !== undefined;
     const searchRef = useRef<HTMLInputElement>(null);
     const removeRef = useRef<HTMLButtonElement>(null);
     const [selected, setSelected] = useState<CharacterFilterSelection>(NO_FILTERS);
@@ -125,6 +130,7 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
     latest.current = { account, props, viewKey, displayNames };
     const onToggle = useCallback((name: string) => {
         const { account: a, props: p, viewKey: key } = latest.current;
+        if (p.lock) return;
         setKept((k) => ({
             key,
             names: new Set([...(k.key === key ? k.names : NO_NAMES), name]),
@@ -133,6 +139,7 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
     }, []);
     const onEidolon = useCallback((name: string, level: number) => {
         const { account: a, props: p, displayNames: names } = latest.current;
+        if (p.lock) return;
         p.onChange(a.id, name, level);
         setSaid(TEXT.eidolonSaid(names.get(name) ?? name, level));
     }, []);
@@ -173,6 +180,7 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
             names: new Set([...(k.key === viewKey ? k.names : NO_NAMES), ...names]),
         }));
     const addAll = () => {
+        if (locked) return;
         if (toAdd.length === 0) {
             setHint({ key: viewKey, text: TEXT.addAllNone });
             return;
@@ -184,7 +192,7 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
     };
     const removeAll = () => {
         setConfirmRemove(false);
-        if (toRemove.length === 0) return;
+        if (locked || toRemove.length === 0) return;
         keep(toRemove.map(([name]) => name));
         props.onChangeMany(account.id, toRemove);
         setSaid(TEXT.removedMany(toRemove.length, account.label));
@@ -195,21 +203,22 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
             ref={gridRef}
             className={styles.grid}
             aria-labelledby={titleId}
-            data-look={variants.card}
+            data-locked={locked || undefined}
         >
             <div ref={headRef} className={styles.head}>
                 <SectionLabel id={titleId} level={3}>
                     {TEXT.gridTitle}
                 </SectionLabel>
-                {variants.save === 'ring' ? (
-                    <RingStatus status={status} accountId={account.id} />
-                ) : (
-                    <SaveStateLine
-                        state={status}
-                        now={props.now}
-                        onRetry={
-                            props.onRetrySave ? () => props.onRetrySave?.(account.id) : undefined
-                        }
+                <SaveStateLine
+                    state={status}
+                    now={props.now}
+                    onRetry={props.onRetrySave ? () => props.onRetrySave?.(account.id) : undefined}
+                />
+                {lock && (
+                    <LockNote
+                        id={lockId}
+                        className={styles.lock}
+                        title={TEXT.lockGrid(lock.joinCode)}
                     />
                 )}
             </div>
@@ -277,9 +286,15 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
                             <button
                                 type="button"
                                 className={styles.groupButton}
-                                aria-disabled={toAdd.length === 0 || undefined}
-                                aria-describedby={toAdd.length === 0 ? `${hintId}-add` : undefined}
-                                title={toAdd.length === 0 ? TEXT.addAllNone : undefined}
+                                aria-disabled={locked || toAdd.length === 0 || undefined}
+                                aria-describedby={
+                                    locked
+                                        ? lockId
+                                        : toAdd.length === 0
+                                          ? `${hintId}-add`
+                                          : undefined
+                                }
+                                title={!locked && toAdd.length === 0 ? TEXT.addAllNone : undefined}
                                 onClick={addAll}
                             >
                                 {TEXT.addAllShown(toAdd.length)}
@@ -288,13 +303,22 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
                                 ref={removeRef}
                                 type="button"
                                 className={`${styles.groupButton} ${styles.groupRemove}`}
-                                aria-haspopup="dialog"
-                                aria-disabled={toRemove.length === 0 || undefined}
+                                aria-haspopup={locked ? undefined : 'dialog'}
+                                aria-disabled={locked || toRemove.length === 0 || undefined}
                                 aria-describedby={
-                                    toRemove.length === 0 ? `${hintId}-remove` : undefined
+                                    locked
+                                        ? lockId
+                                        : toRemove.length === 0
+                                          ? `${hintId}-remove`
+                                          : undefined
                                 }
-                                title={toRemove.length === 0 ? TEXT.removeAllNone : undefined}
+                                title={
+                                    !locked && toRemove.length === 0
+                                        ? TEXT.removeAllNone
+                                        : undefined
+                                }
                                 onClick={() => {
+                                    if (locked) return;
                                     if (toRemove.length > 0) {
                                         setHint(null);
                                         setConfirmRemove(true);
@@ -344,7 +368,8 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
                                             eidolon={ownership.get(c.name)}
                                             onToggle={onToggle}
                                             onEidolon={onEidolon}
-                                            look={variants.card}
+                                            locked={locked}
+                                            lockedBy={locked ? lockId : undefined}
                                             changeNote={
                                                 off
                                                     ? owned
@@ -403,37 +428,3 @@ export function RosterCharacterGrid(props: RosterCharacterGridProps) {
  * one on a phone sit under the account panel), so they may skip rendering until they scroll near.
  */
 const FIRST_SCREEN = 8;
-
-/** Look B of the save state (research L4): the team builder's ring, fed the roster's status. */
-function RingStatus({ status, accountId }: { status: RosterSaveStatus; accountId: number }) {
-    const id = useId();
-    const [saves, setSaves] = useState({ last: status.kind, n: 0 });
-    if (status.kind !== saves.last)
-        setSaves({ last: status.kind, n: saves.n + (status.kind === 'saved' ? 1 : 0) });
-    const view = accountView(
-        status.kind === 'waiting'
-            ? { kind: 'waiting', from: status.due - 5000, due: status.due }
-            : status.kind === 'saving'
-              ? { kind: 'saving' }
-              : status.kind === 'paused'
-                ? { kind: 'blocked', reason: 'too-fast', message: null }
-                : status.kind === 'offline'
-                  ? { kind: 'blocked', reason: 'offline', message: null }
-                  : status.kind === 'failed'
-                    ? { kind: 'blocked', reason: 'server-stopped', message: null }
-                    : status.kind === 'refused'
-                      ? { kind: 'blocked', reason: 'refused', message: status.message }
-                      : { kind: 'saved', everSaved: status.kind === 'saved' },
-        `${id}-reason`,
-    );
-    return (
-        <span className={styles.ring}>
-            <SaveIndicator
-                view={view}
-                wordsId={`${id}-words`}
-                loadoutId={String(accountId)}
-                saves={saves.n}
-            />
-        </span>
-    );
-}

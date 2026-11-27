@@ -8,9 +8,9 @@
 // mod_promote_to_host / mod_demote_from_host already refuse any target that is not User / TournamentHost. Everything
 // runs in the in-memory datastore; nothing reaches maincloud.
 import { describe, expect, it } from 'vitest';
-import { ADMIN_ROLE_SERVER_ONLY_TEXT } from '@module/reducers/admin/admin';
-import { M, newHarness, rejection, tx, type Actor, type Harness } from '../fixtures/harness';
-import { admin, moderator, verified } from '../fixtures/identity';
+import { ADMIN_PROMOTION_SERVER_ONLY_TEXT, ADMIN_ROLE_SERVER_ONLY_TEXT } from '@module/reducers/admin/admin';
+import { M, guest, newHarness, rejection, tx, type Actor, type Harness } from '../fixtures/harness';
+import { admin, host, moderator, verified } from '../fixtures/identity';
 
 const userOf = (test: Harness, a: Actor) => test.db.User.id.find(a.userId)!;
 const update = (userId: number, displayName: string, username: string, roleTag: string) =>
@@ -48,7 +48,9 @@ describe('A216: an Admin cannot change another Admin\'s role from the app', () =
         expect(userOf(test, boss).role.tag).toBe('Moderator');
     });
 
-    it('an Admin still promotes and demotes non-Admins, including promoting to Admin', () => {
+    // T-S14.5v (A233 item 25): promoting to Admin is server only, so this case no longer promotes to Admin from the app
+    // (it did before); the promotion goes through server_set_role, and the promoted Admin is protected as before.
+    it('an Admin still promotes and demotes non-Admins below Admin; a server-promoted Admin is protected', () => {
         const test = newHarness();
         const boss = admin(test, 'boss');
         const mod = moderator(test, 'mod');
@@ -56,8 +58,10 @@ describe('A216: an Admin cannot change another Admin\'s role from the app', () =
         const m = userOf(test, mod);
         const v = userOf(test, user);
         tx(test, boss, update(mod.userId, m.displayName, m.username, 'User'));
-        tx(test, boss, update(user.userId, v.displayName, v.username, 'Admin'));
+        tx(test, boss, update(user.userId, v.displayName, v.username, 'Moderator'));
         expect(userOf(test, mod).role.tag).toBe('User');
+        expect(userOf(test, user).role.tag).toBe('Moderator');
+        tx(test, 'internal', (ctx) => M.server_set_role(ctx, { username: v.username, roleTag: 'Admin' }));
         expect(userOf(test, user).role.tag).toBe('Admin');
         // the freshly promoted Admin is now protected as well
         expect(rejection(test, boss, update(user.userId, v.displayName, v.username, 'User'))).toBe(ADMIN_ROLE_SERVER_ONLY_TEXT);
@@ -71,5 +75,57 @@ describe('A216: an Admin cannot change another Admin\'s role from the app', () =
         expect(userOf(test, other).role.tag).toBe('User');
         expect(rejection(test, 'internal', (ctx) => M.server_set_role(ctx, { username: 'SYSTEM', roleTag: 'User' })))
             .toBe('The SYSTEM user cannot be changed.');
+    });
+});
+
+// T-S14.5v (A233 item 25): promotion to Admin is server only.
+describe('A233 item 25: nobody is made an Admin from the app; the server does it', () => {
+    it('admin_update_user refuses the Admin role for a User, a TournamentHost, a Moderator and a guest; the row is unchanged', () => {
+        const test = newHarness();
+        const boss = admin(test, 'boss');
+        const targets = [verified(test, 'plain'), host(test, 'thost'), moderator(test, 'amod'), guest(test, 'aguest')];
+        for (const target of targets) {
+            const before = userOf(test, target);
+            expect(rejection(test, boss, update(target.userId, before.displayName, before.username, 'Admin')), target.sub)
+                .toBe(ADMIN_PROMOTION_SERVER_ONLY_TEXT);
+            expect(userOf(test, target), target.sub).toEqual(before);
+        }
+    });
+
+    it('an Admin who stepped down cannot take the Admin role back from the app; the server can give it', () => {
+        const test = newHarness();
+        const boss = admin(test, 'boss');
+        const u = userOf(test, boss);
+        tx(test, boss, update(boss.userId, u.displayName, u.username, 'Moderator'));
+        expect(rejection(test, boss, update(boss.userId, u.displayName, u.username, 'Admin'))).toMatch(/Requires Admin privileges/);
+        tx(test, 'internal', (ctx) => M.server_set_role(ctx, { username: u.username, roleTag: 'Admin' }));
+        expect(userOf(test, boss).role.tag).toBe('Admin');
+    });
+
+    it('an Admin keeps setting Moderator, TournamentHost and User on a non-Admin, and keeps editing an Admin\'s other fields', () => {
+        const test = newHarness();
+        const boss = admin(test, 'boss');
+        const other = admin(test, 'other');
+        const target = verified(test, 'climber');
+        for (const role of ['Moderator', 'TournamentHost', 'User', 'Moderator']) {
+            const t = userOf(test, target);
+            tx(test, boss, update(target.userId, t.displayName, t.username, role));
+            expect(userOf(test, target).role.tag).toBe(role);
+        }
+        const o = userOf(test, other);
+        tx(test, boss, update(other.userId, 'Still An Admin', o.username, 'Admin'));
+        expect(userOf(test, other)).toMatchObject({ displayName: 'Still An Admin', role: { tag: 'Admin' } });
+    });
+
+    it('the tournament host path is no side door: mod_promote_to_host sets TournamentHost only, and only from User', () => {
+        const test = newHarness();
+        const boss = admin(test, 'boss');
+        const mod = moderator(test, 'hmod');
+        const target = verified(test, 'hopeful');
+        tx(test, mod, (ctx) => M.mod_promote_to_host(ctx, { userId: target.userId }));
+        expect(userOf(test, target).role.tag).toBe('TournamentHost');
+        expect(rejection(test, mod, (ctx) => M.mod_promote_to_host(ctx, { userId: target.userId }))).toMatch(/Can only promote users with the "User" role/);
+        expect(rejection(test, boss, (ctx) => M.mod_promote_to_host(ctx, { userId: mod.userId }))).toMatch(/Can only promote users with the "User" role/);
+        expect(userOf(test, mod).role.tag).toBe('Moderator');
     });
 });

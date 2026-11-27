@@ -210,6 +210,9 @@ A161(3)).
 The four calendar tables are private since S3 (A37 calendar contexts); the calendar page reads them only through the
 per-sender views of `views/calendarViews.ts` (index-only, no audit columns, labels via `resolveUserLabel`, so no calendar
 route subscribes `User`, PAGE-MAP D2). Searches use `view_user_by_username(username)` (exact match, D7).
+_Phase S14.5v execution (DECISIONS.md A233 item 22): `view_user_by_username` is removed. The calendar's future
+exact-match search ("Add calendar", "Invite players") gets its own signed-in lookup when the calendar page is built
+(S14.8): a per-caller view, not an anonymous one, so only a signed-in player can resolve a username._
 
 | View | Rows | Indexes |
 |---|---|---|
@@ -521,6 +524,7 @@ in "Reducer Flows" above. "Ended" means `endAt <= now` for slots and events alik
 | Fix pass: attendee list per opened event (`view_event_attendees(eventId)`; `view_my_calendar_invites` sends an invitee their own row only); Pending invites removed 7 days after the end (worst case end + 14 days); bracket cascades clear `scheduledAt` also after retention | Phase S10ad execution (DECISIONS.md A161) | 2026-11-11 |
 | A match event's organizer edits it, reads its attendee list and its invite rows only with the tournament's bracket permission (linked rejection text without "the organizer"); an Admin reads every attendee list | Phase S11a execution (DECISIONS.md A162) | 2026-11-11 |
 | A user who loses a tournament's bracket permission (assistant removed, bracket flag off, demoted below Moderator) hands the match events of that tournament they organize to the tournament organizer (`handOverMatchEventsOfFormerStaff`; the organizer's own invite to the event deleted; no cap check; every stage); the deletion hand-over drops the heir's own invite the same way | Phase S11a execution (DECISIONS.md A163(2)) | 2026-11-12 |
+| `view_user_by_username` removed; the exact-match player search gets its own signed-in lookup with the calendar page | Phase S14.5v execution (DECISIONS.md A233 item 22) | 2026-11-26 |
 
 ---
 

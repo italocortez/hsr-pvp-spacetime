@@ -294,3 +294,10 @@ export const AccountLockOrigin = t.enum('AccountLockOrigin', {
     Entry: t.unit(),
     StandIn: t.unit(),
 });
+
+// S14.5v (A233 item 6): why the module refuses a change to one of the caller's game accounts (view_my_locked_accounts):
+// selected in a lobby (accountLobbyLocks) or locked by an unfinished tournament (activeTournamentLocks). View-only type.
+export const AccountLockKind = t.enum('AccountLockKind', {
+    Lobby: t.unit(),
+    Tournament: t.unit(),
+});

@@ -5,13 +5,15 @@
 // 1b. view_my_player_cards      — the caller's Best Ally and Nemesis cards, two rows at most (S14.5s, A226)
 // 2. view_my_roster_visibility  — rosters visible to caller per lobby (D-10..D-16; S9b: A37 / A40)
 // 3. view_my_roster             — caller's own HsrAccounts + characters (D-20)
+// 4. view_my_locked_accounts    — which of the caller's game accounts a lobby or a tournament locks (S14.5v, A233 item 6)
 //
 // Index-only: no table scan in any view body.
 
 import spacetimedb from '@module/schema';
 import { t } from 'spacetimedb/server';
-import { GameMode, DraftMode, MatchType } from '@module/types/enums';
-import { slotIsSpectator, slotSameTeam } from '@module/helpers/lobby/lobbyHelpers';
+import { AccountLockKind, GameMode, DraftMode, MatchType } from '@module/types/enums';
+import { accountLobbyLocks, slotIsSpectator, slotSameTeam } from '@module/helpers/lobby/lobbyHelpers';
+import { activeTournamentLocks } from '@module/helpers/tournament/accountLocks';
 import { resolveUserLabel } from '@module/helpers/identity/userLabel';
 import {
     callerMemberships, callerUserId, hideUserId, mmrByModeOf, ratingVisible,
@@ -340,5 +342,70 @@ export const view_my_roster = spacetimedb.view(
         }
 
         return results;
+    }
+);
+
+// ---------------------------------------------------------------------------
+// 4. My Locked Accounts (per-user view) — S14.5v (A233 item 6): which of the caller's own game accounts the module
+//    refuses to change right now, and why, so the roster page marks the account and links to what holds it. One row
+//    per lock, none for a free account:
+//      Lobby       the account is selected in a lobby: a LobbyMemberAccount row whose membership is not abandoned
+//                  (accountLobbyLocks, the roster reducers' own guard; an away member still locks, A68(2)). One row
+//                  per lobby, with lobbyId and its joinCode (unset when the Lobby row is gone). Refused while it
+//                  exists: batch_upsert_characters, batch_remove_characters, migrate_roster from or into the account,
+//                  delete_hsr_account, set_active_hsr_account to it, and, when the account is the caller's active one,
+//                  set_active_hsr_account to any other account; for staff, the character edits, the deletion and the
+//                  UID correction.
+//      Tournament  a tournament that is neither Completed nor Cancelled locks the account (activeTournamentLocks, D-24 /
+//                  D-25). One row per tournament, with tournamentId and its name. Refused while it exists:
+//                  delete_hsr_account; for staff, admin_delete_hsr_account and mod_update_hsr_account_uid.
+//    update_hsr_account (the name) is never refused by a lock. The rows come from the same two helpers the reducers
+//    call, so the page's mark and the refusals cannot disagree. A visitor, an unmapped identity and a suspended caller
+//    get no rows (callerUserId). No userId and no audit columns on the wire. Keyless: a row is replaced as a whole.
+//    Index-only: UserIdentity.identity, HsrAccount.user_id (at most five), LobbyMemberAccount.by_account,
+//    LobbyMember.by_lobby_and_user, Lobby.id, TournamentPlayerAccount.by_user, Tournament.id.
+// ---------------------------------------------------------------------------
+const MyLockedAccountRow = t.row('MyLockedAccountRow', {
+    hsrAccountId: t.u32(),
+    kind: AccountLockKind,
+    lobbyId: t.u32().optional(),
+    joinCode: t.string().optional(),
+    tournamentId: t.u32().optional(),
+    tournamentName: t.string().optional(),
+});
+
+export const view_my_locked_accounts = spacetimedb.view(
+    { name: 'view_my_locked_accounts', public: true },
+    t.array(MyLockedAccountRow),
+    (ctx) => {
+        const myUserId = callerUserId(ctx);
+        if (myUserId === undefined) return [];
+        const rows: any[] = [];
+        for (const account of ctx.db.HsrAccount.user_id.filter(myUserId)) {
+            const lobbyIds = new Set<number>();
+            for (const lma of accountLobbyLocks(ctx, account.id)) {
+                if (lobbyIds.has(lma.lobbyId)) continue;
+                lobbyIds.add(lma.lobbyId);
+                rows.push({
+                    hsrAccountId: account.id,
+                    kind: { tag: 'Lobby' },
+                    lobbyId: lma.lobbyId,
+                    joinCode: ctx.db.Lobby.id.find(lma.lobbyId)?.joinCode ?? undefined,
+                    tournamentId: undefined,
+                    tournamentName: undefined,
+                });
+            }
+            for (const tournament of activeTournamentLocks(ctx, account)) {
+                rows.push({
+                    hsrAccountId: account.id,
+                    kind: { tag: 'Tournament' },
+                    lobbyId: undefined,
+                    joinCode: undefined,
+                    tournamentId: tournament.id,
+                    tournamentName: tournament.name,
+                });
+            }
+        }
+        return rows;
     }
 );

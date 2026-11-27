@@ -5,13 +5,14 @@
 // 2. view_my_profile           — per-user, the caller's User row for the profile page (D-04; S9b row; A77 shape kept)
 // 3. view_public_hsr_accounts  — anonymous, HsrAccount rows where isRosterPublic=true (D-22; S9b: is_roster_public index)
 // 4. view_admin_user_private   — Moderator+, the provider link of every linked user (D-05; A77: read from User)
-// 5. view_user_by_username     — anonymous arg view (username): exact lookup on the unique User.username (S9b, D7)
-// 6. view_user_achievements    — anonymous arg view (userId): a user's UserAchievement rows (S9b, A43, A40)
+// 5. (view_user_by_username, the anonymous exact-match lookup: removed in S14.5v, A233 item 22)
+// 6. view_my_achievements      — per-user, the caller's own titles (S14.5v, A233 item 21; was view_user_achievements(userId))
 // 7. view_admin_users          — Moderator+, every User row without the provider columns (A77(1), S11a)
 // 8. view_my_link_request      — per-user, the caller's link request: code, expiry, awaiting confirmation, pending name (M5a, M5a2)
 // 9. view_my_suspension        — per-user, one row (user id only) while the caller's account is suspended (suspension-s1)
 // 10. view_admin_suspensions   — Admin only, every suspended account with its reason (suspension-s1 fix pass)
 // 11. view_username_taken      — per-user arg view (username): taken or free only, signed-in callers only (S14.5u, A231 item 5)
+// 12. view_admin_user_achievements — Moderator+ arg view (userId): one user's titles (S14.5v, A233 item 21)
 //
 // suspension-s1 (A195(2), A214(6)): every per-user view resolves its caller through callerUserId / callerMapping
 // (helpers/identity/viewAnonymity.ts), which treats a suspended caller as a visitor with no account; only
@@ -351,38 +352,9 @@ export const view_admin_users = spacetimedb.view(
     }
 );
 
-// ---------------------------------------------------------------------------
-// 5. view_user_by_username(username) — S9b (A44(1), PAGE-MAP D7): the calendar's "Add calendar" / "Invite players"
-//    search. Exact match on the unique `User.username` index (the UI asks for the exact IPC UID); no prefix
-//    search (it would need a scan). At most one row; an unknown or soft-deleted user returns []. Shared per
-//    argument (anonymousView). Since A77 (S11a) `User` is private and this view stays the exact-match search (A77(1)):
-//    for a username the caller already knows it discloses the id, display name, avatar and title, nothing else (no
-//    role, guest flag, provider or deletion state).
-// ---------------------------------------------------------------------------
-const UserByUsernameRow = t.row('UserByUsernameRow', {
-    userId: t.u32(),
-    username: t.string(),
-    displayName: t.string(),
-    avatarCharacterName: t.string(),
-    displayedAchievementId: t.u32().optional(),
-});
-
-export const view_user_by_username = spacetimedb.anonymousView(
-    { name: 'view_user_by_username', public: true },
-    { username: t.string() },
-    t.array(UserByUsernameRow),
-    (ctx, { username }) => {
-        const user = ctx.db.User.username.find(username);
-        if (!user || user.deletedAt !== undefined) return [];
-        return [{
-            userId: user.id,
-            username: user.username,
-            displayName: user.displayName,
-            avatarCharacterName: user.avatarCharacterName,
-            displayedAchievementId: user.displayedAchievementId,
-        }];
-    }
-);
+// 5. view_user_by_username(username) (S9b, the anonymous exact-match lookup) was removed in S14.5v (A233 item 22): the
+//    taken check is view_username_taken (S14.5u); the calendar's exact-match search gets its own signed-in lookup when
+//    the calendar page is built (docs/calendar/architecture.md).
 
 // ---------------------------------------------------------------------------
 // 11. view_username_taken(username) — S14.5u (A231 item 5): the profile's "is this name taken" check while typing.
@@ -419,24 +391,51 @@ export const view_username_taken = spacetimedb.view(
 );
 
 // ---------------------------------------------------------------------------
-// 6. view_user_achievements(userId) — S9b (A43: UserAchievement stays public; A37 aggregates; §A.4 P3): a user's
-//    titles for the profile's achievements view. `achievementId` + `awardedAt` (the row's createdDate); no
-//    `awardedById` and no audit columns (the A40 residual risk is the award timing, not the awarder).
+// 6. view_my_achievements — S14.5v (A233 item 21): the caller's own titles, for the profile's achievements view. Replaces
+//    view_user_achievements(userId) (S9b), which answered for any id without a sign-in: since S14.5v `user_achievement`
+//    is private and a player's full list of titles is theirs alone; others see only the worn title, carried as
+//    `displayedAchievementId` by the profile, member, relationship, card and leaderboard rows. Same row as before:
+//    `achievementId` + `awardedAt` (the row's createdDate); no `awardedById`, no userId and no audit columns. A guest
+//    reads their own titles too (earned in casual play). A visitor, an unmapped identity and a suspended caller get
+//    nothing (callerUserId). Keyless (the row type is shared with the staff view below, and a view with arguments takes
+//    no primary key). Index-only: UserIdentity.identity, UserAchievement.by_user.
 // ---------------------------------------------------------------------------
 const UserAchievementViewRow = t.row('UserAchievementViewRow', {
     achievementId: t.u32(),
     awardedAt: t.timestamp(),
 });
 
-export const view_user_achievements = spacetimedb.anonymousView(
-    { name: 'view_user_achievements', public: true },
+/** The user's titles as the two achievement views send them (index UserAchievement.by_user). */
+function achievementRowsOf(ctx: any, userId: number): any[] {
+    const rows: any[] = [];
+    for (const ua of ctx.db.UserAchievement.by_user.filter(userId)) {
+        rows.push({ achievementId: ua.achievementId, awardedAt: ua.createdDate });
+    }
+    return rows;
+}
+
+export const view_my_achievements = spacetimedb.view(
+    { name: 'view_my_achievements', public: true },
+    t.array(UserAchievementViewRow),
+    (ctx) => {
+        const userId = callerUserId(ctx); // none for a visitor or a suspended caller
+        if (userId === undefined) return [];
+        return achievementRowsOf(ctx, userId);
+    }
+);
+
+// ---------------------------------------------------------------------------
+// 12. view_admin_user_achievements(userId) — S14.5v (A233 item 21, staff keep access): one user's titles for a Moderator
+//    or an Admin (staffCaller: nothing for anyone else, a suspended staff member included). The same row as
+//    view_my_achievements. Per caller (not shared per argument): the answer depends on who asks. One argument set at a
+//    time on a client. Index-only after the role check: UserAchievement.by_user.
+// ---------------------------------------------------------------------------
+export const view_admin_user_achievements = spacetimedb.view(
+    { name: 'view_admin_user_achievements', public: true },
     { userId: t.u32() },
     t.array(UserAchievementViewRow),
     (ctx, { userId }) => {
-        const rows: any[] = [];
-        for (const ua of ctx.db.UserAchievement.by_user.filter(userId)) {
-            rows.push({ achievementId: ua.achievementId, awardedAt: ua.createdDate });
-        }
-        return rows;
+        if (!staffCaller(ctx)) return [];
+        return achievementRowsOf(ctx, userId);
     }
 );

@@ -1,7 +1,7 @@
 /*
- * An owned-or-not character card (S14.5b3). Look A, `row`: design/mockups/profile.html `.rosterChar`,
- * `.rosterCharImg`, `.rosterElBadge`, `.rosterPathBadge`, `.rosterCharMid`, `.rosterCharName`, `.ownToggle`. Look B,
- * `tile`: a square portrait like the team builder's pool, the controls under it.
+ * An owned-or-not character card (S14.5b3): the mockup's row card, design/mockups/profile.html `.rosterChar`,
+ * `.rosterCharImg`, `.rosterElBadge`, `.rosterPathBadge`, `.rosterCharMid`, `.rosterCharName`, `.ownToggle` (A233
+ * item 10; the tile look was removed in S14.5w).
  */
 
 .card {
@@ -173,10 +173,6 @@
     display: flex;
 }
 
-.tileSteps {
-    display: contents;
-}
-
 /* The content box: a card under about 260px wide (the grid's 196px and 168px columns). */
 @container ownedcard (max-width: 239px) {
     .portrait {
@@ -206,51 +202,18 @@
     }
 }
 
-/* Look B: the tile. */
-.card[data-look="tile"] {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    padding: 8px;
+/* S14.5w: a locked account's card (A233 item 6): the button and the stepper are shown but not offered. */
+.card[data-locked] .toggle {
+    cursor: not-allowed;
+    opacity: 0.6;
 
-    & .portrait {
-        inline-size: 100%;
-        block-size: auto;
-        aspect-ratio: 1;
+    &:hover {
+        color: var(--text-body);
     }
+}
 
-    & .mark {
-        inline-size: 24px;
-        block-size: 24px;
-
-        & img {
-            inline-size: 17px;
-            block-size: 17px;
-        }
-    }
-
-    & .element {
-        inset-inline-start: 4px;
-    }
-
-    & .path {
-        inset-inline-end: 4px;
-    }
-
-    & .body {
-        align-items: stretch;
-    }
-
-    & .head {
-        justify-content: space-between;
-    }
-
-    & .controls {
-        justify-content: space-between;
-        flex-wrap: wrap;
-        min-block-size: 26px;
-    }
+.card[data-locked][data-owned] .toggle:hover {
+    color: var(--color-iris-hover);
 }
 
 /* Not owned: the portrait is dimmed as the mockup's 55% card, the text is not (at least 4.5:1, review low 9). */

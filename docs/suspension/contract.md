@@ -154,6 +154,11 @@ How each of the 80 views is covered. "callerUserId" means the shared helper in `
 | tournamentViews | view_admin_tournament and its six twins | callerUserId (`adminTournamentIds`) |
 | tournamentViews | view_tournament_registrant_accounts, view_my_tournament_enrollment, view_my_team_requests, view_my_stand_ins, view_tournament_matches_for_me | callerUserId |
 | tournamentViews | view_tournament_participants, view_tournament_teams, view_tournament_team_members, view_tournament_staff | anonymous |
+| socialViews | view_my_locked_accounts (Phase S14.5v execution) | callerUserId |
+| identityViews | view_my_achievements (Phase S14.5v execution) | callerUserId |
+| identityViews | view_admin_user_achievements (Phase S14.5v execution) | staffCaller |
+
+_Phase S14.5v execution (DECISIONS.md A233 items 21, 22): `view_user_by_username` and `view_user_achievements` are removed; the identityViews anonymous row now holds `view_public_hsr_accounts` only._
 
 ## Lobbies and matches
 
@@ -313,6 +318,7 @@ The lobby rows written here (lobby, member rows, chat lines) carry the SYSTEM ac
 | Fix pass: `manage-user` refuses extra positional arguments, a repeated `--reason` and a reason over 500 UTF-16 units (the dry run too) (review S1, M4) | Phase suspension-s1 execution | 2026-11-17 |
 | The new `view_my_player_cards` resolves its caller through `callerUserId` (a suspended caller gets no rows); a suspended player is still shown on other people's cards; `update_username` and `mod_update_hsr_account_uid` refuse a suspended caller through `resolveUser` / `ensureModerator` (DECISIONS.md A226) | Phase S14.5s execution | 2026-11-18 |
 | Fix pass: a structural test pins where the module source reads `.sender` (review S2) | Phase suspension-s1 execution | 2026-11-17 |
+| View audit: three new per-caller views (`view_my_locked_accounts`, `view_my_achievements` through `callerUserId`; `view_admin_user_achievements` through `staffCaller`), so a suspended caller reads nothing from them; two anonymous identity views removed. User decisions: A233 items 6, 21, 22 | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |
 
 ---
 

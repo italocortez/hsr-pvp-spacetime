@@ -1,10 +1,11 @@
 @import "@/styles/media.css";
 
 /*
- * The achievements list (S14.5e; design/mockups/profile.html `.titleList`, `.titleRow`, `.rarityChip`, `.uniqueChip`,
- * `.equipBtn`). Rarity colours are the mockup's: Rare periwinkle, Epic amethyst, Legendary prestige gold. Snap: the
- * mockup's 620px step (the button goes under the text) to --bp-sm (560px). Additions: locked rows (dimmed, a padlock
- * in the medal's place), the filter, the status line, the guest banner and the empty-state invitation.
+ * The achievements list (S14.5e; design/mockups/profile.html `.titleList`, `.titleRow`, `.rarityChip`, `.uniqueChip`).
+ * Rarity colours are the mockup's: Rare periwinkle, Epic amethyst, Legendary prestige gold. Snap: the mockup's 620px
+ * step (the mark goes under the text) to --bp-sm (560px). Additions: locked rows (dimmed, a padlock in the medal's
+ * place), the filter, the status line, the guest banner and the empty-state invitation. S14.5w (A233 item 19): the
+ * mockup's `.equipBtn` is gone; an earned card is the shared `ToggleCard` (its pressed look, hover, focus, the mark).
  */
 
 .panel {
@@ -181,10 +182,7 @@
         --rar: var(--color-prestige);
     }
 
-    &[data-equipped] {
-        border-color: rgba(126, 112, 224, 0.6);
-        background: rgba(126, 112, 224, 0.06);
-    }
+    /* The worn card's border, tint and glow, and an earned card's hover and focus: the shared ToggleCard's. */
 
     &:not([data-earned]) {
         background: transparent;
@@ -341,83 +339,8 @@
     }
 }
 
-.equippedMark {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 9px 14px;
-    border: 1px solid rgba(126, 112, 224, 0.5);
-    border-radius: 8px;
-    background: rgba(126, 112, 224, 0.16);
-    color: var(--color-iris-hover);
-    font-family: var(--font-secondary);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-
-    & .chipIcon {
-        inline-size: 13px;
-        block-size: 13px;
-    }
-}
-
-.equip {
-    flex-shrink: 0;
-    min-block-size: 36px;
-    padding: 9px 16px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--bg-elevated);
-    color: var(--text-body);
-    font-family: var(--font-secondary);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    cursor: pointer;
-    transition:
-        color var(--duration-fast) var(--ease-out),
-        border-color var(--duration-fast) var(--ease-out);
-
-    &:hover:not([aria-disabled="true"]) {
-        border-color: var(--border-strong);
-        color: var(--text-heading);
-    }
-
-    &:focus-visible {
-        outline: 2px solid var(--color-iris);
-        outline-offset: 2px;
-    }
-
-    &[aria-disabled="true"] {
-        cursor: progress;
-        opacity: 0.6;
-    }
-
-    /* Taking a title off is the quieter action: a text-weight button under the "Equipped" mark. */
-    &[data-kind="unequip"] {
-        min-block-size: 32px;
-        padding: 6px 12px;
-        background: transparent;
-        color: var(--text-muted);
-        font-size: 11px;
-
-        /* On phones the same height as Equip (review L8). */
-        @media (--bp-sm) {
-            min-block-size: 36px;
-        }
-    }
-}
-
 @media (forced-colors: active) {
-    .row,
-    .equip,
-    .equippedMark {
+    .row {
         border-color: CanvasText;
-    }
-
-    .row[data-equipped] {
-        outline: 2px solid Highlight;
     }
 }

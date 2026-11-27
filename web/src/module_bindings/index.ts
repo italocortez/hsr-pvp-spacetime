@@ -250,7 +250,6 @@ import LobbyCursorEventRow from "./lobby_cursor_event_table";
 import PartnerServerRow from "./partner_server_table";
 import SeasonRow from "./season_table";
 import TournamentRow from "./tournament_table";
-import UserAchievementRow from "./user_achievement_table";
 import ViewAdminAbuseConfigRow from "./view_admin_abuse_config_table";
 import ViewAdminBanRecordsRow from "./view_admin_ban_records_table";
 import ViewAdminDeletedUsersRow from "./view_admin_deleted_users_table";
@@ -265,6 +264,7 @@ import ViewAdminTournamentMatchResultsRow from "./view_admin_tournament_match_re
 import ViewAdminTournamentMatchesRow from "./view_admin_tournament_matches_table";
 import ViewAdminTournamentTeamMembersRow from "./view_admin_tournament_team_members_table";
 import ViewAdminTournamentTeamsRow from "./view_admin_tournament_teams_table";
+import ViewAdminUserAchievementsRow from "./view_admin_user_achievements_table";
 import ViewAdminUserIdentitiesRow from "./view_admin_user_identities_table";
 import ViewAdminUserPrivateRow from "./view_admin_user_private_table";
 import ViewAdminUsersRow from "./view_admin_users_table";
@@ -272,6 +272,7 @@ import ViewCostSetMissingRow from "./view_cost_set_missing_table";
 import ViewEventAttendeesRow from "./view_event_attendees_table";
 import ViewLobbyBrowserRow from "./view_lobby_browser_table";
 import ViewLobbyPresetsRow from "./view_lobby_presets_table";
+import ViewMyAchievementsRow from "./view_my_achievements_table";
 import ViewMyAvailabilityRow from "./view_my_availability_table";
 import ViewMyCalendarEventsRow from "./view_my_calendar_events_table";
 import ViewMyCalendarInvitesRow from "./view_my_calendar_invites_table";
@@ -289,6 +290,7 @@ import ViewMyLobbyRow from "./view_my_lobby_table";
 import ViewMyLobbyBansRow from "./view_my_lobby_bans_table";
 import ViewMyLobbyChatRow from "./view_my_lobby_chat_table";
 import ViewMyLobbyMembersRow from "./view_my_lobby_members_table";
+import ViewMyLockedAccountsRow from "./view_my_locked_accounts_table";
 import ViewMyMatchHistoryRow from "./view_my_match_history_table";
 import ViewMyMatchHistoryCountRow from "./view_my_match_history_count_table";
 import ViewMyMatchHistoryGamesRow from "./view_my_match_history_games_table";
@@ -330,8 +332,6 @@ import ViewTournamentRegistrantAccountsRow from "./view_tournament_registrant_ac
 import ViewTournamentStaffRow from "./view_tournament_staff_table";
 import ViewTournamentTeamMembersRow from "./view_tournament_team_members_table";
 import ViewTournamentTeamsRow from "./view_tournament_teams_table";
-import ViewUserAchievementsRow from "./view_user_achievements_table";
-import ViewUserByUsernameRow from "./view_user_by_username_table";
 import ViewUsernameTakenRow from "./view_username_taken_table";
 
 /** Type-only namespace exports for generated type groups. */
@@ -596,27 +596,6 @@ const tablesSchema = __schema({
       { name: 'tournament_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, TournamentRow),
-  userAchievement: __table({
-    name: 'user_achievement',
-    indexes: [
-      { accessor: 'by_achievement', name: 'user_achievement_achievement_id_idx_btree', algorithm: 'btree', columns: [
-        'achievementId',
-      ] },
-      { accessor: 'id', name: 'user_achievement_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'by_user_achievement', name: 'user_achievement_user_id_achievement_id_idx_btree', algorithm: 'btree', columns: [
-        'userId',
-        'achievementId',
-      ] },
-      { accessor: 'by_user', name: 'user_achievement_user_id_idx_btree', algorithm: 'btree', columns: [
-        'userId',
-      ] },
-    ],
-    constraints: [
-      { name: 'user_achievement_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, UserAchievementRow),
   viewAdminAbuseConfig: __table({
     name: 'view_admin_abuse_config',
     indexes: [
@@ -715,6 +694,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ViewAdminTournamentTeamsRow),
+  viewAdminUserAchievements: __table({
+    name: 'view_admin_user_achievements',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ViewAdminUserAchievementsRow),
   viewAdminUserIdentities: __table({
     name: 'view_admin_user_identities',
     indexes: [
@@ -764,6 +750,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ViewLobbyPresetsRow),
+  viewMyAchievements: __table({
+    name: 'view_my_achievements',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ViewMyAchievementsRow),
   viewMyAvailability: __table({
     name: 'view_my_availability',
     indexes: [
@@ -883,6 +876,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ViewMyLobbyMembersRow),
+  viewMyLockedAccounts: __table({
+    name: 'view_my_locked_accounts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ViewMyLockedAccountsRow),
   viewMyMatchHistory: __table({
     name: 'view_my_match_history',
     indexes: [
@@ -1170,20 +1170,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ViewTournamentTeamsRow),
-  viewUserAchievements: __table({
-    name: 'view_user_achievements',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, ViewUserAchievementsRow),
-  viewUserByUsername: __table({
-    name: 'view_user_by_username',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, ViewUserByUsernameRow),
   viewUsernameTaken: __table({
     name: 'view_username_taken',
     indexes: [
@@ -1434,8 +1420,6 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "Season": Omit<typeof tablesSchema.schemaType.tables["season"], "accessorName"> & { readonly accessorName: "Season" };
     /** @deprecated Use `tournament` instead. This alias will be removed in the next major version. */
     readonly "Tournament": Omit<typeof tablesSchema.schemaType.tables["tournament"], "accessorName"> & { readonly accessorName: "Tournament" };
-    /** @deprecated Use `userAchievement` instead. This alias will be removed in the next major version. */
-    readonly "UserAchievement": Omit<typeof tablesSchema.schemaType.tables["userAchievement"], "accessorName"> & { readonly accessorName: "UserAchievement" };
     /** @deprecated Use `viewAdminAbuseConfig` instead. This alias will be removed in the next major version. */
     readonly "view_admin_abuse_config": Omit<typeof tablesSchema.schemaType.tables["viewAdminAbuseConfig"], "accessorName"> & { readonly accessorName: "view_admin_abuse_config" };
     /** @deprecated Use `viewAdminBanRecords` instead. This alias will be removed in the next major version. */
@@ -1464,6 +1448,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "view_admin_tournament_team_members": Omit<typeof tablesSchema.schemaType.tables["viewAdminTournamentTeamMembers"], "accessorName"> & { readonly accessorName: "view_admin_tournament_team_members" };
     /** @deprecated Use `viewAdminTournamentTeams` instead. This alias will be removed in the next major version. */
     readonly "view_admin_tournament_teams": Omit<typeof tablesSchema.schemaType.tables["viewAdminTournamentTeams"], "accessorName"> & { readonly accessorName: "view_admin_tournament_teams" };
+    /** @deprecated Use `viewAdminUserAchievements` instead. This alias will be removed in the next major version. */
+    readonly "view_admin_user_achievements": Omit<typeof tablesSchema.schemaType.tables["viewAdminUserAchievements"], "accessorName"> & { readonly accessorName: "view_admin_user_achievements" };
     /** @deprecated Use `viewAdminUserIdentities` instead. This alias will be removed in the next major version. */
     readonly "view_admin_user_identities": Omit<typeof tablesSchema.schemaType.tables["viewAdminUserIdentities"], "accessorName"> & { readonly accessorName: "view_admin_user_identities" };
     /** @deprecated Use `viewAdminUserPrivate` instead. This alias will be removed in the next major version. */
@@ -1478,6 +1464,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "view_lobby_browser": Omit<typeof tablesSchema.schemaType.tables["viewLobbyBrowser"], "accessorName"> & { readonly accessorName: "view_lobby_browser" };
     /** @deprecated Use `viewLobbyPresets` instead. This alias will be removed in the next major version. */
     readonly "view_lobby_presets": Omit<typeof tablesSchema.schemaType.tables["viewLobbyPresets"], "accessorName"> & { readonly accessorName: "view_lobby_presets" };
+    /** @deprecated Use `viewMyAchievements` instead. This alias will be removed in the next major version. */
+    readonly "view_my_achievements": Omit<typeof tablesSchema.schemaType.tables["viewMyAchievements"], "accessorName"> & { readonly accessorName: "view_my_achievements" };
     /** @deprecated Use `viewMyAvailability` instead. This alias will be removed in the next major version. */
     readonly "view_my_availability": Omit<typeof tablesSchema.schemaType.tables["viewMyAvailability"], "accessorName"> & { readonly accessorName: "view_my_availability" };
     /** @deprecated Use `viewMyCalendarEvents` instead. This alias will be removed in the next major version. */
@@ -1512,6 +1500,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "view_my_lobby_chat": Omit<typeof tablesSchema.schemaType.tables["viewMyLobbyChat"], "accessorName"> & { readonly accessorName: "view_my_lobby_chat" };
     /** @deprecated Use `viewMyLobbyMembers` instead. This alias will be removed in the next major version. */
     readonly "view_my_lobby_members": Omit<typeof tablesSchema.schemaType.tables["viewMyLobbyMembers"], "accessorName"> & { readonly accessorName: "view_my_lobby_members" };
+    /** @deprecated Use `viewMyLockedAccounts` instead. This alias will be removed in the next major version. */
+    readonly "view_my_locked_accounts": Omit<typeof tablesSchema.schemaType.tables["viewMyLockedAccounts"], "accessorName"> & { readonly accessorName: "view_my_locked_accounts" };
     /** @deprecated Use `viewMyMatchHistory` instead. This alias will be removed in the next major version. */
     readonly "view_my_match_history": Omit<typeof tablesSchema.schemaType.tables["viewMyMatchHistory"], "accessorName"> & { readonly accessorName: "view_my_match_history" };
     /** @deprecated Use `viewMyMatchHistoryCount` instead. This alias will be removed in the next major version. */
@@ -1594,10 +1584,6 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "view_tournament_team_members": Omit<typeof tablesSchema.schemaType.tables["viewTournamentTeamMembers"], "accessorName"> & { readonly accessorName: "view_tournament_team_members" };
     /** @deprecated Use `viewTournamentTeams` instead. This alias will be removed in the next major version. */
     readonly "view_tournament_teams": Omit<typeof tablesSchema.schemaType.tables["viewTournamentTeams"], "accessorName"> & { readonly accessorName: "view_tournament_teams" };
-    /** @deprecated Use `viewUserAchievements` instead. This alias will be removed in the next major version. */
-    readonly "view_user_achievements": Omit<typeof tablesSchema.schemaType.tables["viewUserAchievements"], "accessorName"> & { readonly accessorName: "view_user_achievements" };
-    /** @deprecated Use `viewUserByUsername` instead. This alias will be removed in the next major version. */
-    readonly "view_user_by_username": Omit<typeof tablesSchema.schemaType.tables["viewUserByUsername"], "accessorName"> & { readonly accessorName: "view_user_by_username" };
     /** @deprecated Use `viewUsernameTaken` instead. This alias will be removed in the next major version. */
     readonly "view_username_taken": Omit<typeof tablesSchema.schemaType.tables["viewUsernameTaken"], "accessorName"> & { readonly accessorName: "view_username_taken" };
   };
@@ -1609,7 +1595,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.15.0" as const,
   },
   tables: tablesSchema.schemaType.tables as __SchemaWithTableAccessorAliases["tables"],
-  viewsWithArgs: ["view_admin_tournament", "view_admin_tournament_enrolled", "view_admin_tournament_lobbies", "view_admin_tournament_match_results", "view_admin_tournament_matches", "view_admin_tournament_team_members", "view_admin_tournament_teams", "view_cost_set_missing", "view_event_attendees", "view_my_match_history", "view_my_match_history_count", "view_my_match_history_games", "view_my_match_history_lineups", "view_my_match_history_participants", "view_my_match_history_steps", "view_my_mmr_history", "view_tournament_participants", "view_tournament_staff", "view_tournament_team_members", "view_tournament_teams", "view_user_achievements", "view_user_by_username", "view_username_taken"],
+  viewsWithArgs: ["view_admin_tournament", "view_admin_tournament_enrolled", "view_admin_tournament_lobbies", "view_admin_tournament_match_results", "view_admin_tournament_matches", "view_admin_tournament_team_members", "view_admin_tournament_teams", "view_admin_user_achievements", "view_cost_set_missing", "view_event_attendees", "view_my_match_history", "view_my_match_history_count", "view_my_match_history_games", "view_my_match_history_lineups", "view_my_match_history_participants", "view_my_match_history_steps", "view_my_mmr_history", "view_tournament_participants", "view_tournament_staff", "view_tournament_team_members", "view_tournament_teams", "view_username_taken"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<
@@ -1638,7 +1624,6 @@ const tableAccessorAliases = {
   "PartnerServer": "partnerServer",
   "Season": "season",
   "Tournament": "tournament",
-  "UserAchievement": "userAchievement",
   "view_admin_abuse_config": "viewAdminAbuseConfig",
   "view_admin_ban_records": "viewAdminBanRecords",
   "view_admin_deleted_users": "viewAdminDeletedUsers",
@@ -1653,6 +1638,7 @@ const tableAccessorAliases = {
   "view_admin_tournament_matches": "viewAdminTournamentMatches",
   "view_admin_tournament_team_members": "viewAdminTournamentTeamMembers",
   "view_admin_tournament_teams": "viewAdminTournamentTeams",
+  "view_admin_user_achievements": "viewAdminUserAchievements",
   "view_admin_user_identities": "viewAdminUserIdentities",
   "view_admin_user_private": "viewAdminUserPrivate",
   "view_admin_users": "viewAdminUsers",
@@ -1660,6 +1646,7 @@ const tableAccessorAliases = {
   "view_event_attendees": "viewEventAttendees",
   "view_lobby_browser": "viewLobbyBrowser",
   "view_lobby_presets": "viewLobbyPresets",
+  "view_my_achievements": "viewMyAchievements",
   "view_my_availability": "viewMyAvailability",
   "view_my_calendar_events": "viewMyCalendarEvents",
   "view_my_calendar_invites": "viewMyCalendarInvites",
@@ -1677,6 +1664,7 @@ const tableAccessorAliases = {
   "view_my_lobby_bans": "viewMyLobbyBans",
   "view_my_lobby_chat": "viewMyLobbyChat",
   "view_my_lobby_members": "viewMyLobbyMembers",
+  "view_my_locked_accounts": "viewMyLockedAccounts",
   "view_my_match_history": "viewMyMatchHistory",
   "view_my_match_history_count": "viewMyMatchHistoryCount",
   "view_my_match_history_games": "viewMyMatchHistoryGames",
@@ -1718,8 +1706,6 @@ const tableAccessorAliases = {
   "view_tournament_staff": "viewTournamentStaff",
   "view_tournament_team_members": "viewTournamentTeamMembers",
   "view_tournament_teams": "viewTournamentTeams",
-  "view_user_achievements": "viewUserAchievements",
-  "view_user_by_username": "viewUserByUsername",
   "view_username_taken": "viewUsernameTaken",
 } as const;
 
@@ -1781,8 +1767,6 @@ export type Tables = __TablesBase & {
   readonly "Season": __TablesBase["season"];
   /** @deprecated Use `tournament` instead. This alias will be removed in the next major version. */
   readonly "Tournament": __TablesBase["tournament"];
-  /** @deprecated Use `userAchievement` instead. This alias will be removed in the next major version. */
-  readonly "UserAchievement": __TablesBase["userAchievement"];
   /** @deprecated Use `viewAdminAbuseConfig` instead. This alias will be removed in the next major version. */
   readonly "view_admin_abuse_config": __TablesBase["viewAdminAbuseConfig"];
   /** @deprecated Use `viewAdminBanRecords` instead. This alias will be removed in the next major version. */
@@ -1811,6 +1795,8 @@ export type Tables = __TablesBase & {
   readonly "view_admin_tournament_team_members": __TablesBase["viewAdminTournamentTeamMembers"];
   /** @deprecated Use `viewAdminTournamentTeams` instead. This alias will be removed in the next major version. */
   readonly "view_admin_tournament_teams": __TablesBase["viewAdminTournamentTeams"];
+  /** @deprecated Use `viewAdminUserAchievements` instead. This alias will be removed in the next major version. */
+  readonly "view_admin_user_achievements": __TablesBase["viewAdminUserAchievements"];
   /** @deprecated Use `viewAdminUserIdentities` instead. This alias will be removed in the next major version. */
   readonly "view_admin_user_identities": __TablesBase["viewAdminUserIdentities"];
   /** @deprecated Use `viewAdminUserPrivate` instead. This alias will be removed in the next major version. */
@@ -1825,6 +1811,8 @@ export type Tables = __TablesBase & {
   readonly "view_lobby_browser": __TablesBase["viewLobbyBrowser"];
   /** @deprecated Use `viewLobbyPresets` instead. This alias will be removed in the next major version. */
   readonly "view_lobby_presets": __TablesBase["viewLobbyPresets"];
+  /** @deprecated Use `viewMyAchievements` instead. This alias will be removed in the next major version. */
+  readonly "view_my_achievements": __TablesBase["viewMyAchievements"];
   /** @deprecated Use `viewMyAvailability` instead. This alias will be removed in the next major version. */
   readonly "view_my_availability": __TablesBase["viewMyAvailability"];
   /** @deprecated Use `viewMyCalendarEvents` instead. This alias will be removed in the next major version. */
@@ -1859,6 +1847,8 @@ export type Tables = __TablesBase & {
   readonly "view_my_lobby_chat": __TablesBase["viewMyLobbyChat"];
   /** @deprecated Use `viewMyLobbyMembers` instead. This alias will be removed in the next major version. */
   readonly "view_my_lobby_members": __TablesBase["viewMyLobbyMembers"];
+  /** @deprecated Use `viewMyLockedAccounts` instead. This alias will be removed in the next major version. */
+  readonly "view_my_locked_accounts": __TablesBase["viewMyLockedAccounts"];
   /** @deprecated Use `viewMyMatchHistory` instead. This alias will be removed in the next major version. */
   readonly "view_my_match_history": __TablesBase["viewMyMatchHistory"];
   /** @deprecated Use `viewMyMatchHistoryCount` instead. This alias will be removed in the next major version. */
@@ -1941,10 +1931,6 @@ export type Tables = __TablesBase & {
   readonly "view_tournament_team_members": __TablesBase["viewTournamentTeamMembers"];
   /** @deprecated Use `viewTournamentTeams` instead. This alias will be removed in the next major version. */
   readonly "view_tournament_teams": __TablesBase["viewTournamentTeams"];
-  /** @deprecated Use `viewUserAchievements` instead. This alias will be removed in the next major version. */
-  readonly "view_user_achievements": __TablesBase["viewUserAchievements"];
-  /** @deprecated Use `viewUserByUsername` instead. This alias will be removed in the next major version. */
-  readonly "view_user_by_username": __TablesBase["viewUserByUsername"];
   /** @deprecated Use `viewUsernameTaken` instead. This alias will be removed in the next major version. */
   readonly "view_username_taken": __TablesBase["viewUsernameTaken"];
 };

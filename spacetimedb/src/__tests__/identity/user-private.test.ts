@@ -145,7 +145,8 @@ describe('A77: an outsider, a guest and a normal user reach no private user data
 // ════════════════════════════════════════════════════════════════════════════
 
 describe('A77 / PAGE-MAP D2: the views still deliver the names and avatars', () => {
-    it('lobby members, lobby browser, calendar events, invites, attendees, saved calendars and the exact username search carry the victim\'s display name and avatar', () => {
+    // T-S14.5v (A233 item 22): the exact username search (view_user_by_username) is removed; its check here goes with it.
+    it('lobby members, lobby browser, calendar events, invites, attendees and saved calendars carry the victim\'s display name and avatar', () => {
         const w = world();
         const { test, reader, victim } = w;
         const member = view(test, 'view_my_lobby_members', reader).find((r: any) => r.userId === victim.userId);
@@ -161,9 +162,7 @@ describe('A77 / PAGE-MAP D2: the views still deliver the names and avatars', () 
         expect(view(test, 'view_my_saved_calendars', reader)).toEqual([
             { targetUserId: victim.userId, targetLabel: 'Shown Name', targetAvatarCharacterName: 'Kafka', isVisible: true },
         ]);
-        expect((M as any).view_user_by_username(test.anonymousViewContext(), { username: 'victim_uid' })).toEqual([{
-            userId: victim.userId, username: 'victim_uid', displayName: 'Shown Name', avatarCharacterName: 'Kafka', displayedAchievementId: undefined,
-        }]);
+        expect((M as any).view_user_by_username).toBeUndefined();
     });
 
     it('view_my_profile keeps its row shape for the user themself: the provider fields from the User row, hasDiscordLinked derived', () => {

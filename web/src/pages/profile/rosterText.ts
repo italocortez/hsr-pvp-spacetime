@@ -1,4 +1,4 @@
-import { GAME_ACCOUNT_MAX } from '@/lib/gameAccounts';
+import { GAME_ACCOUNT_MAX, GAME_ACCOUNT_NAME_MAX, GAME_ACCOUNT_TEXT } from '@/lib/gameAccounts';
 
 /*
  * Every user-facing text of the profile's roster view (S14.5b2: the game accounts panel; S14.5b3: the character grid),
@@ -32,15 +32,40 @@ export const ROSTER_TEXT = {
     owned: (n: number) => plural(n, 'character', 'characters'),
 
     // Lobby notice (A231 item 13; interim wording of the S14.5b2 fix pass, S2: true whether or not an account is
-    // selected there, until the view can say which account is locked)
+    // selected there). S14.5w: only the fallback, while `view_my_locked_accounts` has not answered (not published yet,
+    // or its subscription failed); once it answers, the locked account itself is marked.
     lobbyNotice: (code: string) =>
         `You are in lobby ${code}. While you are in it, a game account selected in that lobby can’t be made active or switched away from, deleted, or copied to or from.`,
     goToLobby: 'Go to lobby',
 
+    // S14.5w (A233 item 6): the locked account's marks (`view_my_locked_accounts`), on the shared `LockNote`
+    lockLobby: (code: string | undefined) => (code ? `In lobby ${code}` : 'In a lobby'),
+    lockLobbyDetail:
+        'While you are in it, this account can’t be made active, deleted or copied to or from, and its characters can’t be changed.',
+    lockTournament: (name: string | undefined) =>
+        name ? `Registered in tournament ${name}` : 'Registered in a tournament',
+    lockTournamentDetail:
+        'Until the tournament ends or is cancelled, this account can’t be deleted.',
+    goToTournaments: 'Tournaments',
+    // Another account is the active one and its lobby holds it: this one can't be made active.
+    lockActiveElsewhere: (name: string, code: string | undefined) =>
+        `Your active account, ${name}, is ${code ? `in lobby ${code}` : 'in a lobby'}: the active account can’t change until you leave it.`,
+    // The grid's line while the shown account is in a lobby.
+    lockGrid: (code: string | undefined) =>
+        `${code ? `In lobby ${code}` : 'In a lobby'}: the characters can’t be changed until you leave it.`,
+    // A press on an action the lock holds back (shown under the actions, read out).
+    lockedLobbyPress: (code: string | undefined) =>
+        `This account is ${code ? `in lobby ${code}` : 'in a lobby'}. Leave the lobby first.`,
+    lockedActivePress: (name: string, code: string | undefined) =>
+        `${name} is ${code ? `in lobby ${code}` : 'in a lobby'}. Leave the lobby first.`,
+    lockedTournamentPress: (name: string | undefined) =>
+        `This account is registered in ${name ? `tournament ${name}` : 'a tournament'}. It can be deleted once the tournament ends or is cancelled.`,
+
     // The shown account
     accountSection: (name: string) => `Game account ${name}`,
     nameLabel: 'Account name',
-    editName: 'Edit account name',
+    // S14.5w (A233 item 9): the always-open field's line
+    nameHint: `Up to ${GAME_ACCOUNT_NAME_MAX} characters. Saved when you press Enter or leave the field.`,
     uidLabel: 'HSR UID',
     uidFixed: 'Fixed once added. A moderator can correct a UID.',
     regionLabel: 'Region',
@@ -54,9 +79,9 @@ export const ROSTER_TEXT = {
     // A231 item 14
     duplicateUid:
         'Another account uses this UID too. If this UID is yours, a moderator can sort it out.',
-    copyFrom: 'Copy roster from…',
+    // S14.5w (A233 item 13): out of the shown account into one the person picks
+    copyTo: 'Copy roster to…',
     deleteAccount: 'Delete account',
-    confirmDelete: 'Confirm delete?',
     deleted: (name: string) => `${name} was deleted.`,
     // An open delete or copy dialog whose account left the list meanwhile (S14.5b2 fix S4): it closes, nothing sent.
     dialogGone: (name: string) =>
@@ -111,22 +136,27 @@ export const ROSTER_TEXT = {
     createRegion: (region: string) => `Region: ${region}`,
     createFixed:
         'The UID cannot be changed after you add the account. A moderator can correct a UID.',
-    ownDuplicate: 'You already have a game account with this UID. Pick it from the list above.',
+    // A233 item 12: the page's check before sending starts with the module's own refusal of the same case.
+    ownDuplicate: `${GAME_ACCOUNT_TEXT.ownDuplicate} Pick it from the list above.`,
     create: 'Add account',
     creating: 'Adding…',
     created: (name: string) => `${name} was added.`,
     cancel: 'Cancel',
     close: 'Close',
 
-    // Copy dialog (A231 item 15: copy only)
+    // Copy dialog (A231 item 15: copy only; S14.5w, A233 item 13: out of the shown account into the one picked, the
+    // numbers about the account copied into)
     copyTitle: 'Copy a roster',
-    copySourceLabel: 'Copy from',
-    copyInto: (name: string) => `Into ${name}`,
-    copyRule:
-        'Every character on the account you copy from is added here at its eidolon. Characters this account has that the other does not stay as they are.',
-    copyOutcome: (adds: number, changes: number, keeps: number) =>
-        `Adds ${adds}, changes ${changes}, keeps ${keeps}.`,
+    copyFromName: (name: string) => `From ${name}`,
+    copyTargetLabel: 'Copy to',
+    copyTargetLocked: (code: string | undefined) => (code ? `in lobby ${code}` : 'in a lobby'),
+    copyRule: (source: string) =>
+        `Every character on ${source} is added to the account you pick, at its eidolon. Characters that account has and ${source} does not stay as they are.`,
+    copyOutcome: (adds: number, changes: number, keeps: number, target: string) =>
+        `This adds ${plural(adds, 'character', 'characters')} to ${target}, changes ${changes.toLocaleString('en-US')}, and keeps ${keeps.toLocaleString('en-US')}.`,
     copyEmpty: (name: string) => `${name} has no characters: there is nothing to copy.`,
+    copyNoTarget:
+        'Every other account is in a lobby right now, so there is no account to copy into. Leave the lobby first.',
     copyConfirm: 'Copy roster',
     copying: 'Copying…',
     copied: (source: string, target: string) => `Copied ${source}’s roster into ${target}.`,

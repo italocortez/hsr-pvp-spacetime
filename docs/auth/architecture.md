@@ -190,7 +190,7 @@ A95(1) guest retention (Phase S10h execution): the weekly identity clean-up (`pe
 | `view_my_identity` | ctx.sender only | Caller's identity mapping: `{ identity, userId }` (Phase S9b execution) |
 | `view_admin_user_private` | Moderator+ only | One row per linked user: userId, loginMethod, providerId, providerUsername (Phase S9b execution: staff-only full read after the role check, no audit columns; since S11a read from `User`, A77) |
 | `view_admin_users` | Moderator+ only | Every User row without the provider columns: id (PK), username, displayName, isGuest, role, hasDiscordLinked (derived), avatarCharacterName, displayedAchievementId?, deletedAt?, the four audit columns (Phase S11a execution, A77(1)) |
-| `view_user_by_username(username)` | anonymous arg view | At most one `User` projection for the exact username (Phase S9b execution, PAGE-MAP D7); to be retired as the availability check (A231 item 5, Phase S14.5u execution) |
+| `view_user_by_username(username)` | anonymous arg view | At most one `User` projection for the exact username (Phase S9b execution, PAGE-MAP D7); to be retired as the availability check (A231 item 5, Phase S14.5u execution). _Removed in Phase S14.5v execution (DECISIONS.md A233 item 22)._ |
 | `view_username_taken(username)` | ctx.sender only (callerUserId), arg view | At most one row `{ username, taken: true }` when another account holds the trimmed, lowercased name; nothing for a visitor, a suspended caller, a free name or the caller's own (Phase S14.5u execution, A231 item 5) |
 | `view_public_hsr_accounts` | Anonymous (projection-based privacy) | HsrAccount rows where `isRosterPublic=true`; rating included when `isRatingPublic=true`. Flat rows (one per character). Renamed from `view_public_accounts` in Phase 15.5 (D-04) — `hsr_` names the source table explicitly. Stays `anonymousView` per Phase 15.5 D-05 (projection body is the privacy gate, not subscription timing). |
 
@@ -257,6 +257,12 @@ old enrolment guard ("You are enrolled in a tournament that has not finished. Wi
 is removed (S10g review F1, A94(2)): a live enrolment is settled by `performUserDeletion` (withdrawn before the
 bracket exists, disqualified once it exists), the same as for a guest. Admin, ban and server deletions have no organizer guard (A94 does not
 decide one): the tournament keeps its `organizerId`, and Moderator+ still hold every owner permission.
+
+**delete_my_account Admin guard (Phase S14.5v execution, DECISIONS.md A233 item 26).** First of all, an Admin's own
+account (and SYSTEM, reached through a server identity) is refused: "An Admin cannot be deleted from the app."
+(`ensureNotAdminDeletion`, `helpers/identity/adminProtection.ts`). Deleting an Admin is server only
+(`server_delete_user`); the app paths and their texts: [../admin/architecture.md](../admin/architecture.md) "Phase
+S14.5v execution".
 
 Prior to Phase 15.2, `admin_ban_user` and `clientConnected` set `deletedAt` but never scheduled the cascade job — the `UserDeletionJob.insert` was missing at both sites (R1 latent bug).
 
@@ -705,10 +711,11 @@ Behaviour scenarios: [contract](contract.md) Phase History rows tagged `Phase S1
 | Second fix pass: lowercasing order by `createdDate` (id as tie-break), an already lowercase name never renamed; the `manage-user` safe procedure (`show`, then `id:<n>`); `user_` reserved, the fallback admitted by its shape; guests named `guest_<hex8>` and lowercased by `server_lowercase_usernames` (user ruling of 2026-11-18) | Phase S14.5s execution (DECISIONS.md A228; review S1, S2, M1) | 2026-11-18 |
 | One display name change per hour (`update_display_name` only, guests too; the current name a no-op; staff renames and sign-in exempt): new private `user_display_name_rate`, deleted with the user and by the nuke; the interval logic shared with the username's (`consumeOncePerInterval`); new per-caller `view_username_taken(username)` (taken or free, signed-in non-suspended callers, lowercased index read, own name free, nothing of the holder); `view_user_by_username` unchanged, its retirement open | Phase S14.5u execution (DECISIONS.md A231 items 2, 5) | 2026-11-18 |
 | Fix pass: `applyProviderLink` deletes a guest's `UserDisplayNameRate` row when the sign-in replaces the display name (review S2 option (b)); `view_username_taken` returns no row for a query over 32 characters before the index read (L3); normalisation wording corrected (L4) | Phase S14.5u execution (review S2, L3, L4) | 2026-11-18 |
+| `view_user_by_username` removed (A233 item 22: with this breaking publish; the taken check is `view_username_taken`); `delete_my_account` refuses an Admin's own account and SYSTEM (A233 item 26) | Phase S14.5v execution (DECISIONS.md A233 items 22, 26) | 2026-11-26 |
 
 ---
 
-*Last updated: 2026-11-18 (S14.5u fix pass)*
+*Last updated: 2026-11-26 (S14.5v)*
 *Feature owner: Phase 01 / Phase 12 / Phase 16*
 
 **Behavior specification** (acceptance scenarios, edge cases, phase history): See [contract.md](contract.md)

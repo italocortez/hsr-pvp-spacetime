@@ -1,3 +1,4 @@
+import type { MyLobbyListRow } from '@bindings/types';
 import {
     createMemoryHistory,
     createRootRoute,
@@ -7,6 +8,7 @@ import {
 } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AuthSnapshot, setAuthSnapshot } from '@/auth/authStore';
+import type { AccountLocks } from '@/lib/accountLocks';
 import { type GameAccount, regionOfUid } from '@/lib/gameAccounts';
 import { createRosterEditStore, type RosterTransport } from '@/lib/rosterEditStore';
 import { ROSTER_REFUSAL, type UpsertItem } from '@/lib/rosterEdits';
@@ -18,10 +20,10 @@ import {
 } from '@/pages/profile/RosterAccountsPanel';
 import { RosterCharacterGrid } from '@/pages/profile/RosterCharacterGrid';
 import { ROSTER_TEXT } from '@/pages/profile/rosterText';
-import { rosterVariantsOf } from '@/pages/profile/rosterVariants';
 import { useRosterEditing } from '@/pages/profile/useRosterEditing';
 import { AppShell } from '@/shell/AppShell';
 import { setConnectionStatus } from '@/stdb/connectionStatus';
+import { setMyLobbies } from '@/stdb/myLobbies';
 import { NotConnectedError } from '@/stdb/useReducerCall';
 import styles from './RosterDemo.module.css';
 import { DEMO_ARCHETYPES, DEMO_CHARACTERS } from './rosterDemoData';
@@ -41,14 +43,16 @@ import { DEMO_ARCHETYPES, DEMO_CHARACTERS } from './rosterDemoData';
  *
  * Address parameters: `state` = three (default) | many (60 owned) | waiting | saved | saving (a call that never
  * returns) | paused (every call refused as too quick) | offline (no connection) | refused (a lobby lock refusal, no
- * notice) | locked (the same in a lobby, with the notice) | servererror (every call fails with an `InternalError`,
- * fix pass M2) | empty | full | long | lobby | lobbyEmpty | guest | loading | failed; `chars` = loading | failed (the
- * characters); `delay` = the fake call's time in ms (default 450; e.g. 4000 to make edits during a flight, fix pass
- * S1, or to watch the sticky save line while scrolled, S5); `delete`, `chips`, `rename`, `card`, `save` = A (default)
- * | B (rosterVariants.ts); `shell=1` puts the fixture inside the real app shell, `pill=1` adds its reconnecting line
- * (`prepareShell`). Example: `/dev/roster?state=paused&card=B&save=B`, `/dev/roster?state=many&delay=4000`,
- * `/dev/roster?state=locked&shell=1&pill=1`. The rows of a landed call are in the fixture's cache before the call
- * resolves and on screen one render later, as in the app; the queue reads the cache (second review S1).
+ * notice) | locked (the same in a lobby, with the fallback notice: `view_my_locked_accounts` not answered) | locks
+ * (S14.5w, A233 item 6: the view answered; the active account is in lobby K7QX2, the second is registered in a
+ * tournament) | servererror (every call fails with an `InternalError`, fix pass M2) | empty | full | long | lobby |
+ * lobbyEmpty | guest | loading | failed; `chars` = loading | failed (the characters); `delay` = the fake call's time
+ * in ms (default 450; e.g. 4000 to make edits during a flight, fix pass S1, or to watch the sticky save line while
+ * scrolled, S5); `shell=1` puts the fixture inside the real app shell, `pill=1` adds its reconnecting line, `guest=1`
+ * signs the bar in as a guest (with a lobby state: a guest in lobby K7QX2, whose Sign out waits) (`prepareShell`). The look switches of S14.5b2 and S14.5b3 are gone (A233 items 7 to 11). Example:
+ * `/dev/roster?state=locks`, `/dev/roster?state=many&delay=4000`, `/dev/roster?state=locked&shell=1&pill=1`. The rows
+ * of a landed call are in the fixture's cache before the call resolves and on screen one render later, as in the app;
+ * the queue reads the cache (second review S1).
  */
 
 const DEMO_MARK = 'hsr-dev-roster-demo';
@@ -63,6 +67,7 @@ const STATES = [
     'offline',
     'refused',
     'locked',
+    'locks',
     'servererror',
     'empty',
     'full',
@@ -193,11 +198,16 @@ const LOBBY_REFUSALS = {
     edit: 'Cannot edit characters on this account while you have an account selected in lobby K7QX2. Leave the lobby first.',
 };
 
+/** `state=locks`: what `view_my_locked_accounts` would send, grouped (`accountLocksFromRows`). */
+const DEMO_LOCKS: AccountLocks = new Map([
+    [1, [{ kind: 'lobby', lobbyId: 42, joinCode: 'K7QX2' }]],
+    [2, [{ kind: 'tournament', tournamentId: 7, name: 'Spring Cup' }]],
+]);
+
 function readParams() {
     const params = new URLSearchParams(window.location.search);
     const raw = params.get('state') ?? 'three';
     const state = (STATES as readonly string[]).includes(raw) ? (raw as DemoState) : 'three';
-    const b = (key: string) => params.get(key) === 'B';
     const chars = params.get('chars');
     const delay = Number(params.get('delay'));
     return {
@@ -205,18 +215,11 @@ function readParams() {
         shell: params.get('shell') === '1',
         delay: Number.isFinite(delay) && delay > 0 ? Math.min(delay, 60_000) : WAIT_MS,
         chars: chars === 'loading' || chars === 'failed' ? chars : ('ready' as const),
-        variants: rosterVariantsOf({
-            delete: b('delete'),
-            chips: b('chips'),
-            rename: b('rename'),
-            card: b('card'),
-            save: b('save'),
-        }),
     };
 }
 
 function DemoBody() {
-    const { state, chars, variants, delay, shell } = useMemo(readParams, []);
+    const { state, chars, delay, shell } = useMemo(readParams, []);
     const [accounts, setAccountsState] = useState<GameAccount[]>(() => fixture(state));
     // The fixture's "cache": changed at once (a landed call's rows are in it before the call resolves, as in the
     // SDK), shown a render later. The queue reads it through `readAccounts` (second review S1).
@@ -226,8 +229,11 @@ function DemoBody() {
         setAccountsState(rowsRef.current);
     };
     const readAccounts = useCallback(() => rowsRef.current, []);
-    const inLobby = state === 'lobby' || state === 'lobbyEmpty' || state === 'locked';
+    const inLobby =
+        state === 'lobby' || state === 'lobbyEmpty' || state === 'locked' || state === 'locks';
     const lobby: RosterLobby | undefined = inLobby ? { id: 42, code: 'K7QX2' } : undefined;
+    // The view's answer only in `state=locks`; elsewhere it has not answered (the fallback notice in the lobby states).
+    const locks = state === 'locks' ? DEMO_LOCKS : undefined;
 
     // The fake transport: lands after a short wait and changes the fixture's rows, or answers as the state asks.
     const [store] = useState(() => {
@@ -308,7 +314,7 @@ function DemoBody() {
         },
         setActive: async (target) => {
             await wait();
-            if (inLobby) return LOBBY_REFUSALS.setActive;
+            if (inLobby && state !== 'locks') return LOBBY_REFUSALS.setActive;
             setAccounts((list) => list.map((a) => ({ ...a, isActive: a.id === target.id })));
             return null;
         },
@@ -326,7 +332,7 @@ function DemoBody() {
             if (!(await editing.flushAndWait([source.id, target.id], 10_000)))
                 return ROSTER_TEXT.copyUnsaved;
             await wait();
-            if (inLobby) return LOBBY_REFUSALS.copy;
+            if (inLobby && state !== 'locks') return LOBBY_REFUSALS.copy;
             setAccounts((list) =>
                 list.map((a) => {
                     if (a.id !== target.id) return a;
@@ -352,17 +358,13 @@ function DemoBody() {
                     {STATES.map((s) => (
                         <a
                             key={s}
-                            href={`?state=${s}${variantQuery()}`}
+                            href={`?state=${s}${keptQuery()}`}
                             aria-current={s === state ? 'page' : undefined}
                         >
                             {s}
                         </a>
                     ))}
                 </nav>
-                <p className={styles.variants}>
-                    delete {variants.delete} · chips {variants.chips} · rename {variants.rename} ·
-                    card {variants.card} · save {variants.save}
-                </p>
             </header>
             <Main className={styles.main}>
                 <RosterAccountsPanel
@@ -370,17 +372,18 @@ function DemoBody() {
                     accounts={editing.accounts}
                     ratingConfig={undefined}
                     lobby={lobby}
+                    locks={locks}
                     actions={actions}
-                    variants={variants}
                     onLinkDiscord={() => {}}
                     pendingIds={editing.pendingIds}
                     onSwitchAccount={(from) => {
                         editing.flush(from.id);
                         editing.dismissRefusal(from.id);
                     }}
-                    grid={(shown) => (
+                    grid={(shown, lock) => (
                         <RosterCharacterGrid
                             account={shown}
+                            lock={lock}
                             characters={chars === 'loading' ? [] : DEMO_CHARACTERS}
                             dataState={chars}
                             archetypeNames={DEMO_ARCHETYPES}
@@ -392,7 +395,6 @@ function DemoBody() {
                             restoreLevelOf={editing.restoreLevelOf}
                             onRetrySave={editing.retry}
                             onRetry={() => {}}
-                            variants={variants}
                         />
                     )}
                 />
@@ -402,14 +404,10 @@ function DemoBody() {
     return shell ? <AppShell>{page}</AppShell> : page;
 }
 
-function variantQuery(): string {
-    const params = new URLSearchParams(window.location.search);
-    const kept = ['delete', 'chips', 'rename', 'card', 'save']
-        .filter((k) => params.get(k) === 'B')
-        .map((k) => `&${k}=B`);
-    const chars = params.get('chars');
-    if (chars) kept.push(`&chars=${chars}`);
-    return kept.join('');
+/** The parameters a state link keeps (the characters' state). */
+function keptQuery(): string {
+    const chars = new URLSearchParams(window.location.search).get('chars');
+    return chars ? `&chars=${chars}` : '';
 }
 
 // An index route so `/` is a match and not a "not found" (the shell would render it as a splash, `shell=1`).
@@ -427,15 +425,33 @@ const router = createRouter({
 function prepareShell(): void {
     const params = new URLSearchParams(window.location.search);
     if (params.get('shell') !== '1') return;
+    // S14.5w: `guest=1` signs the bar in as a guest (the phone chip, the guest's sign-out); in a lobby state the
+    // viewer's lobby is K7QX2 (Layer 0's store), so a guest's Sign out says to leave it first (A233 item 1).
+    const guest = params.get('guest') === '1';
     setAuthSnapshot({
         ready: true,
         user: {
             id: 1,
             role: { tag: 'User' } as NonNullable<AuthSnapshot['user']>['role'],
-            isGuest: false,
-            displayName: 'Nathyron',
+            isGuest: guest,
+            displayName: guest ? 'guest_0a1b2c3d' : 'Nathyron',
         },
     });
+    const state = params.get('state') ?? '';
+    if (['lobby', 'lobbyEmpty', 'locked', 'locks'].includes(state)) {
+        setMyLobbies(
+            [
+                {
+                    id: 42,
+                    joinCode: 'K7QX2',
+                    name: 'Scrim',
+                    stage: { tag: 'Waiting' },
+                    isAway: false,
+                } as MyLobbyListRow,
+            ],
+            true,
+        );
+    }
     setConnectionStatus(
         params.get('pill') === '1'
             ? { state: 'reconnecting', reason: 'fixture' }

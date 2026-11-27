@@ -4,9 +4,11 @@
  *
  *   (a) D-17: admin_delete_row('User') soft-deletes and schedules run_user_deletion 5 s out; the job fires on its own,
  *       evicts the verified user to the DeletedUser archive and severs every identity. Observed through
- *       view_admin_deleted_users (the admin's subscription), view_user_by_username (anonymous arg view, A44(1)) and
- *       the victim's own view_my_identity. admin_delete_row is Admin-only (`ensureAdmin`), so the actor is an Admin
- *       (the brief's "Moderator" cannot call it).
+ *       view_admin_deleted_users (the admin's subscription), view_username_taken (the admin's signed-in name check,
+ *       one row at most; T-S14.5v: it replaces view_user_by_username, removed by A233 item 22) and the victim's own
+ *       view_my_identity. A user pending deletion still holds the name, so "free" after the job means the User row
+ *       itself is gone. admin_delete_row is Admin-only (`ensureAdmin`), so the actor is an Admin (the brief's
+ *       "Moderator" cannot call it).
  *   (b) The GC chains are armed: exactly one IdentityGcJob and one LobbyGcJob row (seeded by bootstrap; each run
  *       re-arms its own row). No view exposes the job tables, so the count goes through `spacetime sql`.
  *   (c) run_tournament_finalize firing on its own: todo (see the reason on the line).
@@ -33,11 +35,11 @@ describe('Scheduler chains fire without a manual tick (§D.5, F14)', () => {
             await setRole(admin.username, 'Admin');
             await subscribe(admin.conn, [
                 'SELECT * FROM view_admin_deleted_users',
-                `SELECT * FROM view_user_by_username('${victim.username}')`,
+                `SELECT * FROM view_username_taken('${victim.username}')`,
             ]);
             await waitFor(
-                () => [...admin.conn.db.viewUserByUsername.iter()].find((u) => u.userId === victim.userId),
-                'victim found by username before the deletion',
+                () => [...admin.conn.db.viewUsernameTaken.iter()].find((r) => r.username === victim.username && r.taken),
+                'victim username taken (view_username_taken) before the deletion',
             );
             expect([...admin.conn.db.viewAdminDeletedUsers.iter()].some((d) => d.id === victim.userId)).toBe(false);
 
@@ -50,7 +52,8 @@ describe('Scheduler chains fire without a manual tick (§D.5, F14)', () => {
                 20_000,
             );
             expect(archived.isGuest).toBe(false);
-            expect([...admin.conn.db.viewUserByUsername.iter()].some((u) => u.userId === victim.userId)).toBe(false);
+            // The name is free: the User row went in the same transaction as the archive row (a pending deletion still holds it).
+            expect([...admin.conn.db.viewUsernameTaken.iter()].some((r) => r.username === victim.username)).toBe(false);
             // The cascade deleted every UserIdentity row of the victim: its own session's identity view is empty.
             await waitFor(() => victim.conn.db.viewMyIdentity.count() === 0n, 'victim view_my_identity emptied', 10_000);
         },

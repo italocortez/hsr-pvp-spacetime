@@ -2,8 +2,8 @@
 // S9b (A37 calendar contexts, A45(4), PAGE-MAP calendar + D2 / D7): the four calendar tables are private since S3;
 // the calendar page reads them through these per-sender views. Names and avatars are denormalized (labels through
 // userCard: User.displayName / avatarCharacterName, else the archived label with no avatar), so no calendar route
-// subscribes `User` (D2); a player is found by exact username through view_user_by_username (D7). No audit columns in
-// any row.
+// subscribes `User` (D2). The exact-username search (D7) used view_user_by_username, removed in S14.5v (A233 item 22);
+// it gets its own signed-in lookup with the calendar page (docs/calendar/architecture.md). No audit columns in any row.
 //
 // 1. view_my_calendar_events            — own events, events the caller is invited to, events of the caller's
 //                                         tournament matches; busy blocks of the visible saved calendars (S10ac)

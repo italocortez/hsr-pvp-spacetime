@@ -94,7 +94,7 @@ Called through a server-identity connection: `npm run stdb:system-preset -- --ta
 ### admin_delete_row(tableName, primaryKeyJson)
 1. `ensureAdmin(ctx)` -- requires Admin role
 2. Switch on `tableName` with table-specific guards:
-   - `User`: soft-delete (set `deletedAt`), block if hosting/in active lobby or match step, schedule `UserDeletionJob` for 5s cascade. Phase S10e: the SYSTEM user is rejected ("The SYSTEM user cannot be deleted.")
+   - `User`: soft-delete (set `deletedAt`), block if hosting/in active lobby or match step, schedule `UserDeletionJob` for 5s cascade. Phase S10e: the SYSTEM user is rejected ("The SYSTEM user cannot be deleted."). Phase S14.5v (A233 item 26): an Admin is rejected ("An Admin cannot be deleted from the app."), and so is a `UserIdentity` deletion that would delete a guest Admin
    - `UserIdentity`: Phase S10e execution (identity audit #5): the key is the identity hex, parsed with `Identity.fromString` ("Invalid primary key for UserIdentity: expected an identity hex string") and found by PK; the mapping and the identity's `UserPresence` row are deleted; a guest left with no identity goes through `performUserDeletion` (admin actor). Fix pass (review N9): an identity with a `ServerIdentity` row is refused ("A server identity mapping cannot be deleted."), as is any mapping of the SYSTEM user ("A mapping of the SYSTEM user cannot be deleted."), the rows identity GC also keeps. Fix pass (review F5): when the user is not deleted and has no live `UserPresence` row left, each of the user's memberships that is online and not away / abandoned goes through `markMemberOffline` (admin actor): `isOnline = false`, `disconnectedAt` in a live stage under Standard / Deferred, the 15 s `RefereeTransferCheck` as for a disconnect (`client_disconnected` never runs for the deleted identity)
    - `HsrCharacter`, `HsrLightcone`: delete by name PK
    - `HsrCharacterCost`, `HsrLightconeCost`: iter-find by composite key
@@ -129,6 +129,7 @@ Phase S10e execution (identity audit #9): rejects the SYSTEM user ("The SYSTEM u
 2. Find user by id -- reject if not found
 3. Validate `roleTag` against Role enum variants
    - A216 (suspension-s1 fix pass): when the target is another Admin (not the caller) and `roleTag` differs from their current role, refused with "Only the server can change an Admin's role." (`ADMIN_ROLE_SERVER_ONLY_TEXT`). Every other field of an Admin, and an Admin's own role, stay editable here. Another Admin's role changes only through `server_set_role` (the `manage-user set-role` script, as SYSTEM), which accepts any user but SYSTEM. `mod_promote_to_host` / `mod_demote_from_host` already refuse any target that is not User / TournamentHost, so no other app reducer can change an Admin's role
+   - A233 item 25 (Phase S14.5v execution): `roleTag` `Admin` for a user whose role is below Admin is refused with "Only the server can make a user an Admin." (`ADMIN_PROMOTION_SERVER_ONLY_TEXT`); see "Phase S14.5v execution" below
 4. If username changing: check uniqueness via `User.username.find()`
 5. `User.id.update()` with new display name, username, role
 6. Phase S10r execution (A122(1)): before step 3 a user pending deletion is refused and both names go through the rename rules; after step 5 the solo team names are synced. Details in "Phase S10r execution" below
@@ -140,6 +141,7 @@ Phase S10e execution (identity audit #9): rejects the SYSTEM user ("The SYSTEM u
 3. Check for existing ban: `ban_record_provider_id.filter(providerId)` + in-memory banType filter (D-WR-01: multi-column index causes PANIC)
 4. Insert `BanRecord` row
 5. Find user via `UserPrivate.user_private_discord_id.filter(providerId)`, soft-delete if found (D-08 enforcement point 3)
+6. Phase S14.5v execution (A233 item 26): the linked users are found before step 4, and an Admin or SYSTEM among them refuses the ban ("An Admin cannot be banned from the app."); nothing is written. See "Phase S14.5v execution" below
 
 ### admin_unban_user(banRecordId)
 1. `ensureAdmin(ctx)` -- requires Admin role
@@ -377,6 +379,28 @@ PartnerServer (id: u32 autoInc PK)  [PUBLIC -- public: true]   tables/admin/part
 - **`server_nuke_test_data` keeps the table**: it is site content an Admin keeps, like the config rows the nuke preserves (`AbuseConfig`, `EloConfigTable`, `AccountRatingConfig`), not test state.
 - Tests: `spacetimedb/src/__tests__/admin/partner-servers.test.ts`.
 
+## Phase S14.5v execution (DECISIONS.md A233 items 25, 26)
+
+What only the server may do to an Admin, alongside A215 (suspension) and A216 (an Admin's role). No reducer changes its
+parameters; the new refusals are behaviour only. Texts and the predicate live in the new
+`helpers/identity/adminProtection.ts` (`isProtectedAdmin`: the Admin role, or the username `SYSTEM`).
+
+| Path | Rule | Text |
+|---|---|---|
+| `admin_update_user` | `roleTag` `Admin` for a user whose role is below Admin is refused, for every caller (an Admin who stepped down included); an Admin's own row may keep `Admin`; Moderator and lower stay settable for non-Admins (A233 item 25). The A216 rule is unchanged | "Only the server can make a user an Admin." (`ADMIN_PROMOTION_SERVER_ONLY_TEXT`, `reducers/admin/admin.ts`) |
+| `admin_ban_user` | refused when a user linked to the provider id (same login method) is an Admin or SYSTEM, before anything is written; an unlinked provider id and a non-Admin's are banned as before | "An Admin cannot be banned from the app." (`ADMIN_BAN_FROM_APP_TEXT`) |
+| `admin_delete_row('User')` | after the SYSTEM check ("The SYSTEM user cannot be deleted.", kept), an Admin is refused | "An Admin cannot be deleted from the app." (`ADMIN_DELETE_FROM_APP_TEXT`) |
+| `admin_delete_row('UserIdentity')` | refused when it would delete the user (a guest's last identity) and that user is an Admin (only the server can make a guest one); a mapping that leaves the user an identity is deleted as before | same |
+| `delete_my_account` | refused for an Admin's own account; this also stops a server identity (mapped to SYSTEM) from deleting SYSTEM through it | same |
+
+Server paths kept: `server_set_role` (`manage-user set-role`) promotes to and demotes from Admin; `server_delete_user`
+(`manage-user delete`) deletes an Admin. There is no server ban reducer, so an Admin cannot be banned at all now: the
+server demotes first (`set-role`), then an Admin bans from the app, or the server deletes the account. Not changed:
+`mod_promote_to_host` (sets TournamentHost, only from User: no route to Admin); the guest-only deletion paths of the
+identity GC (`admin_gc_identities`, `run_identity_gc`) and of the guest merge on sign-in (`providerLink.ts`), since a
+guest becomes an Admin only through the server. Tests: `spacetimedb/src/__tests__/admin/admin-role-guard.test.ts`
+(A233 item 25 block), `spacetimedb/src/__tests__/admin/admin-ban-delete-guard.test.ts`.
+
 ## Phase History
 
 | Decision | Source | Date |
@@ -420,10 +444,12 @@ PartnerServer (id: u32 autoInc PK)  [PUBLIC -- public: true]   tables/admin/part
 | Public `PartnerServer` table without audit columns (user ruling); `description` column added by the brief; `admin_*` / `server_*` add, update, remove partner server; at most 12 rows; `server_nuke_test_data` keeps the table; `requireServer` exported | Phase S14.4p execution (user ruling 2026-11-17) | 2026-11-17 |
 | New `server_set_maintenance(on)` (`requireServer`, SYSTEM audit actor, same `AbuseConfig.maintenanceMode` column as the Admin path through `setMaintenanceMode`; the same value writes nothing); `stdb:maintenance` script (`on`, `off`, `status`) | Phase MNT1 execution (user ruling 2026-11-18) | 2026-11-18 |
 | New `server_refresh_system_preset()` (`requireServer`; `refreshSystemLobbyPreset` brings a never-edited system preset to the constants, leaves an Admin's edit, logs the outcome); `stdb:system-preset` script (`refresh`, `--dry-run`); init item 6 corrected (the seed also refreshes) | Phase S14.4s execution (user ruling 2026-11-18) | 2026-11-18 |
+| `admin_update_user` refuses a promotion to Admin ("Only the server can make a user an Admin."); `server_set_role` keeps it | Phase S14.5v execution (DECISIONS.md A233 item 25) | 2026-11-26 |
+| `admin_ban_user`, `admin_delete_row('User')`, `admin_delete_row('UserIdentity')` (a guest's last identity) and `delete_my_account` refuse an Admin or SYSTEM ("An Admin cannot be banned from the app." / "An Admin cannot be deleted from the app."; `helpers/identity/adminProtection.ts`); `server_delete_user` keeps the power; no server ban reducer exists | Phase S14.5v execution (DECISIONS.md A233 item 26) | 2026-11-26 |
 
 ---
 
-*Last updated: 2026-11-11 (S11a part 2)*
+*Last updated: 2026-11-26 (S14.5v)*
 *Feature owner: Phase 01 / Phase 09 / Phase 12 / Phase 15*
 
 **Behavior specification** (acceptance scenarios, edge cases, phase history): See [contract.md](contract.md)

@@ -207,8 +207,9 @@
     text-transform: uppercase;
     color: var(--color-mist);
 
-    /* Narrow screens show the disc only (the mockups); the name stays the button's name. */
-    @media (--bp-sm) {
+    /* The phone form (at and below the bar's menu switch point, A233 item 3) shows the disc only, as the mockups;
+       the name stays the button's name. */
+    @media (--nav-menu) {
         position: absolute;
         inline-size: 1px;
         block-size: 1px;
@@ -235,7 +236,11 @@
     }
 }
 
-/* A guest's chip (S14.5a2, A231 item 8): a small outlined "Guest" mark after the name; on phones after the disc. */
+/*
+ * A guest's chip (S14.5a2, A231 item 8): a small outlined "Guest" mark after the name. In the phone form the chip is
+ * the disc alone (A233 item 3, the orchestrator's reading: no "Guest" label either); the mark stays in the button's
+ * name ("Kafka Guest") and the menu says Link Discord.
+ */
 .guestMark {
     flex-shrink: 0;
     padding: 2px 6px;
@@ -248,6 +253,18 @@
     letter-spacing: 0.14em;
     line-height: 1.2;
     text-transform: uppercase;
+
+    @media (--nav-menu) {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        margin: -1px;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
 /* The menu: a popover panel (DESIGN.md 11.3, 12px) under the chip. */

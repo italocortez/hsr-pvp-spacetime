@@ -9,6 +9,7 @@ import { usernameTakenText } from '@shared/identity';
 import { syncLeaderboardCard } from '@module/helpers/stats/leaderboardRebuild';
 import { ensureNotInMaintenance } from '@module/helpers/identity/ensurePermissions';
 import { ensureNotSuspended } from '@module/helpers/identity/suspension';
+import { ensureNotAdminDeletion } from '@module/helpers/identity/adminProtection';
 
 /**
  * Helper: resolve ctx.sender → UserIdentity → User.
@@ -43,6 +44,9 @@ export const delete_my_account = spacetimedb.reducer((ctx) => {
         throw new SenderError('No account found for this identity.');
     }
     const user = resolved.user;
+    // S14.5v (A233 item 26): deleting an Admin's account is server only (server_delete_user), the caller's own included;
+    // this also keeps a server identity (mapped to SYSTEM) from deleting SYSTEM here.
+    ensureNotAdminDeletion(user);
 
     // A94(1): the organizer of a tournament that is not Completed or Cancelled cannot delete the account (guest and
     // verified branch alike). Tournament.organizer_id btree index.

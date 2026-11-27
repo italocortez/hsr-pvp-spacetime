@@ -44,6 +44,13 @@ export const AbuseCounter = __t.object("AbuseCounter", {
 });
 export type AbuseCounter = __Infer<typeof AbuseCounter>;
 
+// The tagged union or sum type for the algebraic type `AccountLockKind`.
+export const AccountLockKind = __t.enum("AccountLockKind", {
+  Lobby: __t.unit(),
+  Tournament: __t.unit(),
+});
+export type AccountLockKind = __Infer<typeof AccountLockKind>;
+
 // The tagged union or sum type for the algebraic type `AccountLockOrigin`.
 export const AccountLockOrigin = __t.enum("AccountLockOrigin", {
   Entry: __t.unit(),
@@ -2047,6 +2054,18 @@ export const MyLobbyListRow = __t.object("MyLobbyListRow", {
 });
 export type MyLobbyListRow = __Infer<typeof MyLobbyListRow>;
 
+export const MyLockedAccountRow = __t.object("MyLockedAccountRow", {
+  hsrAccountId: __t.u32(),
+  get kind() {
+    return AccountLockKind;
+  },
+  lobbyId: __t.option(__t.u32()),
+  joinCode: __t.option(__t.string()),
+  tournamentId: __t.option(__t.u32()),
+  tournamentName: __t.option(__t.string()),
+});
+export type MyLockedAccountRow = __Infer<typeof MyLockedAccountRow>;
+
 export const MyMmrRatingRow = __t.object("MyMmrRatingRow", {
   get gameMode() {
     return GameMode;
@@ -2937,15 +2956,6 @@ export const UserAchievementViewRow = __t.object("UserAchievementViewRow", {
 });
 export type UserAchievementViewRow = __Infer<typeof UserAchievementViewRow>;
 
-export const UserByUsernameRow = __t.object("UserByUsernameRow", {
-  userId: __t.u32(),
-  username: __t.string(),
-  displayName: __t.string(),
-  avatarCharacterName: __t.string(),
-  displayedAchievementId: __t.option(__t.u32()),
-});
-export type UserByUsernameRow = __Infer<typeof UserByUsernameRow>;
-
 export const UserDeletionJob = __t.object("UserDeletionJob", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -3121,6 +3131,11 @@ export const ViewAdminTournamentTeams = __t.object("ViewAdminTournamentTeams", {
 });
 export type ViewAdminTournamentTeams = __Infer<typeof ViewAdminTournamentTeams>;
 
+export const ViewAdminUserAchievements = __t.object("ViewAdminUserAchievements", {
+  userId: __t.u32(),
+});
+export type ViewAdminUserAchievements = __Infer<typeof ViewAdminUserAchievements>;
+
 export const ViewAdminUserIdentities = __t.object("ViewAdminUserIdentities", {});
 export type ViewAdminUserIdentities = __Infer<typeof ViewAdminUserIdentities>;
 
@@ -3145,6 +3160,9 @@ export type ViewLobbyBrowser = __Infer<typeof ViewLobbyBrowser>;
 
 export const ViewLobbyPresets = __t.object("ViewLobbyPresets", {});
 export type ViewLobbyPresets = __Infer<typeof ViewLobbyPresets>;
+
+export const ViewMyAchievements = __t.object("ViewMyAchievements", {});
+export type ViewMyAchievements = __Infer<typeof ViewMyAchievements>;
 
 export const ViewMyAvailability = __t.object("ViewMyAvailability", {});
 export type ViewMyAvailability = __Infer<typeof ViewMyAvailability>;
@@ -3196,6 +3214,9 @@ export type ViewMyLobbyChat = __Infer<typeof ViewMyLobbyChat>;
 
 export const ViewMyLobbyMembers = __t.object("ViewMyLobbyMembers", {});
 export type ViewMyLobbyMembers = __Infer<typeof ViewMyLobbyMembers>;
+
+export const ViewMyLockedAccounts = __t.object("ViewMyLockedAccounts", {});
+export type ViewMyLockedAccounts = __Infer<typeof ViewMyLockedAccounts>;
 
 export const ViewMyMatchHistory = __t.object("ViewMyMatchHistory", {
   page: __t.u32(),
@@ -3347,16 +3368,6 @@ export const ViewTournamentTeams = __t.object("ViewTournamentTeams", {
   tournamentId: __t.u32(),
 });
 export type ViewTournamentTeams = __Infer<typeof ViewTournamentTeams>;
-
-export const ViewUserAchievements = __t.object("ViewUserAchievements", {
-  userId: __t.u32(),
-});
-export type ViewUserAchievements = __Infer<typeof ViewUserAchievements>;
-
-export const ViewUserByUsername = __t.object("ViewUserByUsername", {
-  username: __t.string(),
-});
-export type ViewUserByUsername = __Infer<typeof ViewUserByUsername>;
 
 export const ViewUsernameTaken = __t.object("ViewUsernameTaken", {
   username: __t.string(),

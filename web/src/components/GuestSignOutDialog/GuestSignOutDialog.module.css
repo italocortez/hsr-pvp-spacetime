@@ -35,6 +35,12 @@
     }
 }
 
+/* S14.5w: "Go to lobby" in place of "Sign out" for a guest in a lobby (A233 item 1). */
+.secondary:hover {
+    border-color: rgba(126, 112, 224, 0.5);
+    color: var(--color-iris-hover);
+}
+
 .primary {
     border-color: var(--color-iris);
     background: var(--color-iris);

@@ -445,6 +445,23 @@ Partner servers: the public `partner_server` table behind the landing page's par
 | Unknown id on update or remove | "Partner server not found." |
 | Description only spaces | Stored as empty |
 
+## Acceptance Scenarios (Phase S14.5v execution)
+
+### S14.5v-AD1 Nobody is made an Admin from the app (A233 item 25)
+**Given** an Admin and a user whose role is User, TournamentHost or Moderator, or a guest
+**When** the Admin calls `admin_update_user` with the role Admin for that user
+**Then** "Only the server can make a user an Admin." Nothing changes. An Admin who stepped down cannot take the role back from the app. Moderator and the lower roles stay settable for non-Admins, and an Admin's other fields stay editable with the role sent as Admin. `server_set_role` (`manage-user set-role`) promotes to Admin. `mod_promote_to_host` sets TournamentHost only, and only from User.
+
+### S14.5v-AD2 An Admin is not banned from the app (A233 item 26)
+**Given** an Admin's Discord id (another Admin's or the caller's own)
+**When** an Admin calls `admin_ban_user` with it
+**Then** "An Admin cannot be banned from the app." No ban record is written and nobody is soft-deleted. A Moderator's, a User's or an unlinked Discord id is banned as before. No server ban exists: the server demotes the Admin first, or deletes the account.
+
+### S14.5v-AD3 An Admin is not deleted from the app (A233 item 26)
+**Given** an Admin account
+**When** another Admin calls `admin_delete_row('User', <id>)`, or deletes the last identity of a guest who is an Admin with `admin_delete_row('UserIdentity', ...)`, or the Admin calls `delete_my_account`, or a server identity calls `delete_my_account`
+**Then** "An Admin cannot be deleted from the app." Nothing changes (SYSTEM keeps its own "The SYSTEM user cannot be deleted." in `admin_delete_row`). A Moderator is still deleted from the app; `server_delete_user` (`manage-user delete`) deletes an Admin.
+
 ## Phase History
 
 | Decision | Source | Date |
@@ -479,3 +496,4 @@ Partner servers: the public `partner_server` table behind the landing page's par
 | Partner servers: an Admin-editable public list (name, invite code; no audit columns) behind the landing page's tiles | DECISIONS.md A222 (user ruling 2026-11-17) | 2026-11-17 |
 | Scenarios S14.4p-P1..P6 and edge cases: the `description` column (brief's addition), link forms normalised to the code, refusal texts, 12-row limit, callers, the nuke keeps the table | Phase S14.4p execution | 2026-11-17 |
 | Maintenance mode can be switched by a server identity: `server_set_maintenance(on)` is callable by the Owner or a Delegate only (any other caller, an Admin client and the Linker included, gets "Forbidden: caller is not a registered server identity."); it writes `AbuseConfig.maintenanceMode` with the system actor and has exactly the effect of the Admin's switch (no socket is dropped; new non-Admin connections and the actions of connected non-Admins are refused while it is on); setting the value it already has succeeds and writes nothing. While maintenance is on, server identities still connect and their reducers still run. Script: `npm run stdb:maintenance -- --target test|prod on|off|status` | Phase MNT1 execution (user ruling 2026-11-18) | 2026-11-18 |
+| Scenarios S14.5v-AD1 to AD3. User decisions: A233 item 25 (promotion to Admin server only), item 26 (banning or deleting an Admin server only). Execution choices: the texts, `delete_my_account` of an Admin's own account refused as well, the guest Admin's last identity, no server ban built (none existed) | Phase S14.5v execution (DECISIONS.md A233) | 2026-11-26 |

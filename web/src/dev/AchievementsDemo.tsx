@@ -27,7 +27,9 @@ import {
  * card on made-up rows, since an agent has no earned titles and no shared matches. Opened at `/dev/achievements` on the
  * dev server: main.tsx renders it in place of the app behind `import.meta.env.DEV`, so a production build drops it
  * (its marker `hsr-dev-achievements-demo` must not appear in web/dist, check:patterns gate 3). No connection, no
- * subscription; equipping changes the fixture after a short wait.
+ * subscription; a press on an earned card equips it, a press on the worn card takes it off (S14.5w, A233 item 19: the
+ * card is the control), and the fixture changes after a short wait. `data=some` shows a worn card, earned cards that
+ * can be pressed and locked ones.
  *
  * Address parameters: `view` = achievements (default) | cards. Achievements: `data` = some (default) | none | all;
  * `state` = ready | loading | failed; `guest=1`; `refuse=1` (every equip answers with the module's refusal);

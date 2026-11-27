@@ -238,6 +238,53 @@ for their roster while the rows stay for the match (`docs/lobby/architecture.md`
   `save_loadout` and `delete_loadout` take the base version `baseRev` (replacing `isNew`). Documented in
   [../loadout/architecture.md](../loadout/architecture.md).
 
+## Phase S14.5v execution (DECISIONS.md A233 items 6, 12)
+
+**Which account is locked, and why (A233 item 6).** New per-caller view `view_my_locked_accounts`
+(`views/socialViews.ts`, next to `view_my_roster`), additive. One row per lock on one of the caller's own game accounts,
+none for a free account; keyless; no `userId`, no audit columns:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `hsrAccountId` | u32 | the caller's account |
+| `kind` | `AccountLockKind` (`Lobby` \| `Tournament`, new enum in `types/enums.ts`) | why it is locked |
+| `lobbyId` | u32? | Lobby: the lobby that holds the account |
+| `joinCode` | string? | Lobby: its join code (unset when the Lobby row is gone) |
+| `tournamentId` | u32? | Tournament: the tournament that locks it |
+| `tournamentName` | string? | Tournament: its name |
+
+What each kind refuses (the reducers' own guards, unchanged in behaviour):
+
+| Kind | Refused while the row exists |
+|---|---|
+| Lobby (`accountLobbyLocks`: a `LobbyMemberAccount` row whose membership is not abandoned; an away member still locks) | `batch_upsert_characters`, `batch_remove_characters`, `migrate_roster` from or into the account, `delete_hsr_account`, `set_active_hsr_account` to it; on the caller's **active** account also `set_active_hsr_account` to any other account; staff: `admin_batch_upsert_characters`, `admin_batch_remove_characters`, `admin_delete_hsr_account`, `mod_update_hsr_account_uid` |
+| Tournament (`activeTournamentLocks`: a `TournamentPlayerAccount` row of the owner for this account whose tournament is neither Completed nor Cancelled, D-24 / D-25) | `delete_hsr_account`; staff: `admin_delete_hsr_account`, `mod_update_hsr_account_uid` |
+
+`update_hsr_account` (the name) is never refused by a lock. The view and the reducers read the same two helpers, so the
+page's mark and the refusals cannot disagree: `accountLobbyLocks` (`helpers/lobby/lobbyHelpers.ts`, as before) and the
+new `activeTournamentLocks(ctx, account)` (`helpers/tournament/accountLocks.ts`), which replaces the three copies of
+the tournament check in `delete_hsr_account`, `admin_delete_hsr_account` and `mod_update_hsr_account_uid` (same texts).
+One Lobby row per lobby (rows of the same lobby merged), one Tournament row per tournament. The caller is resolved
+through `callerUserId` (a visitor, an unmapped identity and a suspended caller get nothing). Index-only:
+`UserIdentity.identity`, `HsrAccount.user_id` (at most five), `LobbyMemberAccount.by_account`,
+`LobbyMember.by_lobby_and_user`, `Lobby.id`, `TournamentPlayerAccount.by_user`, `Tournament.id`; no clock. Egress: a
+locked account is rare and a row is about 40 bytes; a free roster sends nothing. Tests:
+`spacetimedb/src/__tests__/roster/locked-accounts-view.test.ts` (every reducer above against every row in five
+scenarios: Waiting lobby, left, tournament cancelled, away mid-match, abandoned).
+
+**A UID the user already has (A233 item 12).** `create_hsr_account` refuses a UID another of the caller's own accounts
+holds, after the UID checks and before the five-account cap: "You already have a game account with this UID."
+(`OWN_DUPLICATE_UID_TEXT`, `helpers/roster/rosterHelpers.ts`; the roster page's `ownDuplicate` text starts with this
+sentence). The staff tools refuse the same case for the target player with "This player already has a game account
+with this UID." (`PLAYER_DUPLICATE_UID_TEXT`): `admin_create_hsr_account` (orchestrator's reading: the proxy keeps the
+player's rule), and `mod_update_hsr_account_uid` after its no-op check (the account's own UID stays a no-op). One
+helper, `userHoldsUid(ctx, userId, uid, exceptAccountId?)` (`HsrAccount.user_id`, at most five rows). The same UID on
+accounts of different users stays allowed and flagged (`recalcDuplicateUid`). Rows that already break the rule are left
+as they are. Tests: `spacetimedb/src/__tests__/roster/own-duplicate-uid.test.ts`.
+
+No table changes shape in the roster folders. Behaviour: [contract](contract.md) "Locked Accounts" and "One UID per
+Player".
+
 ## Phase History
 
 | Decision | Source | Date |
@@ -264,10 +311,12 @@ for their roster while the rows stay for the match (`docs/lobby/architecture.md`
 | Loadout versions: `rev`/`firstRev` on `UserLoadout`, `revFloor` on `UserLoadoutRate`, `baseRev` on both loadout reducers (docs/loadout) | Phase S14.3c-rev execution (DECISIONS.md A198) | 2026-11-17 |
 | `mod_update_hsr_account_uid` (Moderator+): creation's UID checks and duplicate handling, refused for an account selected in a lobby (A142 lock), audit and log line | Phase S14.5s execution (DECISIONS.md A226 item 4) | 2026-11-18 |
 | Fix pass: the UID correction is refused for an account locked by an unfinished tournament (D-25 loop); the lobby refusal names the UID; no log beyond the line | Phase S14.5s execution (DECISIONS.md A228 items 5, 7) | 2026-11-18 |
+| New view `view_my_locked_accounts` (enum `AccountLockKind`): the caller's accounts a lobby or an unfinished tournament locks, from the reducers' own helpers (`accountLobbyLocks`, new `activeTournamentLocks`) | Phase S14.5v execution (DECISIONS.md A233 item 6) | 2026-11-26 |
+| A UID the player already has on another account is refused by `create_hsr_account`, `admin_create_hsr_account` and `mod_update_hsr_account_uid` (`userHoldsUid`); across players unchanged | Phase S14.5v execution (DECISIONS.md A233 item 12) | 2026-11-26 |
 
 ---
 
-*Last updated: 2026-11-10 (S10w)*
+*Last updated: 2026-11-26 (S14.5v)*
 *Feature owner: Phase 02 / Phase 10.4 / Phase 12.3*
 
 **Behavior specification** (acceptance scenarios, edge cases, phase history): See [contract.md](contract.md)

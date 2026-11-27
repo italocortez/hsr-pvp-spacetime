@@ -5,11 +5,12 @@ import styles from './RosterDialogs.module.css';
 import { ROSTER_TEXT as TEXT } from './rosterText';
 
 /*
- * Deleting a game account, look A (S14.5b2; research L2): a small dialog that names the account, its UID and what goes
- * with it (its characters and rating), and says when the active account goes and which one takes its place (the
- * module activates the oldest remaining). "Keep account" first and focused, so a held Enter keeps. The module's
- * refusals (selected in a lobby, locked by a tournament, the rate limit) show in the dialog's error region. Look B is
- * the mockup's two-press button, in the panel (`RosterAccountsPanel`).
+ * Deleting a game account (S14.5b2; research L2; A233 item 7: a dialog, the mockup's two-press button was removed in
+ * S14.5w): a small dialog that names the account, its UID and what goes with it (its characters and rating), and says
+ * when the active account goes and which one takes its place (the module activates the oldest remaining). "Keep
+ * account" first and focused, so a held Enter keeps. The module's refusals (selected in a lobby, locked by a
+ * tournament, the rate limit) show in the dialog's error region; a lock the page already knows of
+ * (`view_my_locked_accounts`) keeps the dialog from opening at all.
  */
 
 export function DeleteGameAccountDialog({

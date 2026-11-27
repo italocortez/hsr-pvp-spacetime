@@ -4,6 +4,7 @@ import { ScheduleAt } from 'spacetimedb';
 import { ensureAdmin } from '@module/helpers/identity/ensurePermissions';
 import { insertWithAudit, updateWithAudit } from '@module/helpers/admin/auditHelpers';
 import { DISCORD_LOGIN_METHOD } from '@module/helpers/lobby/banHelper';
+import { ADMIN_BAN_FROM_APP_TEXT, isProtectedAdmin } from '@module/helpers/identity/adminProtection';
 
 // A46 (S3): BanRecord is keyed by loginMethod + providerId. The admin API still takes the legacy
 // `banTypeTag` ('DiscordId') so the admin fixtures compile; it maps to the login method here.
@@ -13,8 +14,10 @@ const BAN_TYPE_TO_LOGIN_METHOD: Record<string, string> = { DiscordId: DISCORD_LO
 /**
  * Admin-only: Ban a provider ID (e.g., a Discord ID).
  * Creates a BanRecord and soft-deletes the affected user (if any): deletedAt is set and a UserDeletionJob runs the
- * deletion 5 s later (D-08 enforcement point 3). The public `User` row carries deletedAt and view_user_by_username
- * returns [] for a soft-deleted user; view_my_profile does not carry it.
+ * deletion 5 s later (D-08 enforcement point 3). The private `User` row carries deletedAt; view_my_profile does not.
+ * S14.5v (A233 item 26): a provider id linked to an Admin is refused (ADMIN_BAN_FROM_APP_TEXT): banning an Admin is a
+ * server matter, and no server ban reducer exists yet (the server demotes first, server_set_role, or deletes,
+ * server_delete_user).
  */
 export const admin_ban_user = spacetimedb.reducer({
     banTypeTag: t.string(),   // 'DiscordId'
@@ -50,6 +53,13 @@ export const admin_ban_user = spacetimedb.reducer({
         throw new SenderError(`Provider ${banTypeTag}:${providerId} is already banned.`);
     }
 
+    // D-08 enforcement point 3: the users the ban soft-deletes, found via the User.provider_id index (same login
+    // method; A77: merged from UserPrivate). S14.5v (A233 item 26): an Admin (or SYSTEM) among them refuses the whole
+    // ban before anything is written.
+    const linkedUsers = [...ctx.db.User.provider_id.filter(providerId)]
+        .filter((u: any) => u.loginMethod === loginMethod);
+    if (linkedUsers.some(isProtectedAdmin)) throw new SenderError(ADMIN_BAN_FROM_APP_TEXT);
+
     // Create the ban record
     ctx.db.BanRecord.insert(insertWithAudit(ctx, {
         id: 0,  // autoInc
@@ -60,9 +70,6 @@ export const admin_ban_user = spacetimedb.reducer({
     }, admin.id));
 
     // D-08 enforcement point 3: soft-delete the user; the scheduled deletion follows.
-    // Find the user via the User.provider_id index (same login method; A77: merged from UserPrivate).
-    const linkedUsers = [...ctx.db.User.provider_id.filter(providerId)]
-        .filter((u: any) => u.loginMethod === loginMethod);
     for (const user of linkedUsers) {
         if (!user.deletedAt) {
             ctx.db.User.id.update(

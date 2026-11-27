@@ -108,8 +108,11 @@ export const RULE_PAUSE_MS = 600;
 /** A blur this soon after the window got focus back is the click that brought it back (review S2). */
 export const RETURN_GRACE_MS = 300;
 
-/** The page itself lost focus (another window, app or browser tab): not a click elsewhere on the page. */
-function pageLostFocus(): boolean {
+/**
+ * The page itself lost focus (another window, app or browser tab): not a click elsewhere on the page. Shared with the
+ * always-open field (`OpenEditField`, S14.5w), which keeps the same leave rules.
+ */
+export function pageLostFocus(): boolean {
     return !document.hasFocus() || document.visibilityState === 'hidden';
 }
 

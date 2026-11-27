@@ -1,0 +1,218 @@
+/*
+ * The toggle card (S14.5w). Only the control's parts live here; the card's layout, surface and border width are the
+ * caller's. Nothing here changes a size (card.md: draw state with colour, outline and shadow), so a press never moves
+ * the list. The accent: --toggle-accent (iris).
+ *
+ * - Interactive: the pointer cursor; hover lifts the border and tints the surface a little; keyboard focus draws an
+ *   accent outline around the whole card (the control's own ring is moved to the card).
+ * - Pressed: the accent border, a 7% accent tint and a soft glow (the card's ::before, an outset shadow only, so it
+ *   covers nothing inside), and the mark.
+ * - The change: "on" swells the glow and pops the mark in, "off" lets the glow go; transform and opacity only, and
+ *   only without reduced motion (the end state is the same either way).
+ */
+
+.card {
+    position: relative;
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+
+    &::before {
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        box-shadow: 0 0 20px 1px
+            color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 38%, transparent);
+        content: "";
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--duration-fast) var(--ease-out);
+    }
+
+    &[data-interactive] {
+        cursor: pointer;
+    }
+
+    &[data-interactive]:hover:not([data-busy]) {
+        border-color: color-mix(
+            in srgb,
+            var(--toggle-accent, var(--color-iris)) 55%,
+            var(--border-subtle)
+        );
+        background: color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 5%, var(--bg-card));
+    }
+
+    &:has(.control:focus-visible) {
+        outline: 2px solid var(--toggle-accent, var(--color-iris));
+        outline-offset: 3px;
+    }
+
+    &[data-pressed] {
+        border-color: var(--toggle-accent, var(--color-iris));
+        background: color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 7%, var(--bg-card));
+
+        &::before {
+            opacity: 1;
+        }
+    }
+
+    &[data-pressed][data-interactive]:hover:not([data-busy]) {
+        border-color: var(--toggle-accent, var(--color-iris));
+        background: color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 10%, var(--bg-card));
+    }
+
+    &[data-busy] {
+        cursor: progress;
+    }
+}
+
+/* The control: the heading's text, with a hit area over the whole card. */
+.control {
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: start;
+    cursor: inherit;
+
+    &::after {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        content: "";
+    }
+
+    &:focus-visible {
+        outline: none;
+    }
+}
+
+/* Other controls inside stay above the hit area (an info icon, a link). */
+.card :is(a, button):not(.control) {
+    position: relative;
+    z-index: 1;
+}
+
+.mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border: 1px solid color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 55%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--toggle-accent, var(--color-iris)) 18%, transparent);
+    color: var(--color-iris-hover);
+    font-family: var(--font-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    &[data-busy] {
+        border-style: dashed;
+        background: transparent;
+        color: var(--text-body);
+    }
+}
+
+.markIcon {
+    flex-shrink: 0;
+    inline-size: 13px;
+    block-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .card[data-interactive]:active:not([data-busy]) {
+        translate: 0 1px;
+    }
+
+    .card[data-flash="on"] {
+        animation: toggle-card-on 480ms var(--ease-out);
+
+        &::before {
+            animation: toggle-card-glow 480ms var(--ease-out);
+        }
+
+        & .mark {
+            animation: toggle-card-mark 320ms var(--ease-out);
+        }
+    }
+
+    .card[data-flash="off"] {
+        animation: toggle-card-off 320ms var(--ease-out);
+    }
+}
+
+/* The card's own keyframes only time the flash (its end clears the attribute); the visible change is the pseudo's. */
+@keyframes toggle-card-on {
+    from {
+        translate: 0 0;
+    }
+
+    40% {
+        translate: 0 -1px;
+    }
+
+    to {
+        translate: 0 0;
+    }
+}
+
+@keyframes toggle-card-off {
+    from {
+        opacity: 0.85;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes toggle-card-glow {
+    from {
+        opacity: 0;
+        scale: 0.97;
+    }
+
+    45% {
+        opacity: 1;
+        scale: 1.015;
+    }
+
+    to {
+        opacity: 1;
+        scale: 1;
+    }
+}
+
+@keyframes toggle-card-mark {
+    from {
+        opacity: 0;
+        scale: 0.6;
+    }
+
+    60% {
+        opacity: 1;
+        scale: 1.08;
+    }
+
+    to {
+        opacity: 1;
+        scale: 1;
+    }
+}
+
+@media (forced-colors: active) {
+    .card[data-pressed] {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    .mark {
+        border-color: CanvasText;
+    }
+}

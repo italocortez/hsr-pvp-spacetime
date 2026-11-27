@@ -1,4 +1,9 @@
-import type { MyLobbyListRow, MyRosterAccountRow, Season } from '@bindings/types';
+import type {
+    MyLobbyListRow,
+    MyLockedAccountRow,
+    MyRosterAccountRow,
+    Season,
+} from '@bindings/types';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InternalError, SenderError } from 'spacetimedb';
@@ -13,6 +18,7 @@ import {
 } from '@/stdb/referenceSet';
 import { resetRosterEditQueueForTests } from '@/stdb/rosterEditQueue';
 import type { RosterReducersLike } from '@/stdb/types';
+import { MY_LOCKED_ACCOUNTS_QUERY } from '@/stdb/useAccountLocks';
 import { CHARACTERS } from '@/test/costFixtures';
 import { MockTable, profileRow } from '@/test/mockConnection';
 import { signInConnection } from '@/test/mockSignIn';
@@ -296,12 +302,12 @@ describe('/profile/roster: actions', () => {
         expect(screen.getByRole('dialog', { name: 'New game account' })).toBeInTheDocument();
     });
 
+    // T-S14.5w (A233 item 9): the name is an always-open field (no pencil to press first).
     it('rename: Enter sends the name with the stored privacy flags unchanged', async () => {
         const user = userEvent.setup();
         const { conn, reducers } = setup();
         await rosterApplied(conn);
-        await user.click(await screen.findByRole('button', { name: 'Edit account name' }));
-        const field = screen.getByRole('textbox', { name: 'Account name' });
+        const field = await screen.findByRole('textbox', { name: 'Account name' });
         await user.clear(field);
         await user.type(field, 'Main EU{Enter}');
         expect(reducers.updateHsrAccount).toHaveBeenCalledWith({
@@ -354,33 +360,38 @@ describe('/profile/roster: actions', () => {
         );
     });
 
-    it('copy: the numbers of copyOutcome, then migrate_roster in copy mode into the shown account', async () => {
+    // T-S14.5w (A233 item 13): "Copy roster to…", out of the shown account; the numbers describe the account copied into.
+    it('copy: the numbers of copyOutcome for the target, then migrate_roster in copy mode out of the shown account', async () => {
         const user = userEvent.setup();
         const { conn, reducers } = setup();
         await rosterApplied(conn);
-        await user.click(await screen.findByRole('button', { name: 'Copy roster from…' }));
+        await user.click(await screen.findByRole('button', { name: 'Copy roster to…' }));
         const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
-        expect(within(dialog).getByText('Into Main')).toBeInTheDocument();
-        // Alt into Main: Robin added, Kafka E6 to E2 changed, Firefly kept.
-        expect(within(dialog).getByText('Adds 1, changes 1, keeps 1.')).toBeInTheDocument();
+        expect(within(dialog).getByText('From Main')).toBeInTheDocument();
+        expect(within(dialog).getByRole('combobox', { name: 'Copy to' })).toHaveValue('2');
+        // Main into Alt: Firefly added, Kafka E2 to E6 changed, Robin kept.
+        expect(
+            within(dialog).getByText('This adds 1 character to Alt, changes 1, and keeps 1.'),
+        ).toBeInTheDocument();
         await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
         expect(reducers.migrateRoster).toHaveBeenCalledWith({
-            sourceAccountId: 2,
-            targetAccountId: 1,
+            sourceAccountId: 1,
+            targetAccountId: 2,
             mode: 'copy',
         });
     });
 
-    it('copy: a source with no characters leaves nothing to send', async () => {
+    it('copy: a shown account with no characters leaves nothing to send', async () => {
         const user = userEvent.setup();
         const { conn, reducers } = setup([
             ...TWO_ACCOUNTS.slice(0, 2),
             row({ accountId: 3, displayLabel: 'Empty', uid: '612345678' }),
         ]);
         await rosterApplied(conn);
-        await user.click(await screen.findByRole('button', { name: 'Copy roster from…' }));
+        await user.click(await screen.findByRole('radio', { name: /Empty/ }));
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
         const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
-        await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Copy from' }), '3');
+        expect(within(dialog).getByRole('combobox', { name: 'Copy to' })).toBeInTheDocument();
         expect(
             within(dialog).getByText('Empty has no characters: there is nothing to copy.'),
         ).toBeInTheDocument();
@@ -557,16 +568,17 @@ describe('/profile/roster: the fix pass', () => {
         expect(screen.getByRole('radio', { name: /Main/ })).toBeChecked();
     });
 
-    it('S4: the copy dialog closes when its target goes, and when the chosen source goes (no fall-back to another)', async () => {
+    // T-S14.5w (A233 item 13): the roles swapped: the shown account is the source, the chosen one the target.
+    it('S4: the copy dialog closes when its source goes, and when the chosen target goes (no fall-back to another)', async () => {
         const user = userEvent.setup();
         const THIRD = { accountId: 3, displayLabel: 'Third', uid: '612345678' };
         const { conn, reducers, viewMyRoster } = setup([...TWO_ACCOUNTS, row(THIRD, 'seele', 1)]);
         await rosterApplied(conn);
 
-        // The chosen source goes.
-        await user.click(await screen.findByRole('button', { name: 'Copy roster from…' }));
+        // The chosen target goes.
+        await user.click(await screen.findByRole('button', { name: 'Copy roster to…' }));
         let dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
-        await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Copy from' }), '3');
+        await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Copy to' }), '3');
         act(() => {
             for (const r of rowsOf(viewMyRoster, 3)) viewMyRoster.delete(r);
         });
@@ -579,13 +591,11 @@ describe('/profile/roster: the fix pass', () => {
             ).length,
         ).toBeGreaterThan(0);
 
-        // The target (the shown account when opened) goes.
+        // The source (the shown account when opened) goes.
         await user.click(screen.getByRole('radio', { name: /Alt/ }));
-        await user.click(
-            within(detailsOf('Alt')).getByRole('button', { name: 'Copy roster from…' }),
-        );
+        await user.click(within(detailsOf('Alt')).getByRole('button', { name: 'Copy roster to…' }));
         dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
-        expect(within(dialog).getByText('Into Alt')).toBeInTheDocument();
+        expect(within(dialog).getByText('From Alt')).toBeInTheDocument();
         act(() => {
             for (const r of rowsOf(viewMyRoster, 2)) viewMyRoster.delete(r);
         });
@@ -607,7 +617,8 @@ describe('/profile/roster: the fix pass', () => {
             'Cannot migrate characters to this account while you have an account selected in lobby K7QX2. Leave the lobby first.';
         reducers.migrateRoster.mockRejectedValueOnce(new SenderError(refusal));
         await rosterApplied(conn);
-        await user.click(await screen.findByRole('button', { name: 'Copy roster from…' }));
+        // T-S14.5w (A233 item 13): the button's new name.
+        await user.click(await screen.findByRole('button', { name: 'Copy roster to…' }));
         const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
         await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
         expect(await within(dialog).findByText(refusal)).toBeInTheDocument();
@@ -647,12 +658,12 @@ describe('/profile/roster: the fix pass', () => {
         ).toBeNull();
     });
 
+    // T-S14.5w (A233 item 9): the always-open field; Escape puts the saved name back, Tab out saves (A233 item 2).
     it('rename: blank is refused with no call; an unchanged name sends nothing; leaving saves; a refusal shows under the field', async () => {
         const user = userEvent.setup();
         const { conn, reducers } = setup();
         await rosterApplied(conn);
-        await user.click(await screen.findByRole('button', { name: 'Edit account name' }));
-        let field = screen.getByRole('textbox', { name: 'Account name' });
+        const field = await screen.findByRole('textbox', { name: 'Account name' });
         await user.clear(field);
         await user.type(field, '   {Enter}');
         expect(
@@ -660,15 +671,14 @@ describe('/profile/roster: the fix pass', () => {
         ).toBeGreaterThan(0);
         expect(reducers.updateHsrAccount).not.toHaveBeenCalled();
         await user.keyboard('{Escape}');
+        expect(field).toHaveValue('Main');
 
         // Unchanged: nothing sent.
-        await user.click(screen.getByRole('button', { name: 'Edit account name' }));
+        await user.click(field);
         await user.keyboard('{Enter}');
         expect(reducers.updateHsrAccount).not.toHaveBeenCalled();
 
         // Leaving the field saves.
-        await user.click(screen.getByRole('button', { name: 'Edit account name' }));
-        field = screen.getByRole('textbox', { name: 'Account name' });
         await user.type(field, ' EU');
         await user.tab();
         expect(reducers.updateHsrAccount).toHaveBeenCalledTimes(1);
@@ -678,8 +688,7 @@ describe('/profile/roster: the fix pass', () => {
 
         // A refusal shows under the field.
         reducers.updateHsrAccount.mockRejectedValueOnce(new SenderError('HSR account not found'));
-        await user.click(screen.getByRole('button', { name: 'Edit account name' }));
-        field = screen.getByRole('textbox', { name: 'Account name' });
+        await user.click(field);
         await user.type(field, '2{Enter}');
         expect((await screen.findAllByText('HSR account not found')).length).toBeGreaterThan(0);
         expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -712,7 +721,8 @@ describe('/profile/roster: the fix pass', () => {
         expect(reducers.setActiveHsrAccount).toHaveBeenCalledTimes(1);
         await act(async () => calls[1].resolve());
 
-        await user.click(screen.getByRole('button', { name: 'Copy roster from…' }));
+        // T-S14.5w (A233 item 13): the button's new name.
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
         dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
         await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
         await user.click(within(dialog).getByRole('button', { name: 'Copying…' }));
@@ -949,7 +959,8 @@ describe('/profile/roster: the character grid', () => {
         const user = userEvent.setup();
         const { reducers } = await gridSetup();
         await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
-        await user.click(screen.getByRole('button', { name: 'Copy roster from…' }));
+        // T-S14.5w (A233 item 13): the button's new name (the edited account is now the source).
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
         const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
         await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
         await waitFor(() => expect(reducers.migrateRoster).toHaveBeenCalledTimes(1));
@@ -1025,7 +1036,8 @@ describe('/profile/roster: the character grid, fix pass', () => {
         const { reducers } = await gridSetup();
         reducers.batchUpsertCharacters.mockRejectedValue(new InternalError('out of energy'));
         await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
-        await user.click(screen.getByRole('button', { name: 'Copy roster from…' }));
+        // T-S14.5w (A233 item 13): the button's new name.
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
         const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
         await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
         expect(
@@ -1105,5 +1117,265 @@ describe('/profile/roster: the character grid, fix pass', () => {
         expect(
             screen.getByText('Every character shown is owned already.', { selector: 'p' }),
         ).toBeVisible();
+    });
+});
+
+/*
+ * T-S14.5w (A233 items 6 and 12): the locked accounts from `view_my_locked_accounts` (one route subscription, dropped
+ * on leaving; the marks, the controls held back with their reason, the fallback notice until the view answers or when
+ * it fails), the copy target a lobby locks, and the module's own-UID refusal.
+ */
+
+const lobbyLock = (hsrAccountId: number, joinCode = 'K7QX2') =>
+    ({
+        hsrAccountId,
+        kind: { tag: 'Lobby' },
+        lobbyId: 9,
+        joinCode,
+        tournamentId: undefined,
+        tournamentName: undefined,
+    }) as MyLockedAccountRow;
+const tournamentLock = (hsrAccountId: number, name = 'Spring Cup') =>
+    ({
+        hsrAccountId,
+        kind: { tag: 'Tournament' },
+        lobbyId: undefined,
+        joinCode: undefined,
+        tournamentId: 4,
+        tournamentName: name,
+    }) as MyLockedAccountRow;
+
+/** `setup` with the locked accounts view in the connection (the frame's rows, the characters, the locks seeded). */
+function lockSetup(
+    locks: MyLockedAccountRow[],
+    rows: MyRosterAccountRow[] = GRID_ROWS,
+    over: Parameters<typeof profileRow>[0] = {},
+) {
+    const conn = signInConnection();
+    const viewMyRoster = new MockTable<MyRosterAccountRow>();
+    const viewMyLockedAccounts = new MockTable<MyLockedAccountRow>();
+    Object.assign(conn.db, { viewMyRoster, viewMyLockedAccounts, season: new MockTable<Season>() });
+    const reducers: Reducers = {
+        createHsrAccount: vi.fn(async () => {}),
+        updateHsrAccount: vi.fn(async () => {}),
+        setActiveHsrAccount: vi.fn(async () => {}),
+        deleteHsrAccount: vi.fn(async () => {}),
+        batchUpsertCharacters: vi.fn(async () => {}),
+        batchRemoveCharacters: vi.fn(async () => {}),
+        migrateRoster: vi.fn(async () => {}),
+    };
+    Object.assign(conn.reducers, reducers);
+    conn.db.viewMyProfile.seed(
+        profileRow({ id: 7, displayName: 'Kafka', hasDiscordLinked: true, ...over }),
+    );
+    conn.db.hsrCharacter.seed(...CHARACTERS);
+    viewMyRoster.seed(...rows);
+    viewMyLockedAccounts.seed(...locks);
+    // The person is in lobby K7QX2 (the general notice would name it).
+    conn.db.viewMyLobbies.seed(lobbyRow({ id: 9, joinCode: 'K7QX2' }));
+    const rendered = renderWithConnection('/profile/roster', conn);
+    act(() => conn.apply(LAYER0_QUERIES.profile));
+    act(() => conn.apply(LAYER0_QUERIES.lobbies));
+    return { conn, reducers, viewMyRoster, viewMyLockedAccounts, ...rendered };
+}
+
+/** Every subscription answers (the locks one only when `locks`), then the grid's reference set. */
+async function lockApplied(conn: ReturnType<typeof lockSetup>['conn'], locks = true) {
+    await waitFor(() => expect(conn.liveQueries()).toContain(MY_ROSTER_QUERY));
+    await waitFor(() => expect(conn.liveQueries()).toContain(MY_LOCKED_ACCOUNTS_QUERY));
+    const applyNow = () => {
+        for (const s of conn.live()) if (locks || s.query !== MY_LOCKED_ACCOUNTS_QUERY) s.apply();
+    };
+    act(applyNow);
+    await waitFor(() => expect(conn.liveQueries()).toContain(REFERENCE_QUERIES[0]));
+    act(applyNow);
+    await screen.findByRole('list', { name: /^Characters of / });
+}
+
+describe('/profile/roster: the locked accounts (T-S14.5w)', () => {
+    it('one view_my_locked_accounts subscription on the roster route, dropped on leaving; none for a guest', async () => {
+        const user = userEvent.setup();
+        const { conn, router, unmount } = lockSetup([]);
+        await lockApplied(conn);
+        expect(conn.liveQueries().filter((q) => q === MY_LOCKED_ACCOUNTS_QUERY)).toHaveLength(1);
+        await user.click(screen.getByRole('link', { name: 'Back to profile' }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+        expect(conn.liveQueries()).not.toContain(MY_LOCKED_ACCOUNTS_QUERY);
+        unmount();
+
+        const guest = lockSetup([], [], { isGuest: true, hasDiscordLinked: false });
+        await screen.findByRole('heading', { name: 'Game accounts need a linked Discord' });
+        expect(guest.conn.liveQueries()).not.toContain(MY_LOCKED_ACCOUNTS_QUERY);
+    });
+
+    it('a lobby-locked active account: the padlock, its note with the way there, every refused control held back with its reason; no general notice', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = lockSetup([lobbyLock(1)]);
+        await lockApplied(conn);
+        expect(screen.getByRole('radio', { name: /Main.*Locked/ })).toBeChecked();
+        expect(screen.queryByText(/You are in lobby/)).toBeNull();
+        const main = detailsOf('Main');
+        expect(within(main).getByText('In lobby K7QX2')).toBeInTheDocument();
+        expect(within(main).getByRole('link', { name: 'Go to lobby' })).toHaveAttribute(
+            'href',
+            '/lobby/9',
+        );
+
+        // Delete and copy: shown, not offered, described by the note; a press says why and sends nothing.
+        const remove = within(main).getByRole('button', { name: 'Delete account' });
+        expect(remove).toHaveAttribute('aria-disabled', 'true');
+        expect(remove).toHaveAccessibleDescription(/In lobby K7QX2/);
+        await user.click(remove);
+        expect(screen.queryByRole('dialog', { name: 'Delete this game account?' })).toBeNull();
+        expect(
+            within(main).getByText('This account is in lobby K7QX2. Leave the lobby first.'),
+        ).toBeInTheDocument();
+        const copy = within(main).getByRole('button', { name: 'Copy roster to…' });
+        expect(copy).toHaveAttribute('aria-disabled', 'true');
+        await user.click(copy);
+        expect(screen.queryByRole('dialog', { name: 'Copy a roster' })).toBeNull();
+
+        // The grid: the line in its head; every card and both group actions held back.
+        expect(
+            screen.getByText('In lobby K7QX2: the characters can’t be changed until you leave it.'),
+        ).toBeInTheDocument();
+        const owned = screen.getByRole('button', { name: 'Owned Acheron, remove' });
+        expect(owned).toHaveAttribute('aria-disabled', 'true');
+        expect(owned).toHaveAccessibleDescription(/the characters can’t be changed/);
+        await user.click(owned);
+        await user.click(screen.getByRole('button', { name: 'Raise Pela’s eidolon' }));
+        const addAll = screen.getByRole('button', { name: 'Add all shown (2)' });
+        expect(addAll).toHaveAttribute('aria-disabled', 'true');
+        await user.click(addAll);
+        expect(screen.getByRole('button', { name: 'Owned Acheron, remove' })).toBeInTheDocument();
+        expect(reducers.batchUpsertCharacters).not.toHaveBeenCalled();
+        expect(reducers.batchRemoveCharacters).not.toHaveBeenCalled();
+        expect(reducers.deleteHsrAccount).not.toHaveBeenCalled();
+
+        // Another account: switching away from the locked active one is held back, with the reason in view.
+        await user.click(screen.getByRole('radio', { name: /Alt/ }));
+        const alt = detailsOf('Alt');
+        const setActive = within(alt).getByRole('button', { name: 'Set as active' });
+        expect(setActive).toHaveAttribute('aria-disabled', 'true');
+        expect(setActive).toHaveAccessibleDescription(
+            /Your active account, Main, is in lobby K7QX2/,
+        );
+        await user.click(setActive);
+        expect(reducers.setActiveHsrAccount).not.toHaveBeenCalled();
+        // Its own actions stay; the locked account is not offered as a copy target.
+        expect(within(alt).getByRole('button', { name: 'Delete account' })).not.toHaveAttribute(
+            'aria-disabled',
+        );
+        await user.click(within(alt).getByRole('button', { name: 'Copy roster to…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        expect(within(dialog).getByRole('option', { name: /Main.*in lobby K7QX2/ })).toBeDisabled();
+        expect(
+            within(dialog).getByText(
+                'Every other account is in a lobby right now, so there is no account to copy into. Leave the lobby first.',
+            ),
+        ).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        expect(reducers.migrateRoster).not.toHaveBeenCalled();
+    });
+
+    it('a tournament-locked account: only Delete is held back; copying and its characters stay open', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = lockSetup([tournamentLock(1)]);
+        await lockApplied(conn);
+        const main = detailsOf('Main');
+        expect(within(main).getByText('Registered in tournament Spring Cup')).toBeInTheDocument();
+        expect(within(main).getByRole('link', { name: 'Tournaments' })).toHaveAttribute(
+            'href',
+            '/tournaments',
+        );
+        const remove = within(main).getByRole('button', { name: 'Delete account' });
+        expect(remove).toHaveAttribute('aria-disabled', 'true');
+        await user.click(remove);
+        expect(
+            within(main).getByText(
+                'This account is registered in tournament Spring Cup. It can be deleted once the tournament ends or is cancelled.',
+            ),
+        ).toBeInTheDocument();
+        expect(within(main).getByRole('button', { name: 'Copy roster to…' })).toHaveAttribute(
+            'aria-haspopup',
+            'dialog',
+        );
+        expect(screen.getByRole('button', { name: 'Add Clara' })).not.toHaveAttribute(
+            'aria-disabled',
+        );
+        await user.click(screen.getByRole('button', { name: 'Add all shown (2)' }));
+        await waitFor(() => expect(reducers.batchUpsertCharacters).toHaveBeenCalledTimes(1));
+    });
+
+    it('until the view answers, and when it fails (not published yet), the general notice stands in', async () => {
+        const { conn } = lockSetup([lobbyLock(1)]);
+        await lockApplied(conn, false);
+        expect(screen.getByText(/You are in lobby K7QX2\./)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Delete account' })).not.toHaveAttribute(
+            'aria-disabled',
+        );
+        act(() => {
+            conn.live()
+                .find((s) => s.query === MY_LOCKED_ACCOUNTS_QUERY)
+                ?.fail('no such table: view_my_locked_accounts');
+        });
+        expect(screen.getByText(/You are in lobby K7QX2\./)).toBeInTheDocument();
+        expect(screen.queryByText('In lobby K7QX2')).toBeNull();
+        expect(screen.getByRole('radio', { name: /Main/ })).not.toHaveAccessibleName(/Locked/);
+    });
+
+    it('the lock ends: the marks go and the actions come back', async () => {
+        const { conn, viewMyLockedAccounts } = lockSetup([lobbyLock(1)]);
+        await lockApplied(conn);
+        expect(screen.getByRole('button', { name: 'Delete account' })).toHaveAttribute(
+            'aria-disabled',
+            'true',
+        );
+        act(() => viewMyLockedAccounts.delete(viewMyLockedAccounts.rows[0] as MyLockedAccountRow));
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: 'Delete account' })).not.toHaveAttribute(
+                'aria-disabled',
+            ),
+        );
+        expect(screen.queryByText('In lobby K7QX2')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Owned Acheron, remove' })).not.toHaveAttribute(
+            'aria-disabled',
+        );
+    });
+
+    it('copy: a target a lobby locks is listed but not offered; the first free one is chosen', async () => {
+        const user = userEvent.setup();
+        const THIRD = row({ accountId: 3, displayLabel: 'Third', uid: '612345678' }, 'seele', 1);
+        const { conn, reducers } = lockSetup([lobbyLock(2)], [...GRID_ROWS, THIRD]);
+        await lockApplied(conn);
+        await user.click(screen.getByRole('button', { name: 'Copy roster to…' }));
+        const dialog = screen.getByRole('dialog', { name: 'Copy a roster' });
+        expect(within(dialog).getByRole('option', { name: /Alt.*in lobby K7QX2/ })).toBeDisabled();
+        expect(within(dialog).getByRole('combobox', { name: 'Copy to' })).toHaveValue('3');
+        await user.click(within(dialog).getByRole('button', { name: 'Copy roster' }));
+        await waitFor(() =>
+            expect(reducers.migrateRoster).toHaveBeenCalledWith({
+                sourceAccountId: 1,
+                targetAccountId: 3,
+                mode: 'copy',
+            }),
+        );
+    });
+
+    // A233 item 12: the page's check stays before sending; the module's identical sentence shows when it comes back.
+    it('create: the module’s own-UID refusal shows in the dialog as the module words it', async () => {
+        const user = userEvent.setup();
+        const { conn, reducers } = setup();
+        reducers.createHsrAccount.mockRejectedValueOnce(
+            new SenderError('You already have a game account with this UID.'),
+        );
+        await rosterApplied(conn);
+        await user.click(await screen.findByRole('button', { name: 'New account' }));
+        const dialog = screen.getByRole('dialog', { name: 'New game account' });
+        await user.type(within(dialog).getByRole('textbox', { name: 'HSR UID' }), '612345678');
+        await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
+        expect(
+            await within(dialog).findByText('You already have a game account with this UID.'),
+        ).toBeInTheDocument();
     });
 });

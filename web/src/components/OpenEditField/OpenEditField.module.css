@@ -1,0 +1,70 @@
+/*
+ * The always-open field (S14.5w; the mockup's `.acctInput`, profile.html): an elevated box with a subtle border, the
+ * iris border and ring on focus, the error colour when invalid; one line under it for the hint, the rule's sentence,
+ * the module's refusal or "Saving…". The caller's `inputClassName` may set the width and the font.
+ */
+
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.input {
+    min-block-size: 42px;
+    min-inline-size: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--text-heading);
+    font-family: var(--font-secondary);
+    font-size: 14px;
+    caret-color: var(--color-iris);
+    outline: none;
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-fast) var(--ease-out);
+
+    &:hover:not(:focus) {
+        border-color: var(--border-strong);
+    }
+
+    &:focus-visible,
+    &:focus {
+        border-color: var(--color-iris);
+        box-shadow: 0 0 0 3px rgba(126, 112, 224, 0.16);
+    }
+
+    &[aria-invalid="true"] {
+        border-color: var(--color-error);
+    }
+
+    &[aria-busy="true"] {
+        color: var(--text-body);
+    }
+}
+
+.line {
+    font-family: var(--font-primary);
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+
+    &[data-tone="quiet"] {
+        color: var(--text-muted);
+    }
+
+    &[data-tone="error"] {
+        color: var(--color-error);
+    }
+}
+
+@media (forced-colors: active) {
+    .input:focus {
+        outline: 2px solid CanvasText;
+        outline-offset: 2px;
+    }
+}

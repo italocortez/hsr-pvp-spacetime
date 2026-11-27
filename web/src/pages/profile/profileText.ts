@@ -196,9 +196,9 @@ export const PROFILE_TEXT = {
         manual: 'Awarded by organizers',
         earned: (date: string) => `Earned ${date}`,
         locked: 'Locked',
+        // S14.5w (A233 item 19): the card is the control, no Equip or Unequip button; the mark on the worn card, and
+        // its words while a press is on its way.
         equipped: 'Equipped',
-        equip: 'Equip',
-        unequip: 'Unequip',
         equipping: 'Equipping…',
         unequipping: 'Removing…',
         nowWorn: (name: string) => `“${name}” is now your title.`,

@@ -608,6 +608,39 @@ Selection, the Global rating, the read set and what re-sends the rows: [../playe
 
 Not shared per argument (the answer depends on the caller); about 20 bytes a row. Full description: [../auth/architecture.md](../auth/architecture.md) "Phase S14.5u execution". `view_user_by_username` stays as built until its consumers move (listed there).
 
+## Phase S14.5v execution (DECISIONS.md A233 items 6, 21, 22)
+
+| View | File | Scope | Row | Anonymity | Indexes |
+|---|---|---|---|---|---|
+| `view_my_locked_accounts` (new) | socialViews | per-sender (`callerUserId`) | `MyLockedAccountRow` (keyless): hsrAccountId, kind (`AccountLockKind`: Lobby / Tournament), lobbyId?, joinCode?, tournamentId?, tournamentName? | the caller's own accounts only; the lobby is one the caller holds a seat in (its join code is in their own refusal texts already) | `HsrAccount.user_id`, `LobbyMemberAccount.by_account`, `LobbyMember.by_lobby_and_user`, `Lobby.id`, `TournamentPlayerAccount.by_user`, `Tournament.id` |
+| `view_my_achievements` (new, replaces `view_user_achievements(userId)`) | identityViews | per-sender (`callerUserId`) | `UserAchievementViewRow` (kept): achievementId, awardedAt | the caller's own titles only | `UserAchievement.by_user` |
+| `view_admin_user_achievements(userId)` (new) | identityViews | Moderator+ arg view (`staffCaller`) | `UserAchievementViewRow` | staff only | `UserAchievement.by_user` |
+| `view_user_by_username(username)` | identityViews | removed (A233 item 22) | `UserByUsernameRow` removed | | |
+| `view_user_achievements(userId)` | identityViews | removed (A233 item 21) | | | |
+
+`view_my_locked_accounts` is built from the reducers' own lock helpers; what each kind refuses:
+[../roster/architecture.md](../roster/architecture.md) "Phase S14.5v execution". `user_achievement` becomes private
+(`public: false`): a player's full list of titles reaches only that player and staff; everyone else reads the worn
+title (`displayedAchievementId`) from the rows that already carry it ([../achievements/architecture.md](../achievements/architecture.md)
+"Phase S14.5v execution"). The username taken check is `view_username_taken`; the calendar's exact-match search gets its
+own signed-in lookup with the calendar page ([../calendar/architecture.md](../calendar/architecture.md)).
+
+**What the publish changes shape (A223: it disconnects connected clients once, so on prod it goes in a maintenance
+window):**
+
+| Kind | Name | Change |
+|---|---|---|
+| table | `user_achievement` | public to private (columns and indexes unchanged; no data change) |
+| view | `view_user_achievements(userId)` | removed |
+| view | `view_user_by_username(username)` | removed |
+| view | `view_my_achievements` | new |
+| view | `view_admin_user_achievements(userId)` | new |
+| view | `view_my_locked_accounts` | new (with the new type `AccountLockKind`) |
+
+No reducer changes its parameters; the new refusals are behaviour only (A233 items 12, 25, 26). The live test
+`test/live/scheduler-chains.test.ts` still subscribes `view_user_by_username` (lines 36 to 53) and needs a T-task
+before the next live run; `test/live/outsider-isolation.test.ts` does not list the three new views yet.
+
 ## Phase History
 
 | Decision | Source | Date |
@@ -659,9 +692,10 @@ Not shared per argument (the answer depends on the caller); about 20 bytes a row
 | Fix pass: `PlayerCardRow` loses `userId`, `mmrByMode` and `globalRating` before the first publish | Phase S14.5s execution (DECISIONS.md A228 item 6) | 2026-11-18 |
 | Second fix pass: `PlayerCardRow` keeps `userId` (join key to `view_my_relationships`) | Phase S14.5s execution (review M3) | 2026-11-18 |
 | New `view_username_taken(username)` (`identityViews.ts`): taken or free only, signed-in non-suspended callers, lowercased unique-index read, own name free; `view_user_by_username` unchanged | Phase S14.5u execution (DECISIONS.md A231 item 5) | 2026-11-18 |
+| New `view_my_locked_accounts` (`socialViews.ts`, the caller's locked game accounts and why); `view_user_achievements(userId)` replaced by `view_my_achievements` and the Moderator+ `view_admin_user_achievements(userId)`, `user_achievement` private; `view_user_by_username` removed; a breaking publish (A223) | Phase S14.5v execution (DECISIONS.md A233 items 6, 21, 22) | 2026-11-26 |
 ---
 
-*Last updated: 2026-11-18 (S14.5u fix pass)*
+*Last updated: 2026-11-26 (S14.5v)*
 *Feature owner: Phase 03 / Phase 06 / Phase 08 / Phase 09 / Phase 10.4 / Phase 15*
 
 **Behavior specification** (acceptance scenarios, edge cases, phase history): See [contract.md](contract.md)

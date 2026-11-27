@@ -7,7 +7,8 @@
 //
 // S9b (A37): no audit columns and no userId in these rows. The stat writers stamp the finalizing user as the audit
 // actor, who may be an anonymized opponent or referee of the match. Index-only (`by_user`, `user_id`).
-// The public aggregates (Leaderboard top 20, GlobalCharacterStat, UserAchievement) are tables, not views (A44(2)).
+// The public aggregates (Leaderboard top 20, GlobalCharacterStat) are tables, not views (A44(2)). UserAchievement is
+// private since S14.5v (A233 item 21): view_my_achievements and view_admin_user_achievements (identityViews.ts).
 
 import spacetimedb from '@module/schema';
 import { t } from 'spacetimedb/server';

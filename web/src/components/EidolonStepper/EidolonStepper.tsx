@@ -11,6 +11,8 @@ import styles from './EidolonStepper.module.css';
  * - The value is an `output` (a polite live region), so a press reads the new level out. A caller that reads changes
  *   out itself (the roster grid, where a rollback would make every changed stepper speak) passes `liveValue={false}`.
  * - Touch: 32px buttons with a 44px hit area around each (review low 6).
+ * - `disabled` (S14.5w, A233 item 6: a locked account): both buttons shown but not offered (`aria-disabled`, focus
+ *   kept), described by the caller's reason (`describedBy`, the shared `LockNote`).
  */
 
 export const EIDOLON_STEPPER_TEXT = {
@@ -30,6 +32,10 @@ export type EidolonStepperProps = {
     size?: 'small' | 'medium';
     /** The value reads itself out on a change (default); false when the caller announces. */
     liveValue?: boolean;
+    /** Both buttons not offered (a locked account). */
+    disabled?: boolean;
+    /** The id of the line that says why it is disabled. */
+    describedBy?: string;
 };
 
 export const EidolonStepper = memo(function EidolonStepper({
@@ -40,9 +46,11 @@ export const EidolonStepper = memo(function EidolonStepper({
     max = 6,
     size = 'small',
     liveValue = true,
+    disabled = false,
+    describedBy,
 }: EidolonStepperProps) {
-    const atMin = value <= min;
-    const atMax = value >= max;
+    const atMin = disabled || value <= min;
+    const atMax = disabled || value >= max;
     return (
         // biome-ignore lint/a11y/useSemanticElements: a small labelled group of two buttons and a value, not a form fieldset
         <span
@@ -56,6 +64,7 @@ export const EidolonStepper = memo(function EidolonStepper({
                 className={styles.button}
                 aria-label={EIDOLON_STEPPER_TEXT.lower(name)}
                 aria-disabled={atMin || undefined}
+                aria-describedby={disabled ? describedBy : undefined}
                 onClick={() => {
                     if (!atMin) onChange(value - 1);
                 }}
@@ -70,6 +79,7 @@ export const EidolonStepper = memo(function EidolonStepper({
                 className={styles.button}
                 aria-label={EIDOLON_STEPPER_TEXT.raise(name)}
                 aria-disabled={atMax || undefined}
+                aria-describedby={disabled ? describedBy : undefined}
                 onClick={() => {
                     if (!atMax) onChange(value + 1);
                 }}

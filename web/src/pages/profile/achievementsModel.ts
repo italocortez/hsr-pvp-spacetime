@@ -2,7 +2,7 @@ import type { Achievement, UserAchievementViewRow } from '@bindings/types';
 
 /*
  * The achievements view's model (S14.5e): every achievement (the public `achievement` table) joined to the viewer's
- * earned ones (`view_user_achievements(<my id>)`), in the mockup's order. Pure; the view and the dev fixture share it.
+ * earned ones (`view_my_achievements`), in the mockup's order. Pure; the view and the dev fixture share it.
  *
  * What the data has, and nothing more: name, description, rarity (Rare, Epic, Legendary), "Unique" for a title that
  * can be awarded once (`maxAwards === 1`, research 1.5), "awarded by organizers" for a manual-only one, the award
@@ -29,10 +29,8 @@ export type AchievementFilter = 'all' | 'earned' | 'locked';
 
 export const ALL_ACHIEVEMENTS_QUERY = 'SELECT * FROM "achievement"';
 
-/** One user's titles (the argument view; one argument set at a time). */
-export function userAchievementsQuery(userId: number): string {
-    return `SELECT * FROM view_user_achievements(${Math.trunc(userId)})`;
-}
+/** S14.5v (A233 item 21): the viewer's own titles (a per-caller view with no argument). */
+export const MY_ACHIEVEMENTS_QUERY = 'SELECT * FROM view_my_achievements';
 
 const RARITY_RANK: Record<Rarity, number> = { Legendary: 0, Epic: 1, Rare: 2 };
 

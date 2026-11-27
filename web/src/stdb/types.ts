@@ -17,6 +17,7 @@ import type {
     MyLinkRequestRow,
     MyLoadoutRow,
     MyLobbyListRow,
+    MyLockedAccountRow,
     MyMmrRatingRow,
     MyPlayerStatRow,
     MyProfileRow,
@@ -229,7 +230,13 @@ export interface StdbConnectionLike {
         eloConfigTable?: TableLike<EloConfig>;
         accountRatingConfig?: TableLike<AccountRatingConfig>;
         achievement?: TableLike<Achievement>;
-        /** S14.5e: one user's titles (an argument view, `view_user_achievements(userId)`; keyless). */
-        viewUserAchievements?: KeylessTableLike<UserAchievementViewRow>;
+        /** S14.5e, S14.5v (A233 item 21): the viewer's own titles (`view_my_achievements`, no argument; keyless). */
+        viewMyAchievements?: KeylessTableLike<UserAchievementViewRow>;
+        /**
+         * S14.5w (A233 item 6): which of the viewer's game accounts a lobby or an unfinished tournament locks
+         * (`view_my_locked_accounts`, per caller, no argument; keyless). Not on the live test database until the module
+         * is published: the roster then falls back to its general lobby notice.
+         */
+        viewMyLockedAccounts?: KeylessTableLike<MyLockedAccountRow>;
     };
 }

@@ -8,12 +8,12 @@ import styles from './OwnedCharacterCard.module.css';
 
 /*
  * A character a player owns or not, with its eidolon (S14.5b3; design/mockups/profile.html `.rosterChar`). For every
- * place that edits a roster: the profile's roster grid now, an admin roster editor later. Two looks, an open question
- * (research L1):
- * - `row` (A, the mockup's): a 54px portrait with the element and path marks, the name with the rarity badge, the
- *   Add / Owned button, and the stepper at the end while owned.
- * - `tile` (B, like the team builder's pool): a square portrait with the marks, the name and rarity under it, then
- *   the button and the stepper.
+ * place that edits a roster: the profile's roster grid now, an admin roster editor later. The mockup's row card (A233
+ * item 10; the square tile of S14.5b3's look B was removed in S14.5w): a 54px portrait with the element and path marks,
+ * the name with the rarity badge, the Add / Owned button, and the stepper at the end while owned.
+ *
+ * `locked` (S14.5w, A233 item 6: the account is locked by a lobby): the button and the stepper are shown but not
+ * offered (`aria-disabled`, focus kept) and described by the caller's reason (`lockedBy`, the shared `LockNote`).
  *
  * The button is one control that changes its words with the state ("Add", "Owned"); its name always begins with
  * those words (label in name) and says what a press does: "Add Kafka", "Owned Kafka, remove". What level a character
@@ -50,8 +50,11 @@ export type OwnedCharacterCardProps = {
     eidolon: number | undefined;
     onToggle: (name: string) => void;
     onEidolon: (name: string, level: number) => void;
-    look?: 'row' | 'tile';
     changeNote?: string;
+    /** Not offered: the account is locked. */
+    locked?: boolean;
+    /** The id of the line that says why. */
+    lockedBy?: string;
 };
 
 export const OwnedCharacterCard = memo(function OwnedCharacterCard({
@@ -59,11 +62,11 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
     eidolon,
     onToggle,
     onEidolon,
-    look = 'row',
     changeNote,
+    locked = false,
+    lockedBy,
 }: OwnedCharacterCardProps) {
     const owned = eidolon !== undefined;
-    const tile = look === 'tile';
     const cardRef = useRef<HTMLDivElement>(null);
     const toggleRef = useRef<HTMLButtonElement>(null);
     const stepperFocused = useRef(false);
@@ -92,12 +95,14 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
     }, [owned]);
 
     const stepper = owned && (
-        <span className={tile ? styles.tileSteps : styles.steps} data-stepper="">
+        <span className={styles.steps} data-stepper="">
             <EidolonStepper
                 name={c.displayName}
                 value={eidolon}
                 onChange={(level) => onEidolon(c.name, level)}
                 liveValue={false}
+                disabled={locked}
+                describedBy={lockedBy}
             />
         </span>
     );
@@ -105,16 +110,16 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
         <div
             ref={cardRef}
             className={styles.card}
-            data-look={look}
             data-owned={owned || undefined}
             data-changed={changeNote ? '' : undefined}
+            data-locked={locked || undefined}
         >
             <div className={styles.portrait}>
                 <RemoteImage
                     src={c.imageUrl}
                     alt=""
-                    width={tile ? 150 : 54}
-                    height={tile ? 150 : 54}
+                    width={54}
+                    height={54}
                     className={styles.image}
                 />
                 <span
@@ -152,15 +157,18 @@ export const OwnedCharacterCard = memo(function OwnedCharacterCard({
                                 ? OWNED_CARD_TEXT.ownedName(c.displayName)
                                 : OWNED_CARD_TEXT.addName(c.displayName)
                         }
-                        onClick={() => onToggle(c.name)}
+                        aria-disabled={locked || undefined}
+                        aria-describedby={locked ? lockedBy : undefined}
+                        onClick={() => {
+                            if (!locked) onToggle(c.name);
+                        }}
                     >
                         {owned ? OWNED_CARD_TEXT.owned : OWNED_CARD_TEXT.add}
                     </button>
                     {changeNote && <span className={styles.note}>{changeNote}</span>}
-                    {tile && stepper}
                 </span>
             </div>
-            {!tile && stepper}
+            {stepper}
         </div>
     );
 });

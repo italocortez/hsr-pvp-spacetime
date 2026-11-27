@@ -26,6 +26,8 @@ export const GAME_ACCOUNT_TEXT = {
     uidFormat: 'UID must be exactly 9 digits',
     uidRegion: 'Invalid UID: first digit must be 6, 7, 8, or 9',
     tooMany: `Maximum ${GAME_ACCOUNT_MAX} HSR accounts per user`,
+    /** S14.5w (A233 item 12): `create_hsr_account`'s refusal of a UID one of the caller's own accounts holds. */
+    ownDuplicate: 'You already have a game account with this UID.',
 } as const;
 
 /** The region stored for a UID's first digit (`REGION_MAP`). */
@@ -173,8 +175,10 @@ export function regionLabel(region: string): string {
 }
 
 /**
- * Whether one of the user's own accounts already holds `uid` (S14.5b2). The module does not refuse this (it marks the
- * accounts `isDuplicateUid`); the create dialog does, since one person holding the same game account twice has no use.
+ * Whether one of the user's own accounts already holds `uid` (S14.5b2). The create dialog checks it before sending;
+ * since S14.5v the module refuses it too (A233 item 12, `GAME_ACCOUNT_TEXT.ownDuplicate`), and its sentence shows when
+ * it comes from the server (another tab added the UID meanwhile). The same UID on another player's account stays
+ * allowed and is marked `isDuplicateUid`.
  */
 export function ownsUid(accounts: readonly GameAccount[], uid: string): boolean {
     return accounts.some((a) => a.uid === uid);

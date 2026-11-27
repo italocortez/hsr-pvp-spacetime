@@ -5,82 +5,98 @@ import styles from './RosterDialogs.module.css';
 import { ROSTER_TEXT as TEXT } from './rosterText';
 
 /*
- * Copying a roster into the shown account (S14.5b2; A226 R4 and A231 item 15: copy only, no move). The person picks
- * one of their other accounts; the dialog says what the copy does to this account in numbers before it is sent
- * (`copyOutcome`: adds, changes, keeps), read from the same rows the module will copy. A source with no characters
- * leaves nothing to send. The module's refusals (an account selected in a lobby, the rate limit) show in the dialog's
- * error region. Deviation from the mockup, from the brief: the mockup copies the shown account "to" another; here the
- * shown account receives ("Copy roster from…"), so the numbers are about the account on screen.
+ * "Copy roster to…" (S14.5b2; A226 R4 and A231 item 15: copy only, no move; S14.5w, A233 item 13: the mockup's
+ * direction). The shown account is the source; the person picks one of their other accounts to copy into ("Copy to"),
+ * and the dialog says what the copy does to that account in numbers before it is sent (`copyOutcome`: adds, changes,
+ * keeps), read from the same rows the module will copy. A source with no characters leaves nothing to send.
+ *
+ * An account a lobby locks (`locked`, from `view_my_locked_accounts`) is listed but not offered (a disabled option
+ * that says why); if none is left, the dialog says so. The module's refusals (an account selected in a lobby, the rate
+ * limit) show in the dialog's error region.
  */
 
 export function CopyRosterDialog({
     open,
-    target,
-    sources,
+    source,
+    targets,
+    locked,
     onCancel,
-    onSourceGone,
+    onTargetGone,
     onCopy,
     fallbackFocus,
 }: {
     open: boolean;
-    /** The shown account, which receives the copy. */
-    target: GameAccount;
+    /** The shown account, copied out of. */
+    source: GameAccount;
     /** The person's other accounts. */
-    sources: readonly GameAccount[];
+    targets: readonly GameAccount[];
+    /** The targets a lobby locks, with the lobby's code (not offered). */
+    locked?: ReadonlyMap<number, string | undefined>;
     onCancel: () => void;
     /**
      * The chosen account left the list while the dialog was open and nothing was on its way (S14.5b2 fix S4): the
      * caller closes the dialog and says so. The dialog never moves on to another account by itself.
      */
-    onSourceGone: (source: GameAccount) => void;
+    onTargetGone: (target: GameAccount) => void;
     /** Sends `migrate_roster` in copy mode: null when done (the caller closes), else the sentence to show. */
-    onCopy: (source: GameAccount) => Promise<string | null>;
+    onCopy: (target: GameAccount) => Promise<string | null>;
     /** Where focus goes when the control that opened it is gone. */
     fallbackFocus?: FocusTarget;
 }) {
     const id = useId();
-    const [sourceId, setSourceId] = useState<number | undefined>(sources[0]?.id);
+    const offered = targets.filter((t) => !locked?.has(t.id));
+    const [targetId, setTargetId] = useState<number | undefined>(offered[0]?.id);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The account last chosen, as it was: named by the caller if it disappears.
     const chosen = useRef<GameAccount | undefined>(undefined);
 
-    // A new opening starts at the first other account.
+    // A new opening starts at the first account offered.
     // biome-ignore lint/correctness/useExhaustiveDependencies: only a new opening resets the choice
     useEffect(() => {
         if (!open) return;
-        setSourceId(sources[0]?.id);
+        setTargetId(offered[0]?.id);
         setBusy(false);
         setError(null);
     }, [open]);
 
     // No fall-back to another account: a chosen one that is gone leaves nothing to send until the caller closes.
-    const source = sources.find((s) => s.id === sourceId);
-    if (source) chosen.current = source;
-    const gone = open && !busy && sourceId !== undefined && source === undefined;
+    const target = targets.find((t) => t.id === targetId);
+    if (target) chosen.current = target;
+    const gone = open && !busy && targetId !== undefined && target === undefined;
     // biome-ignore lint/correctness/useExhaustiveDependencies: fires once per disappearance; the callback is the caller's
     useEffect(() => {
-        if (gone && chosen.current) onSourceGone(chosen.current);
+        if (gone && chosen.current) onTargetGone(chosen.current);
     }, [gone]);
-    const outcome = source ? copyOutcome(source, target) : undefined;
-    const empty = source !== undefined && source.characters.size === 0;
-    const blocked = busy || !source || empty;
+    // A target locked after it was chosen is not sent to either.
+    const targetLocked = target !== undefined && locked?.has(target.id) === true;
+    const outcome = target ? copyOutcome(source, target) : undefined;
+    const empty = source.characters.size === 0;
+    const blocked = busy || !target || targetLocked || empty;
 
     const submit = async () => {
-        if (blocked || !source) return;
+        if (blocked || !target) return;
         setBusy(true);
         setError(null);
-        const result = await onCopy(source);
+        const result = await onCopy(target);
         setBusy(false);
         if (result !== null) setError(result);
     };
+
+    const note = empty
+        ? TEXT.copyEmpty(source.label)
+        : offered.length === 0
+          ? TEXT.copyNoTarget
+          : target && outcome && !targetLocked
+            ? TEXT.copyOutcome(outcome.adds, outcome.changes, outcome.keeps, target.label)
+            : null;
 
     return (
         <Dialog
             open={open}
             onClose={() => onCancel()}
             title={TEXT.copyTitle}
-            description={TEXT.copyInto(target.label)}
+            description={TEXT.copyFromName(source.label)}
             closeLabel={TEXT.close}
             dismissible={!busy}
             fallbackFocus={fallbackFocus}
@@ -111,37 +127,36 @@ export function CopyRosterDialog({
             }
         >
             <div className={styles.field}>
-                <label className={styles.label} htmlFor={`${id}-source`}>
-                    {TEXT.copySourceLabel}
+                <label className={styles.label} htmlFor={`${id}-target`}>
+                    {TEXT.copyTargetLabel}
                 </label>
                 <select
-                    id={`${id}-source`}
+                    id={`${id}-target`}
                     className={styles.select}
-                    value={source?.id ?? ''}
+                    value={target?.id ?? ''}
                     disabled={busy}
                     onChange={(e) => {
-                        setSourceId(Number(e.currentTarget.value));
+                        setTargetId(Number(e.currentTarget.value));
                         setError(null);
                     }}
                 >
-                    {sources.map((s) => (
-                        <option key={s.id} value={s.id}>
-                            {s.label} · {s.uid}
-                        </option>
-                    ))}
+                    {offered.length === 0 && <option value="" disabled />}
+                    {targets.map((t) => {
+                        const lock = locked?.has(t.id);
+                        return (
+                            <option key={t.id} value={t.id} disabled={lock}>
+                                {t.label} · {t.uid}
+                                {lock ? ` (${TEXT.copyTargetLocked(locked?.get(t.id))})` : ''}
+                            </option>
+                        );
+                    })}
                 </select>
             </div>
             <div className={styles.body}>
-                <p>{TEXT.copyRule}</p>
+                <p>{TEXT.copyRule(source.label)}</p>
             </div>
             <p id={`${id}-outcome`} className={styles.note} aria-live="polite">
-                {source && outcome && !empty ? (
-                    <strong>
-                        {TEXT.copyOutcome(outcome.adds, outcome.changes, outcome.keeps)}
-                    </strong>
-                ) : source ? (
-                    TEXT.copyEmpty(source.label)
-                ) : null}
+                {note && !empty && offered.length > 0 ? <strong>{note}</strong> : note}
             </p>
         </Dialog>
     );

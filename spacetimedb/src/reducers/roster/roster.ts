@@ -2,10 +2,12 @@ import spacetimedb from '@module/schema';
 import { t, SenderError } from 'spacetimedb/server';
 import { ensureVerifiedUser } from '@module/helpers/identity/ensurePermissions';
 import { insertWithAudit, updateWithAudit } from '@module/helpers/admin/auditHelpers';
-import { validateUid, deriveRegion, recalcDuplicateUid, ensureDisplayLabelLength } from '@module/helpers/roster/rosterHelpers';
+import { validateUid, deriveRegion, recalcDuplicateUid, ensureDisplayLabelLength, userHoldsUid, OWN_DUPLICATE_UID_TEXT } from '@module/helpers/roster/rosterHelpers';
 import { applyBatchUpsert, applyBatchRemove } from '@module/helpers/roster/rosterMutations';
 // S10e review F3 (lobby audit #12): the guards below read accountLobbyLocks, which skips abandoned memberships.
 import { accountLobbyLocks } from '@module/helpers/lobby/lobbyHelpers';
+// S14.5v (A233 item 6): the tournament lock (D-24 / D-25), shared with view_my_locked_accounts.
+import { activeTournamentLocks } from '@module/helpers/tournament/accountLocks';
 // S10s (A122(4), L93): every roster write of this file counts on the per-user membership allowance (20 calls per 10 s).
 import { consumeMembershipAllowance, MEMBERSHIP_ACTION_TEXT } from '@module/helpers/lobby/abuseControls';
 
@@ -36,6 +38,8 @@ export const create_hsr_account = spacetimedb.reducer(
 
         validateUid(uid);
         const region = deriveRegion(uid);
+        // S14.5v (A233 item 12): a UID the caller already has on another account is refused (other users: allowed, flagged).
+        if (userHoldsUid(ctx, user.id, uid)) throw new SenderError(OWN_DUPLICATE_UID_TEXT);
 
         const existing = [...ctx.db.HsrAccount.user_id.filter(user.id)];
         if (existing.length >= 5) {
@@ -155,14 +159,9 @@ export const delete_hsr_account = spacetimedb.reducer(
             throw new SenderError('Cannot delete an account that is selected in an active lobby. Leave the lobby first.');
         }
 
-        // D-24: Block if account is locked in an active tournament
-        const tpaEntries = [...ctx.db.TournamentPlayerAccount.by_user.filter(user.id)]
-            .filter((e: any) => e.hsrAccountId === hsrAccountId);
-        for (const tpa of tpaEntries) {
-            const tournament = ctx.db.Tournament.id.find(tpa.tournamentId);
-            if (tournament && tournament.stage.tag !== 'Completed' && tournament.stage.tag !== 'Cancelled') {
-                throw new SenderError('Cannot delete an account locked in an active tournament. Wait for the tournament to complete or be cancelled.');
-            }
+        // D-24: Block if account is locked in an active tournament (S14.5v: activeTournamentLocks, the view's helper too)
+        if (activeTournamentLocks(ctx, account).length > 0) {
+            throw new SenderError('Cannot delete an account locked in an active tournament. Wait for the tournament to complete or be cancelled.');
         }
 
         const uid = account.uid;

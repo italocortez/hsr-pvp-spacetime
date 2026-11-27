@@ -49,9 +49,9 @@
     flex: 0 0 auto;
 }
 
-.ring {
-    display: inline-flex;
-    align-self: center;
+/* S14.5w (A233 item 6): the shown account is in a lobby; the line sits in the sticky head, across its width. */
+.lock {
+    flex: 1 0 100%;
 }
 
 .bar {
@@ -176,23 +176,6 @@
     /* One wide column: every card is the 72px row again. */
     .item[data-deferred][data-owned] {
         contain-intrinsic-size: auto 72px;
-    }
-}
-
-/* Look B: square tiles, like the team builder's pool. */
-.grid[data-look="tile"] {
-    & .list {
-        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-    }
-
-    & .item[data-deferred] {
-        contain-intrinsic-size: auto 230px;
-    }
-}
-
-@container rostergrid (max-width: 520px) {
-    .grid[data-look="tile"] .list {
-        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
     }
 }
 

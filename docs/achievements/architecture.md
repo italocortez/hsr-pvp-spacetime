@@ -133,6 +133,23 @@ Criteria resolution uses a hardcoded resolver map:
 - **Criteria validation (A122(12), L42).** `add_achievement_criteria` checks `statField` against the fields `achievementChecker.getField` reads for the table: `PlayerStat`: matchesPlayed, wins, losses, matchesSpectated; `PlayerCharacterStat`: matchesPlayed, wins, losses, timesBannedInMatch, timesFaced, winsAgainst, lossesAgainst; `MmrRating`: rating, matchesPlayed, globalCompositeRating ("Invalid statField \"<f>\" for <table>. Must be one of: …"). `filterGameMode` must be a `GameMode` variant and `filterMatchType` a `MatchType` variant, when given ("Invalid filterGameMode \"<v>\". Must be one of: …", same for filterMatchType). S10r review F4: a non-empty `filterCharacterName` must name an `HsrCharacter` row ("Invalid filterCharacterName \"<v>\". No such character."); an empty one is stored as no filter (any character).
 - **Host awards (A122(13), L46).** `manual_award_achievement`: a TournamentHost (below Moderator) awards only an achievement with `isManualOnly` true and no `maxAwards`; an automatic or capped one is refused ("Tournament hosts can only award manual achievements without an award limit."). The participant rule is unchanged. Moderators and Admins are unchanged.
 
+## Phase S14.5v execution (DECISIONS.md A233 item 21)
+
+- **`user_achievement` is private** (`public: false`; columns and indexes unchanged). A player's full list of titles is
+  theirs alone: others see only the worn title, the `displayedAchievementId` the profile, lobby member, relationship,
+  player card and leaderboard rows already carry. Nothing else read other users' rows: the award writers
+  (`checkAndAwardAchievements`, `manual_award_achievement`), the criteria lock, the cascade, the deletion history check
+  and `server_nuke_test_data` run in the module; no script, seed or test under `test/` reads the table.
+- **`view_user_achievements(userId)` is removed** (it answered for any id without a sign-in), replaced by:
+  - **`view_my_achievements`** (`views/identityViews.ts`, per caller, no argument): the caller's own rows,
+    `{ achievementId, awardedAt }` (the row type `UserAchievementViewRow` is kept), through `callerUserId` (nothing for a
+    visitor, an unmapped identity or a suspended caller; a guest reads their own). Index `by_user`. Keyless.
+  - **`view_admin_user_achievements(userId)`** (Moderator+ through `staffCaller`, per caller): one user's rows, the same
+    row type, for staff (A233 item 21: staff keep access). `[]` for anyone below Moderator.
+- The profile's achievements view subscribes `SELECT * FROM view_my_achievements` (`web/src/pages/profile/`).
+- Breaking publish (A223): a public table becomes private and a live view is removed, so connected clients are
+  disconnected once; see [../views/architecture.md](../views/architecture.md) "Phase S14.5v execution".
+
 ## Phase History
 
 | Decision | Source | Date |
@@ -149,6 +166,7 @@ Criteria resolution uses a hardcoded resolver map:
 | Normalized to standard template | Phase 13 normalization | 2026-04-09 |
 | Auto-awards stamped SYSTEM (`awardedById` + audit), `actingUserId` parameter removed; `view_user_achievements(userId)` | Phase S9b execution (DECISIONS.md A37, A40, A43, A44, A48) | 2026-11-08 |
 | `add_achievement_criteria` rejects unknown stat fields and filter tags; tournament hosts award only uncapped manual achievements | Phase S10r execution (DECISIONS.md A122) | 2026-11-10 |
+| `user_achievement` private; `view_user_achievements(userId)` replaced by `view_my_achievements` (the caller's own) and `view_admin_user_achievements(userId)` (Moderator+) | Phase S14.5v execution (DECISIONS.md A233 item 21) | 2026-11-26 |
 
 ---
 

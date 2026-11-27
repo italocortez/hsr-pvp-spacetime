@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react';
-import { PlusIcon } from '@/components/Icons/Icons';
+import { LockIcon, PlusIcon } from '@/components/Icons/Icons';
 import { regionLabel } from '@/lib/gameAccounts';
 import hidden from '@/styles/visuallyHidden.module.css';
 import styles from './GameAccountChip.module.css';
@@ -14,11 +14,16 @@ import styles from './GameAccountChip.module.css';
  * chip draws its border and an outline in iris; the outline is the non-colour mark the guide asks for when the radio
  * itself is hidden. Nothing on the chip changes size when chosen. `GameAccountAddChip` is the dashed "New account"
  * button that ends the row.
+ *
+ * `locked` (S14.5w, A233 item 6): a padlock after the name, and "Locked" in the radio's name; what locks it and what
+ * that holds back is the caller's to show (the shared `LockNote`).
  */
 
 export type GameAccountChipTexts = {
     /** The mark on the active account ("Active"). */
     active: string;
+    /** The padlock's words, in the radio's name ("Locked"). */
+    locked: string;
     /** The rating's word ("Rating"). */
     rating: string;
     /** The owned-character count ("12 characters"). */
@@ -27,6 +32,7 @@ export type GameAccountChipTexts = {
 
 export const GAME_ACCOUNT_CHIP_TEXT: GameAccountChipTexts = {
     active: 'Active',
+    locked: 'Locked',
     rating: 'Rating',
     owned: (n) => (n === 1 ? '1 character' : `${n.toLocaleString('en-US')} characters`),
 };
@@ -47,6 +53,8 @@ export type GameAccountChipProps = {
     onSelect: () => void;
     /** Quiet (the rating dimmed): a change to it is on its way. */
     pending?: boolean;
+    /** A lobby or a tournament locks it (the padlock). */
+    locked?: boolean;
     texts?: Partial<GameAccountChipTexts>;
 };
 
@@ -61,11 +69,16 @@ export function GameAccountChip({
     checked,
     onSelect,
     pending = false,
+    locked = false,
     texts: overrides,
 }: GameAccountChipProps) {
     const texts = { ...GAME_ACCOUNT_CHIP_TEXT, ...overrides };
     return (
-        <label className={styles.chip} data-active={isActive || undefined}>
+        <label
+            className={styles.chip}
+            data-active={isActive || undefined}
+            data-locked={locked || undefined}
+        >
             <input
                 type="radio"
                 name={group}
@@ -75,6 +88,14 @@ export function GameAccountChip({
             />
             <span className={styles.row}>
                 <span className={styles.name}>{label}</span>
+                {/* The space keeps the radio's name two words ("Main Locked"). */}
+                {locked && ' '}
+                {locked && (
+                    <span className={styles.lock}>
+                        <LockIcon className={styles.lockIcon} />
+                        <span className={hidden.visuallyHidden}>{texts.locked}</span>
+                    </span>
+                )}
                 {isActive && <span className={styles.activeTag}>{texts.active}</span>}
             </span>
             <span className={styles.meta}>

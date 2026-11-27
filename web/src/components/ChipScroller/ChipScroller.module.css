@@ -1,0 +1,75 @@
+@import "@/styles/media.css";
+
+/*
+ * The chip row (S14.5w, A233 item 8): wraps on wide screens; at --bp-sm (560px) and below one row that scrolls
+ * sideways with snap points, room below for the thin scrollbar and the chosen chip's outline, and the edge fades of
+ * web-guidance scrollability-affordance-hints.md (a mask whose two bands grow from 0 as the row scrolls away from each
+ * end; a row that fits has an inactive timeline and no fade). The gap is settable: --chip-gap (10px).
+ */
+
+@property --fade-start {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --fade-end {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+.scroller {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--chip-gap, 10px);
+    min-inline-size: 0;
+}
+
+@media (--bp-sm) {
+    .scroller {
+        --fade-size: 24px;
+
+        flex-wrap: nowrap;
+        margin-inline: -4px;
+        padding: 4px 4px 10px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        /* Snapped and focused chips never stop inside a fade (the guide's rule). */
+        scroll-padding-inline: var(--fade-size);
+        scroll-snap-type: x proximity;
+        scrollbar-width: thin;
+        mask:
+            linear-gradient(black, black) no-clip subtract,
+            linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat
+            no-clip,
+            linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat
+            no-clip;
+        animation:
+            chip-fade-start linear both,
+            chip-fade-end linear both;
+        animation-timeline: scroll(self inline);
+        animation-range:
+            0 var(--fade-size),
+            calc(100% - var(--fade-size)) 100%;
+
+        /* The items: the row's children, or those of a group that adds no box (a fieldset of radios). */
+        & > *,
+        & > :where(fieldset, [role="group"], [role="radiogroup"]) > * {
+            flex: none;
+            scroll-snap-align: start;
+        }
+    }
+}
+
+@keyframes chip-fade-start {
+    to {
+        --fade-start: var(--fade-size);
+    }
+}
+
+@keyframes chip-fade-end {
+    from {
+        --fade-end: var(--fade-size);
+    }
+}

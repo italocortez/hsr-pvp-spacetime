@@ -52,6 +52,26 @@ export function lockPlayerAccounts(ctx: any, tournamentId: number, userId: numbe
     }
 }
 
+/**
+ * D-24 / D-25: the tournaments that lock a game account against deletion (delete_hsr_account, admin_delete_hsr_account)
+ * and a staff UID correction (mod_update_hsr_account_uid, A228 item 5): one Tournament row per tournament that has a
+ * TournamentPlayerAccount row of the account's owner for this account and is neither Completed nor Cancelled (a row whose
+ * tournament is gone locks nothing). S14.5v (A233 item 6): the one definition, shared by those reducers and
+ * view_my_locked_accounts, so the page's mark and the refusals cannot disagree. `account` is the HsrAccount row (its
+ * `userId` and `id`). Index-only: TournamentPlayerAccount.by_user, Tournament.id.
+ */
+export function activeTournamentLocks(ctx: any, account: { id: number; userId: number }): any[] {
+    const locks = new Map<number, any>();
+    for (const tpa of ctx.db.TournamentPlayerAccount.by_user.filter(account.userId)) {
+        if (tpa.hsrAccountId !== account.id || locks.has(tpa.tournamentId)) continue;
+        const tournament = ctx.db.Tournament.id.find(tpa.tournamentId);
+        if (tournament && tournament.stage.tag !== 'Completed' && tournament.stage.tag !== 'Cancelled') {
+            locks.set(tpa.tournamentId, tournament);
+        }
+    }
+    return [...locks.values()];
+}
+
 /** True when the bracket match exists and belongs to the tournament. */
 function isMatchOfTournament(ctx: any, bracketMatchId: number | undefined, tournamentId: number): boolean {
     if (bracketMatchId === undefined) return false;

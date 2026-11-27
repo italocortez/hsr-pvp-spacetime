@@ -305,7 +305,12 @@ export function StatsDashboard({
                 </ChartCard>
                 <ChartCard
                     title={TEXT.matchupTitle}
-                    subtitle={TEXT.matchupSub}
+                    subtitle={
+                        <>
+                            {TEXT.matchupSub}
+                            <span className={styles.matchupGames}>{TEXT.matchupSubGames}</span>
+                        </>
+                    }
                     className={styles.matchups}
                     action={
                         <TopNSelect
