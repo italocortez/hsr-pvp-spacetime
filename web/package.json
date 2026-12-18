@@ -14,7 +14,7 @@
         "@tanstack/react-router": "1.170.46",
         "react": "18.3.1",
         "react-dom": "18.3.1",
-        "spacetimedb": "2.16.3"
+        "spacetimedb": "2.18.0"
     },
     "devDependencies": {
         "@tanstack/react-router-devtools": "1.167.3",
