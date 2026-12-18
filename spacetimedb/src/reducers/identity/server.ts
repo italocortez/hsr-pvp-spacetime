@@ -54,7 +54,7 @@ function requireOwner(ctx: any) {
  * database published without STDB_TARGET (the value is then absent and reads as undefined).
  * Must be the FIRST line of server_set_datetime, server_set_online, server_set_mmr, server_nuke_test_data.
  */
-// ctx.env.STDB_TARGET is typed `string` on SDK 2.14.1 + TS 7.1 beta (the t.enum literal union is not surfaced).
+// ctx.env.STDB_TARGET is typed `string` on SDK 2.18.0 + TypeScript 7.1.2 (the t.enum literal union is not surfaced).
 function requireTestDatabase(ctx: { readonly env: { readonly STDB_TARGET: string } }) {
     if (ctx.env.STDB_TARGET !== 'test') throw new SenderError('Not a test database.');
 }
