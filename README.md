@@ -4,7 +4,7 @@ A drafting and match interface for the PvP modes of Honkai: Star Rail: lobbies, 
 
 ## Stack
 
-- **Web:** Vite + React 18 + TypeScript 7.1 beta, TanStack Router, CSS Modules
+- **Web:** Vite + React 18 + TypeScript 7.1, TanStack Router, CSS Modules
 - **Backend:** a SpacetimeDB 2.16.3 module written in TypeScript (maincloud)
 - **Hosting:** Vercel Hobby, a static site plus one auth function (Discord link)
 
